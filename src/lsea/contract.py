@@ -145,7 +145,8 @@ class Catalyst(Strict):
 class AnalystInputs(Strict):
     """The judgment of the analyst agent for one stock. It contains no computed value.
 
-    Growth scenarios are required for a discounted method, and must keep the order bear <= base <= bull.
+    A discounted method needs a discount rate and growth scenarios in the order bear <= base <= bull.
+    Other methods use neither, so discount_rate must be null for them.
     """
 
     ticker: str
@@ -153,7 +154,7 @@ class AnalystInputs(Strict):
     business_type: BusinessType
     primary_method: Method | None
     method_reason: str = Field(min_length=10)
-    discount_rate: float = Field(gt=0, lt=0.2)
+    discount_rate: float | None = Field(default=None, gt=0, lt=0.2)
     bear: Growth | None = None
     base: Growth | None = None
     bull: Growth | None = None
@@ -172,7 +173,12 @@ class AnalystInputs(Strict):
         elif self.primary_method not in allowed:
             names = sorted(m.value for m in allowed)
             raise ValueError(f"{self.business_type} allows {names}, not {self.primary_method}")
-        if self.primary_method in DISCOUNTED_METHODS:
+        if self.primary_method not in DISCOUNTED_METHODS:
+            if self.discount_rate is not None:
+                raise ValueError(f"{self.primary_method or 'outside_method'} uses no discount rate; set discount_rate null")
+        else:
+            if self.discount_rate is None:
+                raise ValueError(f"{self.primary_method} needs a discount rate")
             if None in (self.bear, self.base, self.bull):
                 raise ValueError(f"{self.primary_method} needs bear, base, and bull growth")
             for stage in ("stage1", "stage2"):

@@ -75,7 +75,8 @@ def series(*points: float) -> list[Bar]:
 def analysis(base: float | None, bull: float | None = None, moat: str = "wide", outside: bool = False):
     data = MA_INPUTS | {"ticker": "TEST", "moat": moat}
     if outside:
-        data |= {"business_type": "outside_method", "primary_method": None, "bear": None, "base": None, "bull": None}
+        data |= {"business_type": "outside_method", "primary_method": None, "discount_rate": None,
+                 "bear": None, "base": None, "bull": None}
     return StockAnalysis(
         ticker="TEST", as_of=date(2026, 11, 27), price=95.0, inputs=AnalystInputs.model_validate(data),
         bear=None, base=base, bull=bull, price_to_value=None, implied_growth=None, sensitivity=None, secondary=[],

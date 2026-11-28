@@ -63,11 +63,16 @@ def test_mastercard_analysis_has_grid_reverse_dcf_and_missing_secondary_data():
     assert all(v.value is None and "missing" in v.note for v in result.secondary)
 
 
+def test_relative_method_and_outside_method_take_no_discount_rate():
+    inputs(business_type="bank", primary_method="Mean P/B", discount_rate=None, bear=None, base=None, bull=None)
+    inputs(business_type="outside_method", primary_method=None, discount_rate=None, bear=None, base=None, bull=None)
+
+
 def test_relative_method_range_uses_lowest_mean_and_highest_multiple():
     fund = Fundamentals.model_validate(
         MA_FUND | {"book_per_share": 10.0, "pb_history": [9.0, 1.0, 1.2, 1.4, 1.3, 1.1]}
     )
-    bank = inputs(business_type="bank", primary_method="Mean P/B", bear=None, base=None, bull=None)
+    bank = inputs(business_type="bank", primary_method="Mean P/B", discount_rate=None, bear=None, base=None, bull=None)
     result = analyze(fund, bank)
     # Last 5 years: 1.0, 1.2, 1.4, 1.3, 1.1. Mean 1.2.
     assert (result.bear, result.base, result.bull) == pytest.approx((10.0, 12.0, 14.0))
@@ -77,7 +82,7 @@ def test_relative_method_range_uses_lowest_mean_and_highest_multiple():
 def test_outside_method_gives_no_value():
     result = analyze(
         Fundamentals.model_validate(MA_FUND),
-        inputs(business_type="outside_method", primary_method=None, bear=None, base=None, bull=None),
+        inputs(business_type="outside_method", primary_method=None, discount_rate=None, bear=None, base=None, bull=None),
     )
     assert result.base is None and result.price_to_value is None
 
@@ -105,6 +110,11 @@ def test_analysis_rejects_a_ticker_mismatch():
         pytest.param({"sources": []}, id="needs-sources"),
         pytest.param({"intrinsic_value": 700.0}, id="agent-cannot-add-a-number-field"),
         pytest.param({"discount_rate": 0.0}, id="discount-rate-must-be-positive"),
+        pytest.param({"discount_rate": None}, id="discounted-method-needs-a-discount-rate"),
+        pytest.param(
+            {"business_type": "bank", "primary_method": "Mean P/B", "bear": None, "base": None, "bull": None},
+            id="relative-method-must-not-have-a-discount-rate",
+        ),
     ],
 )
 def test_analyst_inputs_reject_rule_breaks(changes):
