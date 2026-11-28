@@ -30,7 +30,11 @@ Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs`
 - Read `fundamentals.json` → `flags`. A flag can block a method (for example, CapEx is missing for recent years). Then choose another method or `outside_method`, and name the flag in `method_reason`.
 - **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then use mean P/S for a cyclical.
 - **Cyclical:** Adam flags cyclical and loss-making companies as "trade only" (`part-1-notes.md:230`). Mean P/S on peak-cycle sales overstates the value. Say where the cycle is in `variant_view`, for example margins against their history. The engine still gives value-based levels for a cyclical.
-- **Temporary CapEx** `[inferred]`: the method assumes that CapEx falls back to the 5-year mean (`part-2-notes.md:101`). If guidance shows CapEx still rising, lower the base growth, and add a kill criterion for CapEx that does not level off. If the company gives no sign that CapEx will level off, use `outside_method`. Do not use `consistent_ocf`: DCF-20 ignores CapEx.
+- **Temporary CapEx** `[inferred]`: the method assumes that CapEx falls back to the 5-year mean (`part-2-notes.md:101`). Check the guidance and the purchase commitments in the latest 10-Q or 10-K:
+  - CapEx levels off or falls within the next fiscal year: use `temporary_capex`.
+  - CapEx rises next year, and the company guides it to level off after that: use `temporary_capex` with a lower base growth, and add a kill criterion "CapEx rises again in the year after next".
+  - CapEx rises for 2 years or more, or the company gives no sign that it will level off: use `outside_method`.
+  - Do not use `consistent_ocf` instead: DCF-20 ignores CapEx.
 
 ## 3. Growth scenarios (discounted methods)
 
@@ -67,8 +71,8 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 - Default: **8%**.
 - 7% for a wide-moat company with High predictability and High financial strength.
 - 9–10% for lower quality, high debt, or cyclical cash flows.
-- Give the reason in `method_reason`.
-- Methods that do not discount (mean P/E, mean P/S, mean P/B) and `outside_method` take `"discount_rate": null`. The validator enforces this.
+- Methods that do not discount (mean P/E, mean P/S, mean P/B) and `outside_method` take `"discount_rate": null`. The validator enforces this. Do not name a rate for them in the text.
+- For a discounted method, give the reason for the rate in `method_reason`.
 - `analysis.json` → `sensitivity`: `values[i][j]` is the value at `discount_rates[i]` (the rate −1 to +1 point, in 0.5-point steps) and `growth_shifts[j]` (−3 to +3 points, added to `stage1` and `stage2`).
 
 ## 5. Moat and margin of safety
@@ -96,5 +100,5 @@ Source: plan §3.4, PM-3, LS-6. `levels.json` holds the results.
 - Add zones: support zones with a top at or below base value × (1 − margin of safety). At most 3 tranches of 1/3 each. In a clear downtrend, wait for a demand sign first.
 - Trim 25–33% at or above the bull value. A compounder can hold above the base value.
 - Thesis exit: revenue and OCF fall 2 years in a row, Debt/EBITDA above 3, a moat downgrade, or a value that falls on each review.
-- The `moat_downgrade` trigger has status `agent_check`. The bear analyst decides it and says so in a point.
+- The `moat_downgrade` trigger has status `agent_check`. The bear analyst decides it and says so in a point. Until the run-to-run diff exists (plan P11), the baseline is the moat in `inputs.json`: the trigger is met when the evidence supports a lower moat than the analyst gives. With moat `none`, it cannot fire.
 - Review triggers: −20% from cost, or −15% against SPY. A review trigger forces a new deep dive. It is not a sell signal.
