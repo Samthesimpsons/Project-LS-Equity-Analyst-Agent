@@ -1,5 +1,8 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(uv run lsea *)"
+    ],
     "deny": [
       "mcp__ibkr__create_*",
       "mcp__ibkr__delete_*",
