@@ -46,7 +46,7 @@
 | MCP results pass through the model context. Python code cannot call an MCP tool. | Claude Code design `[inferred]`. | Bulk data (prices for 500 screen stocks, 10 years of fundamentals) comes from Python and free APIs. The IBKR connector supplies positions, cost basis, cash, and a price check. |
 | The live IBKR server has 47 tools. With the `mcp.read` sign-in, no order tool appears. 11 tools change the account (create, delete, edit, update, and set for alerts, watchlists, and screeners; customer feedback). | `/mcp` sign-in and tool list, 2026-11-28 `[verified]`. Release notes v1.2.1 (2026-10-27) add "Autonomous Trading". | The 11 account-changing tools are denied. Test: the session removed all 11, and a wildcard rule blocked a test tool `[verified]`. Settings reload after a few seconds. |
 | Useful IBKR read tools beyond positions: `get_earnings_insight`, `search_earnings_insights`, `preview_screener`, `get_screener_templates`, `get_pa_performance_all_periods`, `get_price_history`, `get_price_snapshot`. | Live tool list `[verified]`. | Earnings dates for PM-9. The IBKR screener can feed `/idea-screen`. |
-| The real account holds ETFs for more than half of its value. It also holds a non-US bank and uses margin. Positions are in two currencies. | `get_account_positions`, `get_account_summary`, 2026-11-28 `[verified]`. No details here, because holdings stay out of git. | The plan needs an ETF path (decision 7). Non-US stocks need a non-EDGAR data path. The action list shows how each add is funded. Weights use one currency, from the IBKR values. |
+| The real account holds ETFs for more than half of its value. It also holds a non-US bank and uses margin. Positions are in two currencies. | `get_account_positions`, `get_account_summary`, 2026-11-28 `[verified]`. No details here, because holdings stay out of git. | The plan needs an ETF path (decision 7). Singapore stocks get no analysis (decision 8). The action list shows how each add is funded. Weights use one currency, from the IBKR values. |
 | No market-data API keys are in the environment. `uv` and Node are installed. | `env`, `uv --version`, `which node` `[verified]`. | The user chose free sources only (Part 5). |
 | The method notes already exist in `docs/`. | 5 documents (list below). | The agents read a short rule file distilled from these notes. Numeric rules go into code and config. |
 
@@ -226,7 +226,8 @@ Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
 | 4 | Short side | **Decided:** none. The portfolio is long-only, always. |
 | 5 | SEC User-Agent | **Decided:** the user supplied a name and an email. They are in `.env`, which git ignores. |
 | 6 | Currency and tax | **Decided:** out of scope. |
-| 7 | ETFs (more than half of the account) | **Open.** Recommendation: index ETFs get a "core" card: look-through overlap with the single stocks, index valuation against its own history, and price levels. Thematic and country ETFs get price levels and trend only, marked "outside the method". No DCF for any ETF. |
+| 7 | ETFs (more than half of the account) | **Decided:** index ETFs get a "core" card: look-through overlap with the single stocks, index valuation against its own history, and price levels. Thematic and country ETFs get price levels and trend only, marked "outside the method". No DCF for any ETF. |
+| 8 | Singapore stocks | **Decided:** no analysis card. They count in the portfolio totals (weights, P&L, margin) only. No non-EDGAR fundamentals path is needed. |
 
 ## Risks
 
