@@ -234,6 +234,28 @@ def test_lower_highs_and_lower_lows_below_the_last_high_are_a_clear_downtrend():
     assert trend_context(b, b[-1].day).clear_downtrend is False
 
 
+def test_a_fall_below_the_last_pivot_low_and_all_smas_is_a_clear_downtrend():
+    # Higher highs and higher lows, then a fall with no bounce: no new pivot forms (the NVDA case, 2026-11).
+    b = series(100, 160, 140, 180, 160, 200, 120)
+    trend = trend_context(b, b[-1].day)
+    assert not any(trend.above_sma.values())
+    assert trend.clear_downtrend is True
+    assert "below the last pivot low" in trend.downtrend_note
+
+
+def test_a_fall_below_the_last_pivot_low_above_the_200_day_sma_is_not_a_clear_downtrend():
+    b = series(20, 250, 240, 300, 290, 330, 288)
+    trend = trend_context(b, b[-1].day)
+    assert trend.above_sma[200] is True
+    assert trend.clear_downtrend is False
+
+
+def test_a_close_below_all_smas_above_the_last_pivot_low_is_not_a_breakdown():
+    b = series(250, 120, 160, 110, 170, 130)  # higher high, lower low, close 130 above the last low 109
+    trend = trend_context(b, b[-1].day)
+    assert all(b[-1].close < v - 5 for v in trend.sma.values())  # clearly below each SMA, not a tie
+    assert trend.clear_downtrend is False
+
 
 # --- add zones ----------------------------------------------------------------------------
 

@@ -52,6 +52,8 @@ HALF_YEAR_DAYS = 126  # [inferred] trading days in 6 months
 SMA_DAYS = (50, 150, 200)  # report line 18: Khoo uses the 50, 150, and 200-day SMAs
 # Clear downtrend: "lower highs and lower lows", report line 75 (Khoo). [inferred] the test: the last 2 major
 # pivot highs and the last 2 major pivot lows in the lookback fall, and the close is below the last pivot high.
+# [inferred] Breakdown: a close below the last major pivot low, with the close below the 50, 150, and 200-day
+# SMAs (report line 18), also counts. A fall with no bounce makes no new pivot, so the pivot test alone lags.
 
 # Level rules: plan §3.4, plan lines 124-129.
 MOS_WIDE = 0.15  # plan line 124 [inferred]: margin of safety for a wide moat
@@ -371,7 +373,7 @@ def _trend(cut: list[Bar], bench: list[Bar] | None) -> Trend:
         if len(cut) > days and (r := _return(cut, bench, cut[-1 - days].day, window)):
             returns.append(r)
     sma = {days: sum(b.close for b in cut[-days:]) / days for days in SMA_DAYS if len(cut) >= days}
-    down, note = _downtrend(cut)
+    down, note = _downtrend(cut, sma)
     return Trend(
         high_52w=high,
         from_52w_high=close / high - 1 if high else None,
@@ -383,7 +385,7 @@ def _trend(cut: list[Bar], bench: list[Bar] | None) -> Trend:
     )
 
 
-def _downtrend(cut: list[Bar]) -> tuple[bool | None, str]:
+def _downtrend(cut: list[Bar], sma: dict[int, float]) -> tuple[bool | None, str]:
     first = len(cut) - LOOKBACK
     highs = [i for i in _pivot_highs(cut, MAJOR_PIVOT) if i >= first]
     lows = [i for i in _pivot_lows(cut, MAJOR_PIVOT) if i >= first]
@@ -395,8 +397,12 @@ def _downtrend(cut: list[Bar]) -> tuple[bool | None, str]:
     h1, h2 = (cut[i].high for i in highs[-2:])
     l1, l2 = (cut[i].low for i in lows[-2:])
     close = cut[-1].close
-    down = h2 < h1 and l2 < l1 and close < h2
-    return down, f"pivot highs {h1:.2f} then {h2:.2f}; pivot lows {l1:.2f} then {l2:.2f}; close {close:.2f}"
+    note = f"pivot highs {h1:.2f} then {h2:.2f}; pivot lows {l1:.2f} then {l2:.2f}; close {close:.2f}"
+    if h2 < h1 and l2 < l1 and close < h2:
+        return True, note
+    if close < l2 and len(sma) == len(SMA_DAYS) and all(close < v for v in sma.values()):
+        return True, note + "; breakdown: the close is below the last pivot low and below the 50, 150, and 200-day SMAs"
+    return False, note
 
 
 # --- level plan ---------------------------------------------------------------------------
