@@ -264,7 +264,7 @@ Open points:
 | 7 | ETFs (more than half of the account) | **Decided:** index ETFs get a "core" card: look-through overlap with the single stocks, index valuation against its own history, and price levels. Thematic and country ETFs get price levels and trend only, marked "outside the method". No DCF for any ETF. |
 | 8 | Singapore stocks | **Decided:** no analysis card. They count in the portfolio totals (weights, P&L, margin) only. No non-EDGAR fundamentals path is needed. |
 | 9 | ADRs and other 20-F filers | **Decided (by the workflow, 2026-11-29):** v1 analyzes only 10-K filers that report in the price currency. For an ADR, the price (USD per ADR) and the per-share values (local currency per ordinary share) have different bases, and no free source gives the ADR ratio. No holding is an ADR, and the S&P 500 universe files 10-K. |
-| 10 | Discount rate default | **Open (2026-11-29).** `rules.md` §4 uses 8%, 7% for a wide moat with High predictability and High financial strength, and 9–10% for weak or cyclical companies `[inferred]`. Option: about 6%, to compare directly with StockOracle (5.79% for MA). For MA, 1 point moves the bull value between 644.65 and 805.27. |
+| 10 | Discount rate default | **Open (2026-11-29).** `rules.md` §4 uses 8%, 7% for a wide moat with High predictability and High financial strength, and 9–10% for weak or cyclical companies `[inferred]`. Option: about 6%, to compare directly with StockOracle (5.79% for MA). In the MA run (2026-11-29), the base value is 497.07 at 6%, 449.36 at 7%, and 407.64 at 8%; the price is 666.96. |
 
 ## Risks
 
