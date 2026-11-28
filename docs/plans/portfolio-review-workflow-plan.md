@@ -219,6 +219,8 @@ Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
 
 **P1 status (2026-11-29): done.** `src/lsea/contract.py`, `src/lsea/analysis.py`, `lsea analyze`, `lsea check-snapshot`. Each field has one owner: the analyst inputs hold no computed number, and unknown fields fail validation. The Mastercard fixture reproduces the 3 screen values and the 3 screen discounts. The snapshot check compares each position value with quantity x price, and the sum with the IBKR gross position value. A real snapshot (in `runs/`, ignored by git) passes; a one-digit copy error and a wrong FX rate both fail. 8 of 8 deliberate code breaks fail the tests. FX source: IBKR contract 37928772 (USD.SGD, IDEALPRO) through `get_price_snapshot`.
 
+**P3 status (2026-11-29): done.** `src/lsea/data/` and `lsea fundamentals TICKER`. SEC EDGAR companyfacts (us-gaap and ifrs-full tag lists) and Yahoo closes, with a 7-day and a 1-day cache in `.cache/`. 9 live tickers load without a manual fix (AAPL, MSFT, GOOG, NVDA, MA, META, JPM, MU, PGR); TSM gives a clear refusal (decision 9). The User-Agent is in no project file and no cache file. Known gaps, all flagged in the output: FY values, not TTM (MA debt is 23% below the StockOracle Q2 2026 value for this reason); GAAP EPS includes non-recurring items; banks and insurers lack operating income, current assets, and current liabilities; some companies use their own tags, which companyfacts leaves out (for example NVDA CapEx FY2017-FY2021); a missing latest debt or cash value becomes 0 with a flag.
+
 ---
 
 ## Part 5 — Decisions for the user
@@ -233,6 +235,7 @@ Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
 | 6 | Currency and tax | **Decided:** out of scope. |
 | 7 | ETFs (more than half of the account) | **Decided:** index ETFs get a "core" card: look-through overlap with the single stocks, index valuation against its own history, and price levels. Thematic and country ETFs get price levels and trend only, marked "outside the method". No DCF for any ETF. |
 | 8 | Singapore stocks | **Decided:** no analysis card. They count in the portfolio totals (weights, P&L, margin) only. No non-EDGAR fundamentals path is needed. |
+| 9 | ADRs and other 20-F filers | **Decided (by the workflow, 2026-11-29):** v1 analyzes only 10-K filers that report in the price currency. For an ADR, the price (USD per ADR) and the per-share values (local currency per ordinary share) have different bases, and no free source gives the ADR ratio. No holding is an ADR, and the S&P 500 universe files 10-K. |
 
 ## Risks
 
