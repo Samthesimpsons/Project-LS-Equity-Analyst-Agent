@@ -5,6 +5,7 @@ description = "Long-only equity analysis engine for the portfolio review workflo
 requires-python = ">=3.13"
 dependencies = [
     "pydantic>=2.14.4",
+    "yfinance>=1.8.0",
 ]
 
 [project.scripts]
@@ -22,3 +23,6 @@ packages = ["src/lsea"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests marked live download from SEC EDGAR and Yahoo Finance. Run them with: uv run pytest -m live -s
+addopts = "-m 'not live'"
+markers = ["live: downloads from SEC EDGAR and Yahoo Finance"]

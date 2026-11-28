@@ -1,0 +1,425 @@
+"""Tests for lsea.data: SEC EDGAR facts, Yahoo prices, the cache, and the Fundamentals builder.
+
+These tests run offline. A fake urlopen serves SEC documents, and a fake yfinance.Ticker serves prices.
+Fixtures companyfacts_ma.json and companyfacts_tsm.json are real SEC companyfacts documents (downloaded
+2026-11-29), cut down to the candidate tags of lsea.data.edgar.TAGS, annual forms, and period ends from 2012.
+"""
+
+import io
+import json
+import math
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from lsea.cli import main
+from lsea.contract import Fundamentals
+from lsea.data import cache, edgar
+from lsea.data.cache import DataError
+from lsea.data.edgar import (
+    FACTS_URL,
+    TICKERS_URL,
+    Concept,
+    Fact,
+    FinancialHistory,
+    load_history,
+    parse_companyfacts,
+)
+from lsea.data.fundamentals import to_fundamentals
+from lsea.data.prices import PriceHistory, load_prices
+
+FIXTURES = Path(__file__).parent / "fixtures"
+MA_FACTS = json.loads((FIXTURES / "companyfacts_ma.json").read_text())
+TSM_FACTS = json.loads((FIXTURES / "companyfacts_tsm.json").read_text())
+MA_CIK = 1141391
+AGENT = "Test Agent sentinel-agent@example.com"
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    """Each test gets an empty cache and a known User-Agent, and does not wait between SEC requests."""
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(edgar, "SEC_INTERVAL", 0.0)
+    monkeypatch.setenv("SEC_USER_AGENT", AGENT)
+
+
+class FakeResponse(io.BytesIO):
+    headers: dict = {}
+
+
+class FakeSec:
+    """Stands in for urllib.request.urlopen. It serves the MA ticker list and the MA fixture."""
+
+    def __init__(self):
+        self.requests = []
+        self.docs = {
+            TICKERS_URL: {"0": {"cik_str": MA_CIK, "ticker": "MA", "title": "Mastercard Inc"}},
+            FACTS_URL.format(cik=MA_CIK): MA_FACTS,
+        }
+
+    def __call__(self, request, timeout=None):
+        self.requests.append((request, time.monotonic()))
+        return FakeResponse(json.dumps(self.docs[request.full_url]).encode())
+
+
+@pytest.fixture
+def sec(monkeypatch) -> FakeSec:
+    fake = FakeSec()
+    monkeypatch.setattr("urllib.request.urlopen", fake)
+    return fake
+
+
+def year_end_frame() -> pd.DataFrame:
+    """A Yahoo frame with one close on 29 December of each year 2013-2025 (value 10 x (year - 2000)), a close
+    on 2 January of each year (value 1.0), a 2:1 split on 2020-06-01, a close of 255 on 2025-12-31
+    (a fiscal-year end), a row with no close, and a last close of 300 on 2026-11-27."""
+    days, closes = [], []
+    for year in range(2013, 2026):
+        days += [f"{year}-01-02"] + (["2020-06-01"] if year == 2020 else []) + [f"{year}-12-29"]
+        closes += [1.0] + ([1.0] if year == 2020 else []) + [10.0 * (year - 2000)]
+    days += ["2025-12-31", "2026-11-26", "2026-11-27"]
+    closes += [255.0, math.nan, 300.0]
+    splits = [2.0 if d == "2020-06-01" else 0.0 for d in days]
+    index = pd.DatetimeIndex(days, tz="America/New_York")
+    return pd.DataFrame({"Close": closes, "Stock Splits": splits}, index=index)
+
+
+class FakeTicker:
+    calls = 0
+    frame = year_end_frame()
+
+    def __init__(self, symbol):
+        self.history_metadata = {}
+
+    def history(self, **kwargs):
+        FakeTicker.calls += 1
+        self.history_metadata = {"currency": "USD"}
+        return FakeTicker.frame
+
+
+@pytest.fixture
+def yahoo(monkeypatch) -> type[FakeTicker]:
+    FakeTicker.calls, FakeTicker.frame = 0, year_end_frame()
+    monkeypatch.setattr("yfinance.Ticker", FakeTicker)
+    return FakeTicker
+
+
+def age(name: str, by: timedelta) -> None:
+    """Move the fetch time of a cache entry back."""
+    path = cache.CACHE_DIR / name
+    entry = json.loads(path.read_text())
+    entry["fetched"] = (datetime.fromisoformat(entry["fetched"]) - by).isoformat()
+    path.write_text(json.dumps(entry))
+
+
+# --- raw layer: parse_companyfacts --------------------------------------------------------
+
+
+def fact(val, end, filed, form="10-K", days=364, accn="0000000001-24-000001") -> dict:
+    """A companyfacts fact. days=None gives an instant (balance sheet) value."""
+    x = {"end": end, "val": val, "accn": accn, "form": form, "filed": filed}
+    if days:
+        x["start"] = (date.fromisoformat(end) - timedelta(days=days)).isoformat()
+    return x
+
+
+def parse(tags: dict[str, list[dict]], unit="USD") -> FinancialHistory:
+    facts = {t: {"units": {unit: xs}} for t, xs in tags.items()}
+    doc = {"cik": 1, "entityName": "Test Co", "facts": {"us-gaap": facts}}
+    return parse_companyfacts(doc, "TEST", "https://data.sec.gov/test", date(2026, 11, 29))
+
+
+def values(history: FinancialHistory, concept: Concept) -> dict[int, tuple[float, str]]:
+    return {f.fy: (f.value, f.tag) for f in history.series[concept]}
+
+
+def test_each_year_comes_from_the_first_candidate_tag_with_a_value():
+    history = parse({
+        "Revenues": [fact(10, "2018-12-31", "2019-02-01"), fact(20, "2019-12-31", "2020-02-01")],
+        "RevenueFromContractWithCustomerExcludingAssessedTax": [
+            fact(19, "2019-12-31", "2020-02-01"),
+            fact(30, "2020-12-31", "2021-02-01"),
+            fact(40, "2021-12-31", "2022-02-01"),
+        ],
+    })
+    rfc = "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    assert values(history, Concept.REVENUE) == {
+        2018: (10, "us-gaap:Revenues"), 2019: (20, "us-gaap:Revenues"), 2020: (30, rfc), 2021: (40, rfc),
+    }
+
+
+def test_mastercard_net_income_changes_tag_after_2013():
+    history = parse_companyfacts(MA_FACTS, "MA", "https://data.sec.gov/test", date(2026, 11, 29))
+    income = values(history, Concept.NET_INCOME)
+    assert income[2013] == (3_116_000_000, "us-gaap:NetIncomeLoss")
+    assert income[2014][1] == income[2025][1] == "us-gaap:ProfitLoss"
+    assert income[2025][0] == 14_968_000_000
+
+
+def test_a_restated_value_from_a_later_filing_wins():
+    history = parse({"Revenues": [
+        fact(100, "2020-12-31", "2021-02-10", accn="0000000001-21-000005"),
+        fact(90, "2020-12-31", "2022-02-10", accn="0000000001-22-000007"),
+    ]})
+    [restated] = history.series[Concept.REVENUE]
+    assert (restated.value, restated.filed) == (90, date(2022, 2, 10))
+    assert restated.url.endswith("/000000000122000007/0000000001-22-000007-index.htm")
+
+
+def test_quarterly_values_and_quarterly_forms_do_not_count():
+    history = parse({"Revenues": [
+        fact(100, "2020-12-31", "2021-02-10"),
+        fact(50, "2020-12-31", "2021-05-01", form="10-Q"),  # a later filing, but not an annual form
+        fact(25, "2020-12-31", "2021-06-01", days=91),  # a quarter inside an annual filing
+    ]})
+    assert values(history, Concept.REVENUE) == {2020: (100, "us-gaap:Revenues")}
+
+
+def test_a_sum_candidate_needs_a_value_for_each_of_its_tags():
+    history = parse({
+        "LongTermDebt": [
+            fact(1000, "2024-12-31", "2025-02-10", days=None),
+            fact(1100, "2025-12-31", "2026-02-10", days=None),
+        ],
+        "CommercialPaper": [fact(50, "2024-12-31", "2025-02-10", days=None)],
+    })
+    assert values(history, Concept.TOTAL_DEBT) == {
+        2024: (1050, "us-gaap:LongTermDebt+us-gaap:CommercialPaper"),
+        2025: (1100, "us-gaap:LongTermDebt"),
+    }
+
+
+def test_the_fiscal_year_is_the_year_of_the_period_end():
+    history = parse({"Revenues": [
+        fact(1, "2026-01-25", "2026-02-25"),  # NVIDIA calls this fiscal 2026
+        fact(2, "2021-01-02", "2021-02-25"),  # a 52/53-week year that ends in early January
+    ]})
+    assert set(values(history, Concept.REVENUE)) == {2026, 2020}
+
+
+def test_ifrs_filer_uses_its_reporting_currency_and_sums_debt_and_cash():
+    history = parse_companyfacts(TSM_FACTS, "TSM", "https://data.sec.gov/test", date(2026, 11, 29))
+    assert (history.taxonomy, history.currency) == ("ifrs-full", "TWD")
+    last = {c: s[-1] for c, s in history.series.items()}
+    assert last[Concept.REVENUE].fy == 2024 and last[Concept.REVENUE].value == 2_894_307_700_000
+    assert last[Concept.EPS_DILUTED].value == 44.67  # TWD per ordinary share, not the USD translation
+    assert last[Concept.TOTAL_DEBT].value == 926_604_500_000 + 31_824_400_000 + 59_857_900_000
+    assert last[Concept.CASH].value == 2_127_627_000_000 + 101_971_300_000 + 192_202_700_000
+    assert last[Concept.D_AND_A].tag == "ifrs-full:DepreciationExpense+ifrs-full:AmortisationExpense"
+
+
+# --- Fundamentals builder ---------------------------------------------------------------
+
+
+def history(series: dict[Concept, dict[int, float]], *, currency="USD", form="10-K") -> FinancialHistory:
+    """A FinancialHistory with fiscal years that end on 31 December and filings on 15 February."""
+    return FinancialHistory(
+        ticker="TEST", cik=1, name="Test Co", taxonomy="us-gaap", currency=currency,
+        url="https://data.sec.gov/test", accessed=date(2026, 11, 29),
+        series={
+            concept: [
+                Fact(fy=fy, end=date(fy, 12, 31), value=v, tag="us-gaap:Test", form=form,
+                     filed=date(fy + 1, 2, 15), url="https://www.sec.gov/test")
+                for fy, v in sorted(years.items())
+            ]
+            for concept, years in series.items()
+        },
+    )
+
+
+def prices(currency="USD") -> PriceHistory:
+    frame = year_end_frame().dropna()
+    return PriceHistory(
+        symbol="TEST", currency=currency, url="https://finance.yahoo.com/quote/TEST/history/",
+        accessed=date(2026, 11, 29),
+        closes=[(d.date(), c) for d, c in frame["Close"].items()],
+        splits=[(date(2020, 6, 1), 2.0)],
+    )
+
+
+def years(first: int, last: int, value: float) -> dict[int, float]:
+    return {fy: value for fy in range(first, last + 1)}
+
+
+# A company with a 2:1 split on 2020-06-01. Filings before the split report EPS 2.0 and 100 million shares.
+# Filings after it report EPS 1.0 and 200 million shares. Revenue 1000 and equity 500 ($ millions).
+SPLIT_COMPANY = {
+    Concept.EPS_DILUTED: years(2014, 2019, 2.0) | years(2020, 2025, 1.0),
+    Concept.DILUTED_SHARES: years(2014, 2019, 100e6) | years(2020, 2025, 200e6),
+    Concept.REVENUE: years(2014, 2025, 1000e6),
+    Concept.EQUITY: years(2014, 2025, 500e6),
+    Concept.NET_INCOME: years(2014, 2025, 200e6),
+    Concept.OCF: {2025: 1000e6},
+    Concept.CAPEX: {2024: 200e6, 2025: -300e6},
+    Concept.TOTAL_DEBT: {2025: 400e6},
+    Concept.CASH: {2025: 100e6},
+}
+
+
+def test_multiples_use_the_last_close_on_or_before_each_fiscal_year_end_on_the_split_basis():
+    fund = to_fundamentals(history(SPLIT_COMPANY), prices())
+    # The last 10 fiscal years are FY2016-FY2025. FY2016-FY2024 use the 29 December close: 10 x (year - 2000).
+    # FY2025 uses the close on its last day, 2025-12-31.
+    closes = [10.0 * (fy - 2000) for fy in range(2016, 2025)] + [255.0]
+    # On the current basis: EPS 1.0, sales per share 1000 / 200 = 5.0, book per share 500 / 200 = 2.5.
+    assert fund.pe_history == pytest.approx(closes)
+    assert fund.ps_history == pytest.approx([c / 5.0 for c in closes])
+    assert fund.pb_history == pytest.approx([c / 2.5 for c in closes])
+    per_share = (fund.eps_without_nri, fund.sales_per_share, fund.book_per_share)
+    assert (fund.shares, per_share) == (200, (1.0, 5.0, 2.5))
+    assert (fund.price, fund.as_of) == (300.0, date(2026, 11, 27))
+
+
+def test_capex_is_positive_spend_and_fcf_is_ocf_minus_capex():
+    fund = to_fundamentals(history(SPLIT_COMPANY), prices())
+    assert fund.capex_history == [200.0, 300.0]  # FY2025 has a negative tag value
+    assert (fund.ocf, fund.fcf) == (1000.0, 700.0)
+    assert (fund.debt, fund.cash) == (400.0, 100.0)
+
+
+def test_missing_concepts_and_values_are_flagged_not_hidden():
+    company = {c: v for c, v in SPLIT_COMPANY.items() if c is not Concept.CASH}
+    company[Concept.TOTAL_DEBT] = {2024: 400e6}
+    fund = to_fundamentals(history(company), prices())
+    assert (fund.debt, fund.cash) == (0.0, 0.0)
+    assert "concept cash_and_sti missing" in fund.flags
+    assert "concept current_assets missing" in fund.flags
+    assert "concept total_debt missing" not in fund.flags
+    assert any("total_debt" in f and "FY2025" in f and "set to 0" in f for f in fund.flags)
+    assert any("capex_history" in f and "FY2016-FY2023" in f for f in fund.flags)
+    assert any("not TTM" in f for f in fund.flags)
+
+
+def test_shares_come_from_net_income_and_eps_when_the_share_tag_is_missing():
+    company = {c: v for c, v in SPLIT_COMPANY.items() if c is not Concept.DILUTED_SHARES}
+    fund = to_fundamentals(history(company), prices())
+    assert fund.shares == 200  # FY2025: net income 200 / EPS 1.0
+    assert fund.pe_history == pytest.approx([10.0 * (fy - 2000) for fy in range(2016, 2025)] + [255.0])
+    # The flag names the years that the builder uses: the latest year and the 10-year window.
+    assert any("net income / diluted EPS" in f and "FY2016-FY2025" in f for f in fund.flags)
+
+
+def test_a_price_in_another_currency_is_refused():
+    with pytest.raises(DataError, match="price currency USD"):
+        to_fundamentals(history(SPLIT_COMPANY, currency="TWD"), prices(currency="USD"))
+
+
+def test_a_20f_filer_is_refused_even_in_the_price_currency():
+    with pytest.raises(DataError, match="20-F"):
+        to_fundamentals(history(SPLIT_COMPANY, form="20-F"), prices())
+
+
+def test_mastercard_fixture_gives_the_fy2025_values_with_provenance():
+    ma = parse_companyfacts(MA_FACTS, "MA", FACTS_URL.format(cik=MA_CIK), date(2026, 11, 29))
+    fund = to_fundamentals(ma, prices())
+    expected = {"shares": 906.0, "debt": 19000.0, "cash": 10566.0, "ocf": 17648.0, "fcf": 17648.0 - 489.0,
+                "net_income": 14968.0, "eps_without_nri": 16.52}
+    assert {k: getattr(fund, k) for k in expected} == expected
+    assert fund.book_per_share == pytest.approx(7737 / 906)
+    urls = {s.url for s in fund.sources}
+    assert FACTS_URL.format(cik=MA_CIK) in urls
+    filing = "https://www.sec.gov/Archives/edgar/data/1141391/000114139126000013/0001141391-26-000013-index.htm"
+    assert filing in urls
+    assert all(s.accessed == date(2026, 11, 29) for s in fund.sources)
+    assert any("CashAndCashEquivalentsAtCarryingValue only" in f for f in fund.flags)
+
+
+def test_tsm_fixture_is_refused_as_a_20f_adr():
+    tsm = parse_companyfacts(TSM_FACTS, "TSM", "https://data.sec.gov/test", date(2026, 11, 29))
+    with pytest.raises(DataError, match="20-F"):
+        to_fundamentals(tsm, prices(currency="TWD"))
+
+
+# --- fetching and cache -----------------------------------------------------------------
+
+
+def test_companyfacts_are_reused_for_7_days_then_fetched_again(sec):
+    load_history("MA")
+    assert len(sec.requests) == 2  # the ticker list and the company facts
+    age(f"sec/CIK{MA_CIK:010d}.json", timedelta(days=6))
+    load_history("MA")
+    assert len(sec.requests) == 2
+    age(f"sec/CIK{MA_CIK:010d}.json", timedelta(days=1, minutes=1))
+    history = load_history("MA")
+    assert [r.full_url for r, _ in sec.requests[2:]] == [FACTS_URL.format(cik=MA_CIK)]
+    assert history.accessed == date.today()
+
+
+def test_refresh_bypasses_the_cache(sec):
+    load_history("MA")
+    load_history("MA", refresh=True)
+    assert len(sec.requests) == 4
+
+
+def test_prices_are_reused_for_1_day_then_fetched_again(yahoo):
+    first = load_prices("TEST")
+    assert yahoo.calls == 1
+    assert first.closes[-1] == (date(2026, 11, 27), 300.0)
+    assert date(2026, 11, 26) not in {day for day, _ in first.closes}  # the row with no close is gone
+    assert first.splits == [(date(2020, 6, 1), 2.0)] and first.currency == "USD"
+    age("prices/TEST.json", timedelta(hours=23))
+    load_prices("TEST")
+    assert yahoo.calls == 1
+    age("prices/TEST.json", timedelta(hours=2))
+    load_prices("TEST")
+    assert yahoo.calls == 2
+
+
+def test_the_user_agent_goes_to_the_sec_but_never_into_the_cache(sec):
+    history = load_history("MA")
+    assert {r.get_header("User-agent") for r, _ in sec.requests} == {AGENT}
+    files = [p for p in cache.CACHE_DIR.rglob("*") if p.is_file()]
+    assert files and not any(AGENT.encode() in p.read_bytes() for p in files)
+    assert AGENT not in history.model_dump_json()
+
+
+def test_the_user_agent_comes_from_the_env_file_when_the_variable_is_unset(sec, monkeypatch, tmp_path):
+    monkeypatch.delenv("SEC_USER_AGENT")
+    env = tmp_path / ".env"
+    env.write_text("# comment\nOTHER=1\nSEC_USER_AGENT=File Agent file-agent@example.com\n")
+    monkeypatch.setattr(edgar, "ENV_FILE", env)
+    load_history("MA")
+    assert sec.requests[0][0].get_header("User-agent") == "File Agent file-agent@example.com"
+
+
+def test_no_user_agent_fails_before_any_request(sec, monkeypatch, tmp_path):
+    monkeypatch.delenv("SEC_USER_AGENT")
+    monkeypatch.setattr(edgar, "ENV_FILE", tmp_path / "missing.env")
+    with pytest.raises(DataError, match="SEC_USER_AGENT"):
+        load_history("MA")
+    assert sec.requests == []
+
+
+def test_sec_requests_stay_below_10_per_second(sec, monkeypatch):
+    monkeypatch.setattr(edgar, "SEC_INTERVAL", 0.125)
+    for _ in range(3):
+        load_history("MA", refresh=True)
+    times = [t for _, t in sec.requests]
+    assert min(b - a for a, b in zip(times, times[1:])) >= 0.1
+
+
+def test_unknown_ticker_and_unknown_symbol_raise_data_error(sec, yahoo):
+    with pytest.raises(DataError, match="not in the SEC ticker list"):
+        load_history("NOPE")
+    yahoo.frame = pd.DataFrame({"Close": [], "Stock Splits": []})
+    with pytest.raises(DataError, match="no prices"):
+        load_prices("NOPE")
+
+
+# --- command line -----------------------------------------------------------------------
+
+
+def test_cli_fundamentals_prints_fundamentals_json(sec, yahoo, capsys):
+    assert main(["fundamentals", "MA"]) == 0
+    fund = Fundamentals.model_validate_json(capsys.readouterr().out)
+    assert (fund.ticker, fund.shares, fund.price) == ("MA", 906.0, 300.0)
+    assert main(["fundamentals", "MA", "--refresh"]) == 0
+    assert len(sec.requests) == 4 and yahoo.calls == 2
+
+
+def test_cli_fundamentals_reports_a_data_error_with_exit_code_1(sec, capsys):
+    assert main(["fundamentals", "NOPE"]) == 1
+    assert "not in the SEC ticker list" in capsys.readouterr().err

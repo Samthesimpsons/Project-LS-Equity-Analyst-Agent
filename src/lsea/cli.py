@@ -8,6 +8,8 @@ from pydantic import ValidationError
 
 from lsea.analysis import analyze
 from lsea.contract import AnalystInputs, Fundamentals, HoldingsSnapshot
+from lsea.data.cache import DataError
+from lsea.data.fundamentals import load_fundamentals
 from lsea.valuation import ValuationInputError
 
 
@@ -19,6 +21,9 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--inputs", type=Path, required=True)
     c = sub.add_parser("check-snapshot", help="Validate a holdings snapshot against the broker totals.")
     c.add_argument("path", type=Path)
+    f = sub.add_parser("fundamentals", help="Load Fundamentals for a ticker from SEC EDGAR and Yahoo Finance.")
+    f.add_argument("ticker")
+    f.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
     args = parser.parse_args(argv)
 
     try:
@@ -26,11 +31,13 @@ def main(argv: list[str] | None = None) -> int:
             fund = Fundamentals.model_validate_json(args.fundamentals.read_text())
             inputs = AnalystInputs.model_validate_json(args.inputs.read_text())
             print(analyze(fund, inputs).model_dump_json(indent=2))
+        elif args.command == "fundamentals":
+            print(load_fundamentals(args.ticker, refresh=args.refresh).model_dump_json(indent=2))
         else:
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             kinds = sorted({p.kind.value for p in snap.positions})
             print(f"OK: {len(snap.positions)} positions; kinds: {', '.join(kinds)}")
-    except (ValidationError, ValuationInputError, ValueError) as e:
+    except (ValidationError, ValuationInputError, ValueError, DataError) as e:
         print(f"lsea {args.command}: {e}", file=sys.stderr)
         return 1
     return 0

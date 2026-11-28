@@ -183,7 +183,10 @@ class AnalystInputs(Strict):
 
 
 class Fundamentals(Strict):
-    """Company data for one stock. Amounts in millions of the currency; shares in millions."""
+    """Company data for one stock. Amounts in millions of the currency; shares in millions.
+
+    flags: data-quality notes from the data layer, for example "FY values, not TTM".
+    """
 
     ticker: str
     as_of: date
@@ -203,6 +206,7 @@ class Fundamentals(Strict):
     ps_history: list[float] = []
     pb_history: list[float] = []
     sources: list[Source] = Field(min_length=1)
+    flags: list[str] = []
 
 
 class MethodValue(Strict):
