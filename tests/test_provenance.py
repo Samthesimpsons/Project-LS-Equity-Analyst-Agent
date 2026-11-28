@@ -36,7 +36,10 @@ def folder(tmp_path: Path, inputs: dict | None = None, bear_case: dict | None = 
         {"base": 607.1729, "price_to_value": 0.94513, "implied_growth": 0.13289, "price": 573.85}
     ))
     (tmp_path / "fundamentals.json").write_text(json.dumps({"fcf": 15763.0, "debt": 24643.0, "shares": 883.0}))
-    (tmp_path / "quality.json").write_text(json.dumps({"ranks": {"growth": {"value": 0.147, "flag": True}}}))
+    (tmp_path / "quality.json").write_text(json.dumps({
+        "ranks": {"growth": {"value": 0.147, "flag": True}},
+        "suggestion": {"reasons": ["FY2025 CapEx 91,447 against the mean 25,868 of FY2020-FY2024: a CapEx jump"]},
+    }))
     if inputs is not None:
         (tmp_path / "inputs.json").write_text(json.dumps(inputs))
     if bear_case is not None:
@@ -68,6 +71,15 @@ def test_a_minus_sign_does_not_hide_a_number():
     assert [t[0] for t in _tokens("The stock fell -20% from cost.")] == ["20%"]
 
 
+def test_a_number_inside_engine_text_matches(tmp_path):
+    assert statuses(tmp_path, "The 5-year mean CapEx is 25,868 million.") == {"25,868 million": "matched"}
+
+
+def test_a_cited_number_matches_across_units(tmp_path):
+    source = SOURCE | {"claim": "10-Q: long-term debt of 80,922 million at 2026-09-30"}
+    assert statuses(tmp_path, "Debt rose to $80.9 billion.", [source]) == {"$80.9 billion": "cited"}
+
+
 def test_a_number_from_nowhere_is_unmatched(tmp_path):
     assert statuses(tmp_path, "Management guides 18% growth.") == {"18%": "unmatched"}
 
@@ -91,6 +103,7 @@ def test_the_display_precision_sets_the_tolerance(tmp_path):
         "Check the 50-day and 200-day averages in 2026.",
         "The notes select DFCF-20 over DNI-20.",
         "It beats the S&P 500 and the Nasdaq-100.",
+        "See part-2-notes.md:101 and rules.md:42.",
     ],
 )
 def test_years_dates_spans_and_small_counts_are_not_checked(text):
@@ -107,6 +120,13 @@ def test_bear_points_and_their_sources_are_checked(tmp_path):
     }
     found = {(f.field, f.text): f.status for f in check(folder(tmp_path, bear_case=case))}
     assert found == {("points[1].claim", "30%"): "unmatched", ("points[2].claim", "12.5%"): "cited"}
+
+
+def test_bear_text_can_use_a_source_that_the_analyst_cited(tmp_path):
+    inputs = MA_INPUTS | {"sources": [SOURCE | {"claim": "10-Q: nine-month OCF fell to 11,859 million"}]}
+    case = bear(summary="OCF fell to 11,859 million in nine months.")
+    found = {(f.file, f.field): f.status for f in check(folder(tmp_path, inputs, case))}
+    assert found[("bear.json", "summary")] == "cited"
 
 
 def test_bear_case_needs_three_points_and_a_known_verdict():

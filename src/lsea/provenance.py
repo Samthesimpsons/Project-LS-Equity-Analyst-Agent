@@ -2,8 +2,11 @@
 
 A stock folder holds the engine files (fundamentals, quality, analysis, levels) and the agent files
 (inputs, bear). The check reads the free text in the agent files, finds each number, and looks for it:
-1. in the engine files, as written or in a common display form (percent, billions, discount = 1 - ratio);
-2. in the claim text of a source that the agent cites.
+1. in the engine files, as written or in a common display form (percent, billions, discount = 1 - ratio),
+   also inside engine text such as the reasons in quality.json;
+2. in the claim text of a source that the agent cites, as written or in the same base unit
+   ("$80.9 billion" matches a claim of "80,922 million"). The bear analyst reads inputs.json, so the bear
+   text can also use the sources in inputs.json.
 A number that is in neither place is "unmatched". The tolerance follows the decimals that the text shows:
 "13%" matches 0.125 to 0.135, and "13.3%" matches 0.1325 to 0.1335.
 """
@@ -18,8 +21,9 @@ ENGINE_FILES = ("fundamentals.json", "quality.json", "analysis.json", "levels.js
 INPUTS_FILE = "inputs.json"
 BEAR_FILE = "bear.json"
 
-# Dates and names with numbers in them are not values: "2027-01-29", "2027-Q1", "S&P 500".
-NOT_VALUES = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{4}-Q[1-4]\b|S&P\s?500")
+# Dates, line references, and names with numbers in them are not values: "2027-01-29", "2027-Q1",
+# "notes.md:88-108", "S&P 500".
+NOT_VALUES = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{4}-Q[1-4]\b|:\d+(?:-\d+)?\b|S&P\s?500")
 NUMBER = re.compile(
     r"(?<![\w.])(?<![A-Za-z]-)(?P<cur>\$)?(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<dec>\.\d+)?"
     r"(?:\s?(?P<unit>%|x\b|bn\b|billion\b|B\b|m\b|million\b|M\b))?"
@@ -30,6 +34,8 @@ YEARS = range(1990, 2101)
 SMALL_COUNT = 12  # [inferred] a plain integer up to 12 is a count ("2 years in a row"), not a value
 BILLION_UNITS = {"bn", "billion", "B"}
 MILLION_UNITS = {"m", "million", "M"}
+# The engine stores amounts in millions and percentages as fractions. This scale converts a written unit to that base.
+SCALE = {"%": 0.01} | dict.fromkeys(BILLION_UNITS, 1000.0)
 
 
 class Finding(BaseModel):
@@ -49,13 +55,16 @@ def _numbers(value) -> list[float]:
         return [n for v in value.values() for n in _numbers(v)]
     if isinstance(value, list):
         return [n for v in value for n in _numbers(v)]
+    if isinstance(value, str):
+        return [v * SCALE.get(unit, 1.0) for _, v, _, unit in _tokens(value, keep_all=True)]
     return []
 
 
-def _tokens(text: str) -> list[tuple[str, float, float, str]]:
+def _tokens(text: str, keep_all: bool = False) -> list[tuple[str, float, float, str]]:
     """The checked numbers in a text: (as written, value, tolerance, unit).
 
     A number right after a letter and a hyphen is part of a name: "DFCF-20", "Nasdaq-100".
+    keep_all keeps years, small counts, and spans. Engine text uses it, because there a wider pool costs nothing.
     """
     text = NOT_VALUES.sub(" ", text)
     out = []
@@ -63,7 +72,7 @@ def _tokens(text: str) -> list[tuple[str, float, float, str]]:
         whole, dec, unit = m["int"].replace(",", ""), m["dec"] or "", m["unit"] or ""
         value = float(whole + dec)
         plain = not unit and not m["cur"] and not dec
-        if plain and (int(whole) in YEARS or int(whole) <= SMALL_COUNT or SPAN.match(text, m.end())):
+        if plain and not keep_all and (int(whole) in YEARS or int(whole) <= SMALL_COUNT or SPAN.match(text, m.end())):
             continue
         tolerance = 0.5 * 10 ** -(len(dec) - 1) if dec else 0.5
         out.append((m[0].strip(), value, tolerance, unit))
@@ -104,16 +113,19 @@ def check(folder: Path) -> list[Finding]:
     """Check the agent files in one stock folder. A missing engine or agent file is skipped."""
     engine = [n for f in ENGINE_FILES if (folder / f).exists() for n in _numbers(json.loads((folder / f).read_text()))]
     findings = []
+    claims: list[str] = []
     for name in (INPUTS_FILE, BEAR_FILE):
         if not (folder / name).exists():
             continue
         data = json.loads((folder / name).read_text())
-        cited = [value for claim in _claims(data) for _, value, _, _ in _tokens(claim)]
+        claims += _claims(data)
+        cited = [(v, v * SCALE.get(u, 1.0)) for claim in claims for _, v, _, u in _tokens(claim)]
         for field, text in _texts(name, data):
             for written, value, tolerance, unit in _tokens(text):
+                s = SCALE.get(unit, 1.0)
                 if _in(value, tolerance, unit, engine):
                     status = "matched"
-                elif any(abs(c - value) <= tolerance for c in cited):
+                elif any(abs(raw - value) <= tolerance or abs(base - value * s) <= tolerance * s for raw, base in cited):
                     status = "cited"
                 else:
                     status = "unmatched"
