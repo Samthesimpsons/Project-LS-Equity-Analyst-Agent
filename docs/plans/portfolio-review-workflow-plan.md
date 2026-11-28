@@ -1,6 +1,6 @@
 # Portfolio Review Workflow — Plan and Review
 
-> **Status.** Plan only. No code exists yet. Date: 2026-11-28.
+> **Status.** In progress: P0–P6 are done (2026-11-29). The phase notes in Part 4 give the results.
 > Part 1 is plan v1. Parts 2 and 3 review v1 as a portfolio manager (PM) and as a long/short (L/S) equity analyst. Part 4 is plan v2, with the review findings in it. Part 5 lists the decisions that only the user can make.
 
 **Conventions**
@@ -225,6 +225,30 @@ Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
 
 **P5 status (2026-11-29): done.** `src/lsea/levels.py` and `lsea levels TICKER [--cost] [--analysis]`. Daily OHLCV bars (split-adjusted, not dividend-adjusted). Support zones from the report parameters (point-in-time; a break below zone minus 0.5 x ATR marks a zone broken), trend context (52-week high, 6/12-month return against SPY, 50/150/200-day SMAs, clear downtrend), add zones below base value x (1 - MoS) in up to 3 tranches of 1/3, trim at the bull value, thesis-exit triggers from SEC data, review triggers at -20% from cost and -15% against SPY, and trade mode for stocks with no value. 212 offline tests pass; 13 of 13 deliberate breaks fail the tests. Fix after review: the pivot-only downtrend test missed a fall with no bounce (NVDA, -38% from its high, below all SMAs, flag False). A close below the last major pivot low and below all three SMAs now also counts (`[inferred]`; it only adds a "demand sign first" mark to add zones). Differences from the research report: the zone score uses touches and recency only; weekly bars, the reclaim trigger, and volume or AVWAP terms are not built; the review benchmark is SPY, not a sector ETF; during market hours, the last bar can be a partial bar.
 
+**P6 status (2026-11-29): done.** `src/lsea/provenance.py`, `lsea validate {inputs,bear} PATH`, `lsea provenance FOLDER`, the `equity-analyst` and `bear-analyst` agents, and the `/stock-deep-dive` skill with `references/rules.md`. `BearCase` holds a verdict (`thesis_holds`, `thesis_at_risk`, `thesis_broken`), a summary, and at least 3 points with severity. Methods that do not discount now take a null discount rate. 238 offline tests pass; 14 of 14 deliberate breaks of the provenance and contract code fail the tests.
+
+Evaluation: 5 analyst runs and 5 bear runs, which include a META rerun after a rule fix. All 4 stocks pass D2–D4 (check script in the session scratchpad; run folders in `runs/2026-11-29/`, which git ignores).
+
+| Stock | Type and method | Bear / base / bull | Price | Levels | Bear verdict |
+|---|---|---|---|---|---|
+| MA | consistent_fcf, DFCF-20, 7% | 297.97 / 449.36 / 580.90 | 666.96 | No add zone (all zones above the MoS price); trim reached | thesis_at_risk |
+| MU | cyclical, mean P/S (mean P/E blocked by the FY2023 loss) | 243.60 / 539.73 / 958.16 | 646.95 | 1 add zone; clear downtrend | thesis_at_risk |
+| META | outside_method: CapEx guidance shows no level-off | none | 628.96 | Trade mode; risk 2.54 x ATR, so the report skips the trade | thesis_at_risk |
+| JPM | bank, mean P/B | 177.53 / 234.37 / 322.22 | 322.96 | No add zone; trim reached | thesis_holds |
+
+Each agent reported instruction issues. The fixes are in `rules.md` and the agent files: verbal-guidance ranges, fade and stage-3 rates, no scenario tuning after `lsea analyze`, a three-branch test for temporary CapEx, the bank moat, the relative-method and `outside_method` text, observable kill criteria, a baseline for `moat_downgrade`, ISO dates, and 8-Ks after the latest 10-Q. The first META run used `temporary_capex`; its bear showed that the CapEx rule had two overlapping branches. After the fix, the rerun gave `outside_method`.
+
+Known limits:
+- Provenance proves that a number has a source. It does not prove that the number is used correctly, or that a source claim matches its page. A number can match an unrelated engine value by chance. Plain integers up to 12 are not checked.
+- Claude Code loads new agent types only at session start. The evaluation ran general-purpose agents that followed the agent files.
+- Many news sites return HTTP 403 to WebFetch. The agents then used secondary sources and said so.
+
+Open points:
+- Engine data: bank book value includes preferred stock (JPM about 2.6% high; this mostly cancels in mean P/B). Cash leaves out short-term and long-term investments (MA; MU has $30.0 billion of long-term investments). Debt leaves out finance leases (MU). Values are FY, not TTM. Not changed yet; the user decides.
+- Levels (for P7): a cyclical gets investment-mode levels, but the notes say "trade only" (`part-1-notes.md:230`). A held stock that moves to `outside_method` gets a trade stop and no thesis-exit triggers. The revenue-and-OCF exit means little for a bank.
+- No field for pending share issues (META plans equity sales). The dilution flag uses history only.
+- The `moat_downgrade` baseline is the analyst's moat until P11 gives a run-to-run diff.
+
 ---
 
 ## Part 5 — Decisions for the user
@@ -240,6 +264,7 @@ Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
 | 7 | ETFs (more than half of the account) | **Decided:** index ETFs get a "core" card: look-through overlap with the single stocks, index valuation against its own history, and price levels. Thematic and country ETFs get price levels and trend only, marked "outside the method". No DCF for any ETF. |
 | 8 | Singapore stocks | **Decided:** no analysis card. They count in the portfolio totals (weights, P&L, margin) only. No non-EDGAR fundamentals path is needed. |
 | 9 | ADRs and other 20-F filers | **Decided (by the workflow, 2026-11-29):** v1 analyzes only 10-K filers that report in the price currency. For an ADR, the price (USD per ADR) and the per-share values (local currency per ordinary share) have different bases, and no free source gives the ADR ratio. No holding is an ADR, and the S&P 500 universe files 10-K. |
+| 10 | Discount rate default | **Open (2026-11-29).** `rules.md` §4 uses 8%, 7% for a wide moat with High predictability and High financial strength, and 9–10% for weak or cyclical companies `[inferred]`. Option: about 6%, to compare directly with StockOracle (5.79% for MA). For MA, 1 point moves the bull value between 644.65 and 805.27. |
 
 ## Risks
 
