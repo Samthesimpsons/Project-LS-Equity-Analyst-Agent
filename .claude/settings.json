@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "mcp__ibkr__*order*",
+      "mcp__ibkr__*submit*",
+      "mcp__ibkr__*stage*",
+      "mcp__ibkr__*place*",
+      "mcp__ibkr__*cancel*",
+      "mcp__ibkr__*modify*"
+    ]
+  }
+}

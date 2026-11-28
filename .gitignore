@@ -1,0 +1,18 @@
+# Private portfolio data must never be committed. Repository visibility can change; git history keeps data.
+# Run output: holdings snapshots, per-stock analyses, reports, journal.
+runs/
+# Local settings and identity (for example SEC_USER_AGENT).
+.env
+.env.*
+# Downloaded market data cache.
+.cache/
+
+# The global gitignore excludes .claude/. This project commits its skills, agents, and settings.
+!.claude/
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
