@@ -1,6 +1,12 @@
 {
   "permissions": {
     "deny": [
+      "mcp__ibkr__create_*",
+      "mcp__ibkr__delete_*",
+      "mcp__ibkr__edit_*",
+      "mcp__ibkr__update_*",
+      "mcp__ibkr__set_*",
+      "mcp__ibkr__provide_*",
       "mcp__ibkr__*order*",
       "mcp__ibkr__*submit*",
       "mcp__ibkr__*stage*",
