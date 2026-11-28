@@ -31,7 +31,7 @@ from lsea.data.edgar import (
     parse_companyfacts,
 )
 from lsea.data.fundamentals import to_fundamentals
-from lsea.data.prices import PriceHistory, load_prices
+from lsea.data.prices import Bar, PriceHistory, load_prices
 from lsea.quality import QualityReport
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -93,7 +93,9 @@ def year_end_frame() -> pd.DataFrame:
     closes += [255.0, math.nan, 300.0]
     splits = [2.0 if d == "2020-06-01" else 0.0 for d in days]
     index = pd.DatetimeIndex(days, tz="America/New_York")
-    return pd.DataFrame({"Close": closes, "Stock Splits": splits}, index=index)
+    # Open, high, and low equal the close, as in a real frame that has all OHLCV columns.
+    ohlc = {"Open": closes, "High": closes, "Low": closes, "Close": closes, "Volume": [1000.0] * len(days)}
+    return pd.DataFrame(ohlc | {"Stock Splits": splits}, index=index)
 
 
 class FakeTicker:
@@ -400,6 +402,26 @@ def test_prices_are_reused_for_1_day_then_fetched_again(yahoo):
     age("prices/TEST.json", timedelta(hours=2))
     load_prices("TEST")
     assert yahoo.calls == 2
+
+
+def test_prices_keep_the_daily_ohlcv_bars(yahoo):
+    frame = year_end_frame()
+    frame.loc[frame.index[-1], ["Open", "High", "Low", "Volume"]] = [290.0, 305.0, 288.0, math.nan]
+    yahoo.frame = frame
+    history = load_prices("TEST")
+    assert history.bars[-1] == Bar(date(2026, 11, 27), 290.0, 305.0, 288.0, 300.0, 0.0)  # no volume: 0
+    assert [(b.day, b.close) for b in history.bars] == history.closes  # the row with no close is not a bar
+
+
+def test_a_cache_entry_without_bars_is_downloaded_again(yahoo):
+    entry = {"currency": "USD", "closes": [["2026-11-27", 300.0]], "splits": []}  # the format before bars
+    path = cache.CACHE_DIR / "prices/TEST.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"fetched": datetime.now().astimezone().isoformat(), "data": entry}))
+    history = load_prices("TEST")
+    assert yahoo.calls == 1 and len(history.bars) == len(history.closes) > 1
+    load_prices("TEST")
+    assert yahoo.calls == 1  # the new entry has bars, so the cache serves it
 
 
 def test_a_lower_case_symbol_uses_the_same_cache_entry(yahoo):
