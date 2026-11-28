@@ -200,6 +200,7 @@ Each phase ends with a check. The riskiest unknowns come first.
 | P3 | Data layer: EDGAR, prices, cache, provenance, data-quality flags. | 10 test tickers, including an ADR, a bank, and a cyclical, load without a manual fix. | Medium |
 | P4 | Quality, gates, earnings-quality flags, and the method-selection table. | Known cases from the notes: ORCL fails the Debt/EBITDA gate; MU is cyclical. | Medium |
 | P5 | Levels engine: zones, add, trim, exit, and review triggers. | Synthetic tests and the point-in-time test (D6). | Medium |
+| P5b | ETF cards (decision 7): look-through of index ETF holdings onto the single stocks, index valuation against its own history, price levels. Thematic and country ETFs: price levels and trend only. | The look-through sums match the ETF weights within 1%. | Medium |
 | P6 | Agents and `/stock-deep-dive`: equity analyst, bear analyst, provenance script. | Deep dives on MA, MU, META, and JPM pass D2–D4. | Medium |
 | P7 | Portfolio layer and PM reviewer: sizing, caps, exposures, action list. | A synthetic portfolio produces the expected cap breaches. | Medium |
 | P8 | HTML report and journal. | Playwright screenshot (D9). One journal row per call. | Low |
@@ -213,6 +214,10 @@ Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
 **P0 status (2026-11-28): done.** `.mcp.json` and sign-in work, and positions load. The deny rules block the 11 account-changing tools `[verified]`. `.gitignore` re-includes `.claude/`, because the global gitignore excludes it. The pre-commit check passes 8 of 8 test cases. The `uv` project smoke test passes.
 
 **Order change.** P2 runs before P1. The `StockAnalysis` contract (P1) depends on decision 7 (ETFs). The valuation engine (P2) does not.
+
+**P2 status (2026-11-29): done.** `src/lsea/valuation.py`. Golden test D5 passes; an independent copy of the formula gives the same values.
+
+**P1 status (2026-11-29): done.** `src/lsea/contract.py`, `src/lsea/analysis.py`, `lsea analyze`, `lsea check-snapshot`. Each field has one owner: the analyst inputs hold no computed number, and unknown fields fail validation. The Mastercard fixture reproduces the 3 screen values and the 3 screen discounts. The snapshot check compares each position value with quantity x price, and the sum with the IBKR gross position value. A real snapshot (in `runs/`, ignored by git) passes; a one-digit copy error and a wrong FX rate both fail. 8 of 8 deliberate code breaks fail the tests. FX source: IBKR contract 37928772 (USD.SGD, IDEALPRO) through `get_price_snapshot`.
 
 ---
 
