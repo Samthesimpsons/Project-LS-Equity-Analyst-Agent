@@ -233,3 +233,33 @@ class StockAnalysis(Strict):
     implied_growth: float | None
     sensitivity: dict[str, list[float] | list[list[float]]] | None
     secondary: list[MethodValue]
+
+
+class Severity(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class Verdict(StrEnum):
+    HOLDS = "thesis_holds"
+    AT_RISK = "thesis_at_risk"
+    BROKEN = "thesis_broken"
+
+
+class BearPoint(Strict):
+    """One argument against the thesis. A fact from outside the engine files needs a source."""
+
+    claim: str = Field(min_length=10)
+    severity: Severity
+    sources: list[Source] = []
+
+
+class BearCase(Strict):
+    """The red-team review of one stock by the bear analyst agent. It contains no computed value."""
+
+    ticker: str
+    as_of: date
+    verdict: Verdict
+    summary: str = Field(min_length=10)
+    points: list[BearPoint] = Field(min_length=3)

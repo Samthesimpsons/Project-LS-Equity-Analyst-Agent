@@ -7,12 +7,13 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from lsea.analysis import analyze
-from lsea.contract import AnalystInputs, Fundamentals, HoldingsSnapshot, StockAnalysis
+from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, StockAnalysis
 from lsea.data.cache import DataError
 from lsea.data.edgar import load_history, load_industry
 from lsea.data.fundamentals import load_fundamentals
 from lsea.data.prices import load_prices
 from lsea.levels import plan_levels
+from lsea.provenance import check
 from lsea.quality import assess
 from lsea.valuation import ValuationInputError
 
@@ -39,6 +40,11 @@ def main(argv: list[str] | None = None) -> int:
     lv.add_argument("--cost", type=float, help="Cost basis per share. Adds the review triggers.")
     lv.add_argument("--analysis", type=Path, help="StockAnalysis JSON (lsea analyze). Adds the value levels.")
     lv.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
+    v = sub.add_parser("validate", help="Validate an agent file: analyst inputs or a bear case.")
+    v.add_argument("kind", choices=["inputs", "bear"])
+    v.add_argument("path", type=Path)
+    pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
+    pv.add_argument("folder", type=Path, help="A stock folder with the engine files and the agent files.")
     args = parser.parse_args(argv)
 
     try:
@@ -65,6 +71,18 @@ def main(argv: list[str] | None = None) -> int:
                 analysis=analysis, history=history, cost=args.cost,
             )
             print(plan.model_dump_json(indent=2))
+        elif args.command == "validate":
+            model = AnalystInputs if args.kind == "inputs" else BearCase
+            model.model_validate_json(args.path.read_text())
+            print(f"OK: {args.path} is a valid {model.__name__}")
+        elif args.command == "provenance":
+            findings = check(args.folder)
+            unmatched = [f for f in findings if f.status == "unmatched"]
+            for f in unmatched:
+                print(f"UNMATCHED {f.file} {f.field}: {f.text}")
+            print(f"{len(findings)} numbers: {len(findings) - len(unmatched)} matched or cited, {len(unmatched)} unmatched")
+            if unmatched:
+                return 1
         else:
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             kinds = sorted({p.kind.value for p in snap.positions})
