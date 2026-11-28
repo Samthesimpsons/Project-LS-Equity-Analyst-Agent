@@ -1,0 +1,17 @@
+{
+  "ticker": "MA",
+  "as_of": "2026-08-21",
+  "price": 573.85,
+  "currency": "USD",
+  "shares": 883,
+  "debt": 24643,
+  "cash": 12097,
+  "fcf": 15763,
+  "sources": [
+    {
+      "claim": "StockOracle DFCF-20 inputs and price for Mastercard, shown in the video (docs/cheap-or-expensive/part-2-notes.md)",
+      "url": "https://www.youtube.com/watch?v=3DcW4KanvTM",
+      "accessed": "2026-11-28"
+    }
+  ]
+}
