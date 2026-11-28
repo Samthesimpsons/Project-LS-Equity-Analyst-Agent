@@ -8,6 +8,7 @@ The equity-analyst and bear-analyst agents read this file before each stock. It 
 - Each number in your text must come from an engine file in the stock folder (`fundamentals.json`, `quality.json`, `analysis.json`, `levels.json`), or from a source that you cite in a `sources` entry. The source `claim` must contain the number.
 - `uv run lsea provenance <folder>` finds each number that has neither. Fix each one: use the engine number, cite a source, or remove the number.
 - Do not compute ratios, growth rates, or values in your head and write them as facts.
+- Write dates as `YYYY-MM-DD` and quarters as `YYYY-Qn`. The check skips these forms. It checks the day number in "October 21".
 
 ## 2. Business type and method
 
@@ -34,6 +35,8 @@ Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs`
   - CapEx levels off or falls within the next fiscal year: use `temporary_capex`.
   - CapEx rises next year, and the company guides it to level off after that: use `temporary_capex` with a lower base growth, and add a kill criterion "CapEx rises again in the year after next".
   - CapEx rises for 2 years or more, or the company gives no sign that it will level off: use `outside_method`.
+  - Count the years from the first fiscal year after the latest 10-K. "Guidance comes on the next call" is no sign.
+  - Compare guidance with the engine CapEx (purchases of property and equipment). If the guidance also includes finance leases, say so in `method_reason`.
   - Do not use `consistent_ocf` instead: DCF-20 ignores CapEx.
 
 ## 3. Growth scenarios (discounted methods)
@@ -59,7 +62,7 @@ Free data has no consensus estimates. Start from the company's own history and g
   | mid teens | 14–16% |
   | high teens | 17–19% |
 
-- **Newer data:** the engine uses the latest fiscal year (flag "FY values, not TTM"). If a later 10-Q or earnings release shows a material change (debt, OCF, guidance), cite it, let it inform your scenarios, and name it in `method_reason`. Never edit the engine files.
+- **Newer data:** the engine uses the latest fiscal year (flag "FY values, not TTM"). If a later 10-Q, 8-K, or earnings release shows a material change (for example, in OCF, in guidance, or a new stock or debt issue), cite it, let it inform your scenarios, and name it in `method_reason`. Never edit the engine files.
 - **Share count change:** if a split or a stock dividend happens after the latest 10-K, name it in `method_reason`. Run the deep dive again after the next filing.
 - **No tuning:** decide the scenarios before you run `lsea analyze`. Do not change them to move the value toward the price or away from it. If new evidence makes you change them after the run, name the evidence in `method_reason`.
 - The order must be bear ≤ base ≤ bull for `stage1` and `stage2`. The validator checks it.
@@ -80,6 +83,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 - `wide`: lasting advantages (network effects, switching costs, scale, brand, IP), plus High profitability and High predictability in `quality.json`.
 - The ranks are a minimum test, not proof. `wide` also needs evidence that the advantage lasts without rising spend to defend it. When the evidence is mixed, choose `narrow`.
 - `bank` and `financial`: the predictability rank uses OCF, which means little for these types. Use High profitability and a lasting advantage (scale, deposit base, brand) instead.
+- Give the moat evidence in `method_reason`.
 - `narrow`: some advantage, but weaker or less certain.
 - `none`: no clear advantage.
 - The margin of safety follows the moat: 15% for `wide`, 30% for the rest (plan §3.4). Thus an overstated moat gives add zones that are too high.
@@ -89,6 +93,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 - `variant_view`: what the price implies, and why you think the market is wrong (or right).
   - Discounted method: use `analysis.json` → `implied_growth` (the growth for years 1–10 that the price implies) and compare it with history.
   - Relative method: `implied_growth` and `sensitivity` are null. Use `price_to_value`, and compare the price with the bear, base, and bull values (the low, mean, and high multiple of the last 5 years).
+  - `outside_method`: there is no value. Use the mean-multiple values in `analysis.json` → `secondary` as context only, and name the event that can bring the stock back into a method.
 - `catalysts`: dated events that can close the gap. `expected` is `YYYY-MM-DD` or `YYYY-Qn`.
 - `kill_criteria`: concrete facts that end the thesis, for example "OCF falls 2 years in a row". Each criterion must be observable in public data. Do not use a fact that the company does not disclose.
 - `sources`: one entry per outside fact: claim, URL, access date. Prefer primary sources: company investor relations pages and SEC filings. The bear analyst can use the sources in `inputs.json` without citing them again.
