@@ -31,6 +31,7 @@ from lsea.data.cache import DataError, cached
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
+SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 FILING_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{folder}/{accn}-index.htm"
 FACTS_TTL = timedelta(days=7)
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
@@ -54,6 +55,7 @@ class Concept(StrEnum):
     CASH = "cash_and_sti"  # cash, cash equivalents, and short-term investments
     CURRENT_ASSETS = "current_assets"
     CURRENT_LIABILITIES = "current_liabilities"
+    TOTAL_ASSETS = "total_assets"
     EQUITY = "equity"
     DILUTED_SHARES = "diluted_shares"
 
@@ -113,6 +115,7 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
         ],
         Concept.CURRENT_ASSETS: ["AssetsCurrent"],
         Concept.CURRENT_LIABILITIES: ["LiabilitiesCurrent"],
+        Concept.TOTAL_ASSETS: ["Assets"],
         Concept.EQUITY: [
             "StockholdersEquity",
             "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
@@ -159,6 +162,7 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
         ],
         Concept.CURRENT_ASSETS: ["CurrentAssets"],
         Concept.CURRENT_LIABILITIES: ["CurrentLiabilities"],
+        Concept.TOTAL_ASSETS: ["Assets"],
         Concept.EQUITY: ["EquityAttributableToOwnersOfParent", "Equity"],
         Concept.DILUTED_SHARES: ["AdjustedWeightedAverageShares"],
     },
@@ -208,6 +212,38 @@ def load_history(ticker: str, refresh: bool = False) -> FinancialHistory:
     url = FACTS_URL.format(cik=cik)
     data, fetched = cached(f"sec/CIK{cik:010d}.json", FACTS_TTL, refresh, lambda: _get_json(url))
     return parse_companyfacts(data, ticker.upper(), url, fetched.date())
+
+
+class Industry(Strict):
+    """The industry code of a company from SEC EDGAR submissions.
+
+    sic: the Standard Industrial Classification code. It is None when EDGAR gives no code.
+    url and accessed: the submissions download.
+    """
+
+    cik: int
+    sic: int | None
+    description: str
+    url: str
+    accessed: date
+
+
+def load_industry(cik: int, refresh: bool = False) -> Industry:
+    """Load the SIC code of a company from SEC EDGAR. Use the cache for 7 days.
+
+    The cache entry keeps only the SIC code and its description, not the full submissions document.
+    """
+    url = SUBMISSIONS_URL.format(cik=cik)
+
+    def fetch() -> dict:
+        data = _get_json(url)
+        return {"sic": data.get("sic") or "", "description": data.get("sicDescription") or ""}
+
+    data, fetched = cached(f"sec/submissions/CIK{cik:010d}.json", FACTS_TTL, refresh, fetch)
+    sic = data["sic"]
+    return Industry(
+        cik=cik, sic=int(sic) if sic else None, description=data["description"], url=url, accessed=fetched.date()
+    )
 
 
 def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> FinancialHistory:

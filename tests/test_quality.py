@@ -1,0 +1,462 @@
+"""Tests for lsea.quality: debt gates, ranks, earnings-quality flags, and the business-type suggestion.
+
+The tests use synthetic histories: a healthy base company (FY2016-FY2025) with some values changed.
+Values in the helpers are in millions. One test uses the real Mastercard fixture of test_data.py.
+"""
+
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from lsea.contract import BusinessType
+from lsea.data.edgar import Concept, Fact, FinancialHistory, Industry, parse_companyfacts
+from lsea.quality import (
+    FlagName,
+    GateName,
+    Level,
+    QualityReport,
+    RankName,
+    Status,
+    assess,
+    debt_gates,
+    earnings_flags,
+    quality_ranks,
+    suggest_business_type,
+)
+
+YEARS = range(2016, 2026)
+LATEST = 2025
+OTHER = Industry(cik=1, sic=7372, description="Services-Prepackaged Software",
+                 url="https://data.sec.gov/submissions/CIK0000000001.json", accessed=date(2026, 11, 29))
+
+
+def grow(start: float, rate: float = 0.12) -> dict[int, float]:
+    return {fy: start * (1 + rate) ** (fy - YEARS[0]) for fy in YEARS}
+
+
+def flat(value: float) -> dict[int, float]:
+    return {fy: value for fy in YEARS}
+
+
+def base() -> dict[Concept, dict[int, float]]:
+    """A healthy company: revenue grows 12% a year, all margins are steady, and all gates pass."""
+    revenue = grow(1000)
+
+    def part(share: float) -> dict[int, float]:
+        return {fy: v * share for fy, v in revenue.items()}
+
+    return {
+        Concept.REVENUE: revenue,
+        Concept.OPERATING_INCOME: part(0.25),
+        Concept.NET_INCOME: part(0.20),
+        Concept.OCF: part(0.22),
+        Concept.CAPEX: part(0.05),
+        Concept.SBC: part(0.01),
+        Concept.D_AND_A: part(0.03),
+        Concept.INTEREST_EXPENSE: flat(10),
+        Concept.TOTAL_DEBT: flat(300),
+        Concept.CURRENT_ASSETS: flat(300),
+        Concept.CURRENT_LIABILITIES: flat(200),
+        Concept.TOTAL_ASSETS: flat(3000),
+        Concept.EQUITY: flat(1000),
+        Concept.DILUTED_SHARES: flat(100),
+    }
+
+
+def history(drop=(), **changes: dict[int, float | None]) -> FinancialHistory:
+    """The base company with some values changed. A value None removes that year; drop removes concepts."""
+    series = base()
+    for name, years in changes.items():
+        series[Concept(name)] = series.get(Concept(name), {}) | years
+    for concept in drop:
+        del series[concept]
+    return FinancialHistory(
+        ticker="TEST", cik=1, name="Test Co", taxonomy="us-gaap", currency="USD",
+        url="https://data.sec.gov/test", accessed=date(2026, 11, 29),
+        series={
+            concept: [
+                Fact(fy=fy, end=date(fy, 12, 31), value=v * 1e6, tag="us-gaap:Test", form="10-K",
+                     filed=date(fy + 1, 2, 15), url="https://www.sec.gov/test")
+                for fy, v in sorted(years.items()) if v is not None
+            ]
+            for concept, years in series.items()
+        },
+    )
+
+
+def rising(falls=(), start: float = 100.0) -> dict[int, float]:
+    """A series that rises by 10 each year, but falls by 5 in the years in falls."""
+    values, v = {}, start
+    for fy in YEARS:
+        if fy != YEARS[0]:
+            v += -5 if fy in falls else 10
+        values[fy] = v
+    return values
+
+
+# --- debt gates ---------------------------------------------------------------------------
+
+
+def test_the_base_company_passes_all_gates_with_the_measured_values():
+    gates = debt_gates(history())
+    assert {g.status for g in gates.values()} == {Status.PASS}
+    revenue = 1000 * 1.12**9
+    assert gates[GateName.CURRENT_RATIO].value == 1.5
+    assert gates[GateName.DEBT_SERVICING].value == pytest.approx(10 / (0.22 * revenue))
+    assert gates[GateName.INTEREST_COVERAGE].value == pytest.approx(0.25 * revenue / 10)
+    # EBITDA = operating income + D&A.
+    assert gates[GateName.DEBT_TO_EBITDA].value == pytest.approx(300 / (0.28 * revenue))
+    assert gates[GateName.DEBT_TO_EBITDA].inputs == pytest.approx(
+        {"total_debt": 300, "operating_income": 0.25 * revenue, "d_and_a": 0.03 * revenue}
+    )
+
+
+@pytest.mark.parametrize("assets, status", [(101, Status.PASS), (100, Status.FAIL), (99, Status.FAIL)])
+def test_current_ratio_passes_only_above_1(assets, status):
+    gate = debt_gates(history(current_assets={LATEST: assets}, current_liabilities={LATEST: 100}))
+    assert gate[GateName.CURRENT_RATIO].status is status
+    assert gate[GateName.CURRENT_RATIO].value == assets / 100
+
+
+@pytest.mark.parametrize("interest, status", [(29, Status.PASS), (30, Status.FAIL), (31, Status.FAIL)])
+def test_debt_servicing_passes_only_below_30_percent(interest, status):
+    gate = debt_gates(history(interest_expense={LATEST: interest}, ocf={LATEST: 100}))
+    assert gate[GateName.DEBT_SERVICING].status is status
+    assert gate[GateName.DEBT_SERVICING].value == interest / 100
+
+
+def test_debt_servicing_fails_when_ocf_is_not_positive_and_passes_without_interest():
+    negative = debt_gates(history(interest_expense={LATEST: 1}, ocf={LATEST: -50}))[GateName.DEBT_SERVICING]
+    assert (negative.status, negative.value) == (Status.FAIL, None)
+    free = debt_gates(history(interest_expense={LATEST: 0}))[GateName.DEBT_SERVICING]
+    assert (free.status, free.value) == (Status.PASS, 0.0)
+
+
+@pytest.mark.parametrize("income, status", [(301, Status.PASS), (300, Status.PASS), (299, Status.FAIL)])
+def test_interest_coverage_passes_at_3_or_more(income, status):
+    gate = debt_gates(history(operating_income={LATEST: income}, interest_expense={LATEST: 100}))
+    assert gate[GateName.INTEREST_COVERAGE].status is status
+    assert gate[GateName.INTEREST_COVERAGE].value == income / 100
+
+
+def test_interest_coverage_passes_without_interest_expense():
+    gate = debt_gates(history(interest_expense={LATEST: 0}))[GateName.INTEREST_COVERAGE]
+    assert (gate.status, gate.value) == (Status.PASS, None)
+
+
+@pytest.mark.parametrize("debt, status", [(299, Status.PASS), (300, Status.PASS), (301, Status.FAIL)])
+def test_debt_to_ebitda_passes_at_3_or_less(debt, status):
+    company = history(total_debt={LATEST: debt}, operating_income={LATEST: 80}, d_and_a={LATEST: 20})
+    gate = debt_gates(company)[GateName.DEBT_TO_EBITDA]
+    assert (gate.status, gate.value) == (status, debt / 100)
+
+
+def test_debt_to_ebitda_fails_when_ebitda_is_not_positive_and_passes_without_debt():
+    loss = debt_gates(history(operating_income={LATEST: -50}, d_and_a={LATEST: 20}))[GateName.DEBT_TO_EBITDA]
+    assert (loss.status, loss.value) == (Status.FAIL, None)
+    free = debt_gates(history(total_debt={LATEST: 0}))[GateName.DEBT_TO_EBITDA]
+    assert (free.status, free.value) == (Status.PASS, 0.0)
+
+
+@pytest.mark.parametrize("concept, unknown", [
+    (Concept.CURRENT_ASSETS, {GateName.CURRENT_RATIO}),
+    (Concept.CURRENT_LIABILITIES, {GateName.CURRENT_RATIO}),
+    (Concept.INTEREST_EXPENSE, {GateName.DEBT_SERVICING, GateName.INTEREST_COVERAGE}),
+    (Concept.OCF, {GateName.DEBT_SERVICING}),
+    (Concept.OPERATING_INCOME, {GateName.INTEREST_COVERAGE, GateName.DEBT_TO_EBITDA}),
+    (Concept.D_AND_A, {GateName.DEBT_TO_EBITDA}),
+    (Concept.TOTAL_DEBT, {GateName.DEBT_TO_EBITDA}),
+])
+def test_a_missing_concept_makes_its_gates_unknown_never_pass(concept, unknown):
+    for company in (history(drop=[concept]), history(**{concept.value: {LATEST: None}})):
+        gates = debt_gates(company)
+        for name, gate in gates.items():
+            if name in unknown:
+                assert (gate.status, gate.value) == (Status.UNKNOWN, None)
+                assert concept.value in gate.note and concept.value not in gate.inputs
+            else:
+                assert gate.status is Status.PASS
+
+
+# --- ranks --------------------------------------------------------------------------------
+
+
+def test_the_base_company_ranks_high_on_each_rank():
+    ranks = quality_ranks(history())
+    assert {r: rank.level for r, rank in ranks.items()} == dict.fromkeys(RankName, Level.HIGH)
+    assert ranks[RankName.GROWTH].measures["revenue"].value == pytest.approx(0.12)
+    assert ranks[RankName.PROFITABILITY].measures["operating_margin"].value == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize("falls, level", [
+    ((), Level.HIGH), ((2020,), Level.HIGH), ((2020, 2022), Level.MEDIUM), ((2018, 2020, 2022), Level.LOW),
+])
+def test_predictability_counts_the_years_in_which_a_series_rises(falls, level):
+    measure = quality_ranks(history(revenue=rising(falls)))[RankName.PREDICTABILITY].measures["revenue"]
+    assert measure.level is level
+    assert measure.value == (9 - len(falls)) / 9
+
+
+def test_a_series_with_a_value_below_0_is_not_predictable():
+    ranks = quality_ranks(history(operating_income={2019: -5}))
+    assert ranks[RankName.PREDICTABILITY].measures["operating_income"].level is Level.LOW
+
+
+def test_a_rank_is_the_lower_middle_level_of_its_known_measures():
+    # Revenue High, operating income Medium (2 falls), OCF Low (3 falls): the middle level is Medium.
+    three = history(operating_income=rising((2020, 2022)), ocf=rising((2018, 2020, 2022)))
+    assert quality_ranks(three)[RankName.PREDICTABILITY].level is Level.MEDIUM
+    # Without operating income, High and Low remain: the lower of the two is Low.
+    two = history(drop=[Concept.OPERATING_INCOME], ocf=rising((2018, 2020, 2022)))
+    rank = quality_ranks(two)[RankName.PREDICTABILITY]
+    assert rank.level is Level.LOW and rank.measures["operating_income"].level is Level.UNKNOWN
+
+
+def test_a_rank_without_known_measures_is_unknown():
+    short = history(**{c.value: {fy: None for fy in range(2016, 2022)} for c in base()})  # 4 years remain
+    assert {name: rank.level for name, rank in quality_ranks(short).items()} == {
+        RankName.PREDICTABILITY: Level.UNKNOWN,
+        RankName.PROFITABILITY: Level.UNKNOWN,
+        RankName.GROWTH: Level.UNKNOWN,
+        RankName.FINANCIAL_STRENGTH: Level.HIGH,  # the gates need only the latest year
+    }
+
+
+@pytest.mark.parametrize("income, level", [
+    (121, Level.HIGH), (120, Level.HIGH), (80, Level.MEDIUM), (79, Level.LOW),
+])
+def test_roe_is_high_from_12_percent_and_medium_from_8_percent(income, level):
+    measure = quality_ranks(history(net_income=flat(income)))[RankName.PROFITABILITY].measures["roe"]
+    assert (measure.value, measure.level) == (income / 1000, level)
+
+
+def test_roe_leaves_out_years_with_equity_at_or_below_0():
+    measure = quality_ranks(history(equity={2019: -10}))[RankName.PROFITABILITY].measures["roe"]
+    assert "median of 9 years" in measure.note and "FY2019" in measure.note
+
+
+@pytest.mark.parametrize("rate, level", [(0.12, Level.HIGH), (0.07, Level.MEDIUM), (0.02, Level.LOW)])
+def test_growth_is_the_yearly_growth_rate_over_the_window(rate, level):
+    measure = quality_ranks(history(net_income=grow(100, rate)))[RankName.GROWTH].measures["net_income"]
+    assert measure.value == pytest.approx(rate) and measure.level is level
+
+
+def test_growth_from_a_loss_is_unknown_and_growth_into_a_loss_is_low():
+    from_loss = quality_ranks(history(net_income={2016: -5}))[RankName.GROWTH].measures["net_income"]
+    assert (from_loss.value, from_loss.level) == (None, Level.UNKNOWN)
+    into_loss = quality_ranks(history(net_income={LATEST: -5}))[RankName.GROWTH].measures["net_income"]
+    assert (into_loss.value, into_loss.level) == (None, Level.LOW)
+
+
+def test_financial_strength_is_high_for_strong_gates_medium_for_weak_passes_low_for_fails():
+    weak = history(current_assets={LATEST: 120}, current_liabilities={LATEST: 100})  # 1.2: pass, not strong
+    assert quality_ranks(weak)[RankName.FINANCIAL_STRENGTH].measures["current_ratio"].level is Level.MEDIUM
+    failed = history(total_debt={LATEST: 10_000})
+    measures = quality_ranks(failed)[RankName.FINANCIAL_STRENGTH].measures
+    assert measures["debt_to_ebitda"].level is Level.LOW and measures["current_ratio"].level is Level.HIGH
+    gone = history(drop=[Concept.TOTAL_DEBT])
+    assert quality_ranks(gone)[RankName.FINANCIAL_STRENGTH].measures["debt_to_ebitda"].level is Level.UNKNOWN
+
+
+# --- earnings-quality flags ---------------------------------------------------------------
+
+
+def flags_of(splits=(), **changes):
+    return earnings_flags(history(**changes), splits)
+
+
+@pytest.mark.parametrize("sbc, raised", [(21, True), (20, False)])
+def test_sbc_share_of_fcf_is_raised_above_20_percent(sbc, raised):
+    flag = flags_of(ocf={LATEST: 150}, capex={LATEST: 50}, sbc={LATEST: sbc})[FlagName.SBC_SHARE_OF_FCF]
+    assert (flag.raised, flag.value) == (raised, sbc / 100)
+    assert flag.inputs["fcf"] == 100 and flag.inputs["sbc_adjusted_fcf"] == 100 - sbc
+
+
+def test_sbc_share_is_raised_when_fcf_is_not_positive_and_unknown_without_sbc():
+    flag = flags_of(ocf={LATEST: 50}, capex={LATEST: 60})[FlagName.SBC_SHARE_OF_FCF]
+    assert (flag.raised, flag.value, flag.inputs["fcf"]) == (True, None, -10)
+    gone = earnings_flags(history(drop=[Concept.SBC]), [])[FlagName.SBC_SHARE_OF_FCF]
+    assert (gone.raised, gone.value) == (None, None) and "sbc" in gone.note
+
+
+@pytest.mark.parametrize("income, raised", [(121, True), (120, False), (80, False)])
+def test_accruals_ratio_is_raised_above_10_percent_of_mean_assets(income, raised):
+    flag = flags_of(net_income={LATEST: income}, ocf={LATEST: 100},
+                    total_assets={LATEST - 1: 100, LATEST: 300})[FlagName.ACCRUALS_RATIO]
+    assert (flag.raised, flag.value) == (raised, (income - 100) / 200)
+
+
+def test_accruals_ratio_needs_the_total_assets_of_the_year_before():
+    flag = flags_of(total_assets={LATEST - 1: None})[FlagName.ACCRUALS_RATIO]
+    assert flag.raised is None and "total_assets_prior_year" in flag.note
+
+
+@pytest.mark.parametrize("shares, raised", [(120, True), (105, False), (90, False)])
+def test_share_dilution_is_raised_above_10_percent_in_5_years(shares, raised):
+    flag = flags_of(diluted_shares={LATEST: shares})[FlagName.SHARE_DILUTION]
+    assert flag.raised is raised and flag.value == pytest.approx(shares / 100 - 1)
+
+
+def test_share_dilution_puts_old_counts_on_the_current_share_basis():
+    # FY2020 is filed on 2021-02-15 with 100 shares. A 2:1 split follows on 2023-06-01. FY2025 has 210 shares.
+    flag = flags_of(splits=[(date(2023, 6, 1), 2.0)], diluted_shares={LATEST: 210})[FlagName.SHARE_DILUTION]
+    assert flag.inputs == {"diluted_shares": 210, "diluted_shares_before": 200}
+    assert flag.raised is False and flag.value == pytest.approx(0.05)
+
+
+def test_share_dilution_is_unknown_without_split_data_or_without_the_old_count():
+    no_splits = earnings_flags(history(), None)[FlagName.SHARE_DILUTION]
+    assert no_splits.raised is None and "split" in no_splits.note
+    no_count = flags_of(diluted_shares={LATEST - 5: None})[FlagName.SHARE_DILUTION]
+    assert no_count.raised is None and "diluted_shares_before" in no_count.note
+
+
+@pytest.mark.parametrize("ocf, raised", [(129, True), (130, False)])
+def test_fcf_conversion_is_raised_below_80_percent_of_net_income(ocf, raised):
+    flag = flags_of(ocf={LATEST: ocf}, capex={LATEST: 50}, net_income={LATEST: 100})[FlagName.FCF_CONVERSION]
+    assert (flag.raised, flag.value) == (raised, (ocf - 50) / 100)
+
+
+def test_fcf_conversion_is_unknown_when_net_income_is_not_positive():
+    flag = flags_of(net_income={LATEST: -10})[FlagName.FCF_CONVERSION]
+    assert (flag.raised, flag.value) == (None, None) and "net income" in flag.note
+
+
+# --- business type ------------------------------------------------------------------------
+
+
+def industry(sic: int | None, description: str = "") -> Industry:
+    return OTHER.model_copy(update={"sic": sic, "description": description})
+
+
+def suggest(company: FinancialHistory, sic: int | None = 7372) -> BusinessType:
+    return suggest_business_type(company, industry(sic))[0]
+
+
+def with_fcf(fcf: dict[int, float]) -> FinancialHistory:
+    """A company with OCF that rises by 10 each year from 300, and the CapEx that gives this FCF."""
+    ocf = rising(start=300)
+    return history(ocf=ocf, capex={fy: ocf[fy] - v for fy, v in fcf.items()})
+
+
+@pytest.mark.parametrize("sic, expected", [
+    (6021, BusinessType.BANK), (6022, BusinessType.BANK), (6036, BusinessType.BANK),
+    (6331, BusinessType.FINANCIAL), (6199, BusinessType.FINANCIAL), (6324, BusinessType.FINANCIAL),
+    (6798, BusinessType.CONSISTENT_FCF), (7389, BusinessType.CONSISTENT_FCF),
+])
+def test_bank_and_financial_sic_codes_come_before_the_data_rules(sic, expected):
+    business_type, reasons = suggest_business_type(history(), industry(sic, "Test"))
+    assert business_type is expected
+    assert f"SIC {sic}" in reasons[0]
+
+
+def test_without_a_sic_code_the_data_rules_still_run():
+    for unknown in (None, industry(None)):
+        business_type, reasons = suggest_business_type(history(), unknown)
+        assert business_type is BusinessType.CONSISTENT_FCF
+        assert reasons[0].startswith("SIC code unknown")
+
+
+@pytest.mark.parametrize("falls, expected", [
+    ((2020,), BusinessType.CONSISTENT_FCF),
+    ((2018, 2021), BusinessType.OUTSIDE_METHOD),
+])
+def test_consistent_fcf_needs_fcf_to_rise_in_at_least_85_percent_of_the_years(falls, expected):
+    assert suggest(with_fcf(rising(falls, start=150))) is expected
+
+
+def test_consistent_fcf_needs_fcf_above_0_and_no_fall_of_more_than_half():
+    assert suggest(with_fcf(rising(start=150) | {2019: -1})) is BusinessType.OUTSIDE_METHOD
+    # A first year at or below 0 has no year before it, so only the positive-value rule finds it.
+    assert suggest(with_fcf(rising(start=150) | {2016: -1})) is BusinessType.OUTSIDE_METHOD
+    # FY2020 FCF is 190. A fall to 100 (47%) keeps the growth consistent. A fall to 90 (53%) does not.
+    assert suggest(with_fcf(rising(start=150) | {2021: 100})) is BusinessType.CONSISTENT_FCF
+    assert suggest(with_fcf(rising(start=150) | {2021: 90})) is BusinessType.OUTSIDE_METHOD
+
+
+@pytest.mark.parametrize("latest_jump, expected", [
+    (1.6, BusinessType.TEMPORARY_CAPEX),
+    (1.5, BusinessType.TEMPORARY_CAPEX),
+    (1.49, BusinessType.OUTSIDE_METHOD),
+])
+def test_temporary_capex_needs_a_jump_of_1_5_times_the_mean_of_the_5_years_before(latest_jump, expected):
+    # OCF rises every year. The mean CapEx of FY2020-FY2024 is (100 + 130 + 100 + 100 + 100) / 5 = 106.
+    # FCF falls in FY2021 (the CapEx spike) and in FY2025, so FCF does not grow consistently.
+    company = history(ocf=rising(start=300), capex=flat(100) | {2021: 130, LATEST: 106 * latest_jump})
+    business_type, reasons = suggest_business_type(company, OTHER)
+    assert business_type is expected
+    assert any("CapEx" in r and "106" in r for r in reasons)
+
+
+def test_temporary_capex_needs_consistent_ocf():
+    ocf = rising((2018, 2020, 2022), start=300)
+    company = history(ocf=ocf, capex=flat(100) | {2021: 130, LATEST: 200})
+    assert suggest(company) is BusinessType.OUTSIDE_METHOD
+
+
+def test_a_loss_year_makes_a_company_cyclical():
+    company = history(net_income={2019: -20}, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
+    business_type, reasons = suggest_business_type(company, OTHER)
+    assert business_type is BusinessType.CYCLICAL
+    assert any("net income: below 0 in FY2019" in r for r in reasons)
+
+
+@pytest.mark.parametrize("value_2021, expected", [
+    (69, BusinessType.CYCLICAL),  # FY2020 net income is 140: a fall of 51%
+    (70, BusinessType.OUTSIDE_METHOD),  # a fall of exactly 50% is not a large swing
+])
+def test_a_one_year_fall_of_more_than_half_in_net_income_is_a_large_swing(value_2021, expected):
+    income = rising(start=100) | {2021: value_2021}
+    company = history(net_income=income, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
+    assert suggest(company) is expected
+
+
+def test_a_one_year_fall_of_more_than_half_in_ocf_is_a_large_swing():
+    ocf = rising(start=300) | {2020: 170}  # 2019 is 330: a fall of 48%; then 2021 rises to 370
+    assert suggest(history(ocf=ocf, capex=flat(10))) is not BusinessType.CYCLICAL
+    ocf = rising(start=300) | {2020: 160}  # a fall of 52%
+    business_type, reasons = suggest_business_type(history(ocf=ocf, capex=flat(10)), OTHER)
+    assert business_type is BusinessType.CYCLICAL
+    assert any(r.startswith("OCF: fell more than 50% in FY2020") for r in reasons)
+
+
+def test_consistent_fcf_comes_before_the_swing_test():
+    # A one-time charge halves net income in FY2021, but FCF still grows consistently.
+    company = history(net_income={2021: 1})
+    assert suggest(company) is BusinessType.CONSISTENT_FCF
+
+
+# --- report -------------------------------------------------------------------------------
+
+
+def test_assess_joins_all_parts_with_sources_and_survives_json():
+    bank = industry(6021, "National Commercial Banks")
+    report = assess(history(), bank, splits=[])
+    assert report.fy == LATEST and report.suggestion.business_type is BusinessType.BANK
+    assert set(report.gates) == set(GateName) and set(report.flags) == set(FlagName)
+    assert [s.url for s in report.sources] == ["https://data.sec.gov/test", bank.url]
+    assert any("FY2025 ends 2025-12-31" in n for n in report.notes)
+    assert any("industrial companies" in n for n in report.notes)
+    assert QualityReport.model_validate_json(report.model_dump_json()) == report
+
+
+def test_assess_without_industry_or_splits_keeps_those_parts_unknown():
+    report = assess(history())
+    assert len(report.sources) == 1
+    assert report.flags[FlagName.SHARE_DILUTION].raised is None
+    assert not any("industrial companies" in n for n in report.notes)
+
+
+def test_mastercard_fixture_passes_the_gates_and_suggests_consistent_fcf():
+    facts = json.loads((Path(__file__).parent / "fixtures" / "companyfacts_ma.json").read_text())
+    ma = parse_companyfacts(facts, "MA", "https://data.sec.gov/test", date(2026, 11, 29))
+    report = assess(ma, industry(7389, "Services-Business Services, NEC"), splits=[])
+    assert report.fy == 2025
+    assert {g.status for g in report.gates.values()} == {Status.PASS}
+    assert report.gates[GateName.CURRENT_RATIO].value == pytest.approx(23558 / 22762)
+    assert report.gates[GateName.DEBT_TO_EBITDA].value == pytest.approx(19000 / (18897 + 1143))
+    assert report.suggestion.business_type is BusinessType.CONSISTENT_FCF
+    assert report.flags[FlagName.ACCRUALS_RATIO].raised is False
+    assert report.flags[FlagName.SHARE_DILUTION].value == pytest.approx(906 / 1006 - 1)

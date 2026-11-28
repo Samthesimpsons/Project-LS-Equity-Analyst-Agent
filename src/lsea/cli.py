@@ -9,7 +9,10 @@ from pydantic import ValidationError
 from lsea.analysis import analyze
 from lsea.contract import AnalystInputs, Fundamentals, HoldingsSnapshot
 from lsea.data.cache import DataError
+from lsea.data.edgar import load_history, load_industry
 from lsea.data.fundamentals import load_fundamentals
+from lsea.data.prices import load_prices
+from lsea.quality import assess
 from lsea.valuation import ValuationInputError
 
 
@@ -24,6 +27,9 @@ def main(argv: list[str] | None = None) -> int:
     f = sub.add_parser("fundamentals", help="Load Fundamentals for a ticker from SEC EDGAR and Yahoo Finance.")
     f.add_argument("ticker")
     f.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
+    q = sub.add_parser("quality", help="Compute debt gates, quality ranks, earnings flags, and a business type.")
+    q.add_argument("ticker")
+    q.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
     args = parser.parse_args(argv)
 
     try:
@@ -33,6 +39,11 @@ def main(argv: list[str] | None = None) -> int:
             print(analyze(fund, inputs).model_dump_json(indent=2))
         elif args.command == "fundamentals":
             print(load_fundamentals(args.ticker, refresh=args.refresh).model_dump_json(indent=2))
+        elif args.command == "quality":
+            history = load_history(args.ticker, refresh=args.refresh)
+            industry = load_industry(history.cik, refresh=args.refresh)
+            splits = load_prices(history.ticker, refresh=args.refresh).splits  # for the dilution flag
+            print(assess(history, industry, splits).model_dump_json(indent=2))
         else:
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             kinds = sorted({p.kind.value for p in snap.positions})

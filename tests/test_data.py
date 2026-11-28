@@ -21,21 +21,29 @@ from lsea.data import cache, edgar
 from lsea.data.cache import DataError
 from lsea.data.edgar import (
     FACTS_URL,
+    SUBMISSIONS_URL,
     TICKERS_URL,
     Concept,
     Fact,
     FinancialHistory,
     load_history,
+    load_industry,
     parse_companyfacts,
 )
 from lsea.data.fundamentals import to_fundamentals
 from lsea.data.prices import PriceHistory, load_prices
+from lsea.quality import QualityReport
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FACTS = json.loads((FIXTURES / "companyfacts_ma.json").read_text())
 TSM_FACTS = json.loads((FIXTURES / "companyfacts_tsm.json").read_text())
 MA_CIK = 1141391
 AGENT = "Test Agent sentinel-agent@example.com"
+# A cut-down SEC submissions document. The real one also lists the recent filings.
+MA_SUBMISSIONS = {
+    "cik": "1141391", "sic": "7389", "sicDescription": "Services-Business Services, NEC",
+    "name": "Mastercard Inc", "filings": {"recent": {"accessionNumber": ["0001141391-26-000013"]}},
+}
 
 
 @pytest.fixture(autouse=True)
@@ -51,13 +59,14 @@ class FakeResponse(io.BytesIO):
 
 
 class FakeSec:
-    """Stands in for urllib.request.urlopen. It serves the MA ticker list and the MA fixture."""
+    """Stands in for urllib.request.urlopen. It serves the MA ticker list, the MA fixture, and MA submissions."""
 
     def __init__(self):
         self.requests = []
         self.docs = {
             TICKERS_URL: {"0": {"cik_str": MA_CIK, "ticker": "MA", "title": "Mastercard Inc"}},
             FACTS_URL.format(cik=MA_CIK): MA_FACTS,
+            SUBMISSIONS_URL.format(cik=MA_CIK): MA_SUBMISSIONS,
         }
 
     def __call__(self, request, timeout=None):
@@ -211,6 +220,13 @@ def test_ifrs_filer_uses_its_reporting_currency_and_sums_debt_and_cash():
     assert last[Concept.D_AND_A].tag == "ifrs-full:DepreciationExpense+ifrs-full:AmortisationExpense"
 
 
+def test_total_assets_parse_from_us_gaap_and_ifrs_full_facts():
+    ma = parse_companyfacts(MA_FACTS, "MA", "https://data.sec.gov/test", date(2026, 11, 29))
+    tsm = parse_companyfacts(TSM_FACTS, "TSM", "https://data.sec.gov/test", date(2026, 11, 29))
+    assert values(ma, Concept.TOTAL_ASSETS)[2025][1] == "us-gaap:Assets"
+    assert values(tsm, Concept.TOTAL_ASSETS)[2024][1] == "ifrs-full:Assets"
+
+
 # --- Fundamentals builder ---------------------------------------------------------------
 
 
@@ -348,6 +364,24 @@ def test_companyfacts_are_reused_for_7_days_then_fetched_again(sec):
     assert history.accessed == date.today()
 
 
+def test_the_sic_code_is_cached_for_7_days_without_the_rest_of_the_submissions(sec):
+    industry = load_industry(MA_CIK)
+    assert (industry.sic, industry.description) == (7389, "Services-Business Services, NEC")
+    assert industry.url == SUBMISSIONS_URL.format(cik=MA_CIK) and industry.accessed == date.today()
+    entry = json.loads((cache.CACHE_DIR / f"sec/submissions/CIK{MA_CIK:010d}.json").read_text())
+    assert entry["data"] == {"sic": "7389", "description": "Services-Business Services, NEC"}
+    age(f"sec/submissions/CIK{MA_CIK:010d}.json", timedelta(days=6))
+    load_industry(MA_CIK)
+    assert len(sec.requests) == 1
+    load_industry(MA_CIK, refresh=True)
+    assert len(sec.requests) == 2
+
+
+def test_an_empty_sic_code_gives_none(sec):
+    sec.docs[SUBMISSIONS_URL.format(cik=MA_CIK)] = {"cik": "1141391", "sic": "", "sicDescription": ""}
+    assert load_industry(MA_CIK).sic is None
+
+
 def test_refresh_bypasses_the_cache(sec):
     load_history("MA")
     load_history("MA", refresh=True)
@@ -418,6 +452,17 @@ def test_cli_fundamentals_prints_fundamentals_json(sec, yahoo, capsys):
     assert (fund.ticker, fund.shares, fund.price) == ("MA", 906.0, 300.0)
     assert main(["fundamentals", "MA", "--refresh"]) == 0
     assert len(sec.requests) == 4 and yahoo.calls == 2
+
+
+def test_cli_quality_prints_quality_json(sec, yahoo, capsys):
+    assert main(["quality", "MA"]) == 0
+    report = QualityReport.model_validate_json(capsys.readouterr().out)
+    assert (report.ticker, report.fy, report.suggestion.business_type) == ("MA", 2025, "consistent_fcf")
+    assert SUBMISSIONS_URL.format(cik=MA_CIK) in {s.url for s in report.sources}
+    assert report.flags["share_dilution"].raised is False  # the split data came from the prices
+    assert main(["quality", "MA", "--refresh"]) == 0
+    assert len(sec.requests) == 6 and yahoo.calls == 2
+    assert AGENT not in capsys.readouterr().out
 
 
 def test_cli_fundamentals_reports_a_data_error_with_exit_code_1(sec, capsys):
