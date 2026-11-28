@@ -233,6 +233,7 @@ Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
 
 - **The broker connector has account access.** Use only the official IBKR connector, and give the agents only its read tools.
 - **Free data can fail or change** (yfinance is unofficial). Cache the data, flag gaps, and show the data date in the report.
+- **Two valuation methods are not validated** (P2, 2026-11-29). DFCF-Terminal and PSG are `[inferred]`, because the notes do not give their formulas. DFCF-Terminal does not match the StockOracle screens: the screens show it below DFCF-20 for META and MU, but this formula always gives a value at or above DFCF-20. PSG with fair PSG = 1 gives about 5 times the screen value for Mastercard (estimate from approximate inputs). Neither method is a primary method in the Part 2 selection rules. The report shows them only as secondary values until P3 data validates them.
 - **The valuation output depends on the assumptions.** The report shows the range, the sensitivity, and the reverse DCF, not one "true" value.
 - **The entry rules lack evidence** (support report, evidence section). The report labels levels as heuristics until the journal and the backtest support them.
 - **This is decision support, not advice.** The workflow never trades.
