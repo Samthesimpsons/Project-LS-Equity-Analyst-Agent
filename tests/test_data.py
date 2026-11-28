@@ -402,6 +402,12 @@ def test_prices_are_reused_for_1_day_then_fetched_again(yahoo):
     assert yahoo.calls == 2
 
 
+def test_a_lower_case_symbol_uses_the_same_cache_entry(yahoo):
+    assert load_prices("test").symbol == "TEST"
+    load_prices("TEST")
+    assert yahoo.calls == 1
+
+
 def test_the_user_agent_goes_to_the_sec_but_never_into_the_cache(sec):
     history = load_history("MA")
     assert {r.get_header("User-agent") for r, _ in sec.requests} == {AGENT}

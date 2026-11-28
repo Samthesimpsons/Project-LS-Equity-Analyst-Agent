@@ -27,6 +27,7 @@ class PriceHistory(Strict):
 
 def load_prices(symbol: str, refresh: bool = False) -> PriceHistory:
     """Load the full daily history of a Yahoo symbol, for example "MSFT" or "CSPX.L"."""
+    symbol = symbol.upper()  # one cache entry per symbol, whatever the case of the input
     data, fetched = cached(f"prices/{symbol}.json", PRICES_TTL, refresh, lambda: _download(symbol))
     return PriceHistory(symbol=symbol, url=PRICE_URL.format(symbol=symbol), accessed=fetched.date(), **data)
 
