@@ -1,0 +1,231 @@
+# Portfolio Review Workflow — Plan and Review
+
+> **Status.** Plan only. No code exists yet. Date: 2026-11-28.
+> Part 1 is plan v1. Parts 2 and 3 review v1 as a portfolio manager (PM) and as a long/short (L/S) equity analyst. Part 4 is plan v2, with the review findings in it. Part 5 lists the decisions that only the user can make.
+
+**Conventions**
+- `[verified]` = checked on the real artifact on 2026-11-28.
+- `[inferred]` = a design choice or an estimate. It needs a test.
+- `[source]` = a rule from the notes in `docs/`.
+
+---
+
+## 0. Goal and definition of done
+
+**Goal.** One command, `/portfolio-review`, does these steps:
+1. It reads the stock positions from the user's IBKR account through an MCP server, in read-only mode.
+2. It analyzes each holding: quality, intrinsic value range, add levels, trim levels, and exit rules.
+3. It screens for new stocks that pass the same tests.
+4. It writes a detailed webpage report.
+
+**Definition of done.** Each item is a check that can fail.
+
+| # | Check | How to check |
+|---|---|---|
+| D1 | The report lists every stock position in the IBKR snapshot. | Count of positions in `holdings.json` = count of holding cards in the report. |
+| D2 | Each holding has an intrinsic value range (bear, base, bull), the method, and the reason for the method. | Schema validation of each `analysis/<ticker>.json`. |
+| D3 | Each holding has at least one add zone, or a stated reason for "no add". It also has trim levels and thesis-exit triggers. | Schema validation. |
+| D4 | Every number in the report comes from the code layer, with a source and a date. | Provenance script: each number in the narrative must match a value in the engine JSON. |
+| D5 | The valuation code reproduces the StockOracle DFCF-20 values for Mastercard: 719.28, 559.91, 607.17. | Unit test. The formula is `[verified]`: a recompute from the inputs in `docs/cheap-or-expensive/part-2-notes.md:158-171` matches all three values to the cent. |
+| D6 | The support detector finds known zones in synthetic price series. It uses only data that existed on each date. | Unit tests, including a point-in-time test. |
+| D7 | No holdings data, account ID, or report enters git. | `git check-ignore runs/` passes. A pre-commit check rejects account-ID patterns. |
+| D8 | No agent can place, draft, change, or cancel an order. | Agent tool lists contain only read tools. Any order-drafting tool is in `permissions.deny`, and a test call is blocked. |
+| D9 | The HTML report opens offline as one file, and it renders correctly. | Playwright screenshot of the report. |
+| D10 | Two runs on the same snapshot and the same data cache give the same numbers. | Diff of the two `analysis/*.json` sets. |
+
+---
+
+## 1. Facts found before planning
+
+| Fact | Evidence | Effect on the plan |
+|---|---|---|
+| The GitHub repository was **public** on 2026-11-28. The user then made it private. | GitHub API returned HTTP 200 without login `[verified]`. | Keep all privacy guards. Visibility can change again, and git history keeps data even after a delete. Holdings, account data, and reports never enter git. |
+| Claude Code has **no IBKR MCP server** configured. The user's IBKR connector works in Claude Chat only. | `claude mcp list` shows only the claude.ai Claude Docs connector `[verified]`. | Phase P0 connects the official connector to Claude Code. |
+| IBKR has an **official** connector (remote MCP, sign-in required). Its tools: `get_account_balances`, `get_account_positions`, `get_account_summary`, `get_order_instructions`, `get_orders`, `get_portfolio_allocation`, `get_price_history`, `get_price_snapshot`, `get_trades`, `search_contracts`. It has no fundamentals and no news. | [Claude connector page](https://claude.com/connectors/interactive-brokers), read 2026-11-28. Both `https://api.ibkr.com/v1/api/mcp` and `.../mcp-public` answer HTTP 401 with OAuth metadata `[verified]`. Advertised scopes: `mcp.read`, `mcp.write`, `mcp.orders.stage`, `mcp.orders.submit`. The workflow uses `mcp-public`, which IBKR names for other MCP clients (search result; the IBKR page blocked the fetch). | No third-party server is needed. Fundamentals still come from SEC EDGAR. |
+| The connector page says: "Claude never submits orders directly to the market." Claude can only draft trade instructions that the user approves in IBKR. | [Claude connector page](https://claude.com/connectors/interactive-brokers). | The broker blocks direct orders. The workflow still allows only the read tools. |
+| MCP results pass through the model context. Python code cannot call an MCP tool. | Claude Code design `[inferred]`. | Bulk data (prices for 500 screen stocks, 10 years of fundamentals) comes from Python and free APIs. The IBKR connector supplies positions, cost basis, cash, and a price check. |
+| No market-data API keys are in the environment. `uv` and Node are installed. | `env`, `uv --version`, `which node` `[verified]`. | The user chose free sources only (Part 5). |
+| The method notes already exist in `docs/`. | 5 documents (list below). | The agents read a short rule file distilled from these notes. Numeric rules go into code and config. |
+
+Knowledge base:
+- `docs/stock-analysis-notes.md`: P/E, EV/EBITDA, Fed liquidity regimes, macro indicators, holding and exit rules.
+- `docs/stockoracle/stockoracle-notes.md`: quality ranks, debt gates, valuation methods, screener presets.
+- `docs/cheap-or-expensive/part-1-notes.md` and `part-2-notes.md`: margin of safety, valuation range, method selection, DFCF-20.
+- `docs/research/support-levels-for-stock-entries.md`: support zones, entry triggers, evidence, detector parameters.
+
+---
+
+## 2. Design principles
+
+1. **Code computes. Agents judge.** Tested Python code calculates every number. Agents select the business type, the valuation method, the growth scenarios, and the moat score. Agents also write the thesis and the narrative. An agent never types a number that the code did not produce.
+2. **Read-only broker access, with three layers.** Layer 1: the OAuth sign-in requests only the `mcp.read` scope (`.mcp.json`). The IBKR server also offers `mcp.write`, `mcp.orders.stage`, and `mcp.orders.submit`; the workflow never requests them. Layer 2: the agents list only the read tools. Layer 3: `.claude/settings.json` denies every IBKR tool whose name contains order, submit, stage, place, cancel, or modify.
+3. **Private data stays out of git.** All run output goes to `runs/`, which `.gitignore` excludes.
+4. **One contract per stock.** Holdings and screen candidates use the same `StockAnalysis` JSON schema.
+5. **Each run is a dated snapshot.** You can compare two runs, and you can score old recommendations later.
+
+---
+
+## 3. Plan v1
+
+### 3.1 Orchestration: three options
+
+| Option | How it works | Advantages | Disadvantages |
+|---|---|---|---|
+| A. Skill first | The `/portfolio-review` skill runs in the main session. It calls the MCP server, runs the Python commands, and starts one subagent for each stock. | Easy to debug. It uses only proven features. | The main context grows with the number of holdings. |
+| B. Saved workflow | `.claude/workflows/portfolio-review.js` runs with the Workflow tool. It fans out agents with fixed output schemas. | Repeatable fan-out, schema checks, and resume after a failure. | MCP access inside workflow agents is not verified. Each run needs your explicit request. |
+| C. Python pipeline | A Python script calls the IBKR API directly and calls `claude -p` for the narrative. | It can run on a schedule (cron). | It does not use the MCP server. It needs a second broker integration. |
+
+**Recommendation:** start with option A. Move the per-stock fan-out to option B when the contract is stable (phase P12). The main session takes the holdings snapshot before the fan-out, so the workflow agents do not need MCP access.
+
+### 3.2 Repository layout
+
+```text
+.claude/
+  settings.json                 # permissions: deny all IBKR order tools
+.mcp.json                       # IBKR official MCP server, OAuth scope mcp.read only. No secrets.
+.githooks/pre-commit           # blocks runs/, .env, holdings files, and IBKR account IDs
+  skills/
+    portfolio-review/SKILL.md   # /portfolio-review  (entry point)
+    portfolio-review/references/rules.md   # short rule file distilled from docs/
+    stock-deep-dive/SKILL.md    # /stock-deep-dive TICKER
+    idea-screen/SKILL.md        # /idea-screen [universe] [preset]
+  agents/
+    equity-analyst.md           # one ticker: business type, method, scenarios, moat, thesis
+    bear-analyst.md             # red team: bear case, accounting flags
+    pm-reviewer.md              # portfolio view: sizing, conflicts, action list
+src/lsea/                       # Python package (uv)
+  broker.py  data/  quality.py  valuation.py  levels.py  portfolio.py  report/  journal.py
+config/rules.toml               # all thresholds (debt gates, margin of safety, caps). No personal data.
+tests/                          # golden tests, synthetic support tests, schema tests
+runs/                           # GITIGNORED: <date>/holdings.json, analysis/*.json, report.html, journal
+```
+
+### 3.3 Components
+
+| Component | Job | Main input | Output |
+|---|---|---|---|
+| `broker` | Parse the MCP output into a typed `Holding` model at the boundary. | MCP positions and account summary | `holdings.json` |
+| `data.prices` | Get split-adjusted daily and weekly bars from yfinance (free). Keep a cache. Compare the last close with the IBKR `get_price_snapshot` value for each holding. | Ticker list | Price cache |
+| `data.fundamentals` | Get 10 years of annual data plus TTM from SEC EDGAR `companyfacts`. Items: revenue, operating income, net income, OCF, CapEx, SBC, debt, cash, shares, equity, interest, D&A. Use yfinance for non-US stocks and flag the lower data quality. | Ticker → CIK | Fundamentals cache with provenance |
+| `quality` | Calculate the ranks: predictability, profitability, growth, financial strength. Apply the gates: current ratio > 1, debt servicing < 30%, interest coverage ≥ 3, Debt/EBITDA ≤ 3 `[source]`. Calculate moat proxies: ROIC persistence and gross-margin stability. | Fundamentals | Ranks and gate results |
+| `valuation` | Calculate 9 methods: DCF-20, DFCF-20, DNI-20, DFCF-Terminal, mean P/E without NRI, mean P/S, mean P/B, PEG, PSG. Apply the method-selection table `[source: Part 2]`. Calculate bear/base/bull scenarios and the normalized-CapEx option. | Fundamentals, scenarios from the agent | Value table and range |
+| `levels` | Build support zones with the detector parameters in the support report `[source]`. Derive add zones, trim levels, and exit triggers (§3.4). | Prices, value range | Levels table |
+| `portfolio` | Calculate weights, sector exposure, concentration, and cash. | Holdings and analyses | Portfolio view |
+| `report` | Render one self-contained HTML file. Each holding gets a price chart with support zones and the value band. | All JSON | `report.html` |
+| `journal` | Add one row per recommendation for each run. | Analyses | `runs/journal.csv` |
+
+### 3.4 Level rules v1
+
+| Level | Rule | Source |
+|---|---|---|
+| Add zone | A scored support zone whose top is at or below base value × (1 − margin of safety). Margin of safety: 15% for wide-moat compounders, 30% for other stocks `[inferred]`. | Part 1 (margin of safety); support report, pipeline table (lines 174–191) |
+| Add trigger | A reclaim of the zone or a bounce candle in the zone. No oscillator for investments. | Khoo section of the support report (lines 73–81) |
+| Tranches | One tranche per zone, at 1/3 of the target size, with a maximum of 3 tranches `[inferred]`. | Khoo: "never go all in at once" |
+| Trim | Trim 25–33% when the price is at or above the bull value. A compounder can hold above the base value. | Part 1, lesson 2 and 11:44 |
+| Thesis exit | A fundamental break: revenue and OCF fall for 2 years in a row, Debt/EBITDA rises above 3, the moat rank falls, or the value falls on each run (a value trap). | StockOracle notes §4; Part 1, point 4 |
+| Trade mode | For stocks that you cannot value ("trade only"): the stop goes below the zone minus a buffer, and the target is at least 2R. | Khoo section of the support report (lines 54–71) |
+| Regime | Reduce speculative growth stocks in a tightening quadrant. | `docs/stock-analysis-notes.md` §4.3 |
+
+### 3.5 Screen v1
+
+- Universe: S&P 500 plus a user watchlist.
+- Hard filters: ROE ≥ 12%, Piotroski F-Score ≥ 5, average volume ≥ 0.1 million, all debt gates passed, and price below base value `[source: StockOracle "High Quality Compounders" preset]`.
+- The code ranks the result. The top 5 get a full deep dive. The limit controls the cost of each run.
+
+### 3.6 Report v1
+
+The report has these sections: action summary, portfolio dashboard, one card for each holding, new ideas, method and assumptions, and a disclaimer. The output is `runs/<date>/report.html`. When you ask on a run, the workflow publishes it as a private claude.ai page.
+
+---
+
+## 4. Plan v1 phases (before review)
+
+P0 setup → P1 one stock by hand → P2 valuation → P3 data → P4 quality → P5 levels → P6 agents → P7 report → P8 end-to-end run → P9 screen.
+
+---
+
+## Part 2 — Review as a portfolio manager
+
+| ID | Severity | Finding | Change |
+|---|---|---|---|
+| PM-1 | High | v1 gives levels, but it gives no decision. A PM needs a ranked action list. | Add an action table: action, ticker, shares, limit price, cash needed, reason, and the fact that would cancel the action. |
+| PM-2 | High | v1 has no position sizing and no risk budget. It says where to add, but not how much. | Add target weights by conviction tier. Add caps: single name, sector, top-5 weight, and cash by regime. Scale size by volatility (ATR %) and liquidity. All numbers go in `config/rules.toml`. |
+| PM-3 | High | Investments have no price stop (Khoo's rule). A thesis can fail slowly while the price falls. | Add mandatory review triggers: −20% from cost, or −15% against the sector ETF. A review trigger forces a new deep dive. It does not force a sale. |
+| PM-4 | High | The repository is public. One wrong commit publishes the portfolio. | Keep `runs/` in `.gitignore`. Add a pre-commit check for account IDs and holdings files. Write no account data to logs. |
+| PM-5 | Medium | v1 has no view of concentration or correlation. The holdings can be one hidden bet, for example mega-cap technology. | Add a correlation matrix, correlation clusters, portfolio beta, and sector and factor tilts. |
+| PM-6 | Medium | v1 analyzes each stock alone. It does not compare a holding with the best new idea. | Add a swap analysis: the expected return of each holding against the best screen candidate, with a "sell X to fund Y" suggestion. |
+| PM-7 | Medium | v1 has no record of past calls. The support evidence is weak, so the process must prove itself. | Add the journal from phase 1. Score each call after 3, 6, and 12 months against the S&P 500 and against a random-level baseline. |
+| PM-8 | Medium | Currency and tax change the real return. | **Dropped** by user decision on 2026-11-28. |
+| PM-9 | Low | Earnings dates change the risk of an add. | Flag holdings with earnings in the next 10 trading days. |
+| PM-10 | Low | Cost and frequency are not defined. | Run the review each week and the screen each month. Cache the data. Record the token cost of each run. Show "what changed since the last run" at the top of the report. |
+
+## Part 3 — Review as an L/S equity analyst
+
+| ID | Severity | Finding | Change |
+|---|---|---|---|
+| LS-1 | High | v1 is long-only. It has no short book, no hedges, and no net or gross exposure. | v1: add an "avoid / short candidate" list from the bottom of the screen: overvalued, falling quality, negative momentum. Add a net, gross, and beta dashboard and a simple index or sector hedge suggestion. A real short book needs borrow-cost and short-interest data, so it comes later. |
+| LS-2 | High | One absolute DCF is fragile. The MA example uses a 5.79% discount rate and no terminal value. A 1-point change in the rate moves the value a lot. | Add a reverse DCF (the growth that the price implies) and a sensitivity grid (discount rate ±1 point × growth ±3 points). Add relative value against the stock's own 10-year multiples and against peers. Report the spread between methods as a confidence measure. |
+| LS-3 | High | v1 has no variant view and no catalysts. A position needs a reason why the market is wrong, and a date. | The analyst agent must write: what the price implies (reverse DCF), our view, the catalyst with its date, and the kill criteria. |
+| LS-4 | High | v1 has no consensus estimates and no revision data. Estimate revisions drive many 3–12 month moves. Free sources are weak. | User decision (Part 5): a paid estimates API, IBKR fundamentals if the MCP server exposes them, or guidance changes that the agent extracts from earnings releases. |
+| LS-5 | Medium | v1 does not test the quality of earnings. | Add SBC-adjusted free cash flow, accruals ratio, share dilution, working-capital swings, and non-recurring items. Add the Piotroski F-Score and the Beneish M-Score as flags. |
+| LS-6 | Medium | Buying at support after a drop works against the momentum evidence: stocks near the 52-week high earn more (support report, lines 223–225). | Add trend context: relative strength against the S&P 500 over 6 and 12 months, and the distance from the 52-week high. An add zone in a clear downtrend needs a demand sign first. |
+| LS-7 | Medium | The support detector and the level rules have no validation. | Run a point-in-time backtest against random levels before the report shows a confidence label for any zone. |
+| LS-8 | Medium | Some sectors need their own valuation: banks, insurers, REITs, energy, and biotech. | Use the sector rules from Part 2 (P/B for banks, DNI for insurers). Mark biotech and other stocks outside the method as "outside competence". Do not force a DCF. |
+| LS-9 | Medium | LLM output can contain invented numbers or old news. | Use the provenance check (D4). Require dated citations. The bear analyst challenges each thesis, which reduces confirmation bias. |
+| LS-10 | Low | v1 has no positioning data (short interest, ownership, options). | Add it later, if a data source is available. |
+
+---
+
+## Part 4 — Plan v2 (after the review)
+
+### Changes from v1
+
+- **Into scope now:** PM-1, PM-2, PM-3, PM-4, PM-7, PM-9, PM-10; LS-2, LS-3, LS-5, LS-6, LS-8, LS-9.
+- **Decided:** LS-4 uses free sources only, so v1 has no consensus estimates. The analyst agent extracts guidance changes from earnings releases instead. PM-8 is dropped.
+- **Dropped:** LS-1. The user decided on 2026-11-28 that the portfolio is long-only, always. No short book, no avoid list, no hedges. Trim and exit levels for holdings stay, because they are long-only decisions.
+- **Later:** PM-5 correlation clusters, PM-6 swap analysis, LS-7 backtest, LS-10 positioning data, the regime overlay (FRED data).
+
+### Phases v2
+
+Each phase ends with a check. The riskiest unknowns come first.
+
+| Phase | Unit | Check | Rigor |
+|---|---|---|---|
+| P0 | Setup and safety: add a project `.mcp.json` with server `ibkr` and the official connector URL (no secrets, safe to commit). You sign in once with `/mcp`. List the real tool names. Give the agents only the read tools, and deny any order-drafting tool in `.claude/settings.json`. Add `.gitignore`, the `uv` project, and the pre-commit check. | `mcp__ibkr__get_account_positions` returns your positions. An order-drafting call is blocked. `git check-ignore runs/` passes. | High (one-way risks) |
+| P1 | Contract and one stock by hand: define the `StockAnalysis` schema. Do MA from start to end by hand. | The schema validates. The MA result is near the StockOracle values in the notes (sanity band, not exact). | Medium |
+| P2 | Valuation engine: 9 methods, scenarios, normalized CapEx, reverse DCF, sensitivity grid. | Golden test D5 passes. | High |
+| P3 | Data layer: EDGAR, prices, cache, provenance, data-quality flags. | 10 test tickers, including an ADR, a bank, and a cyclical, load without a manual fix. | Medium |
+| P4 | Quality, gates, earnings-quality flags, and the method-selection table. | Known cases from the notes: ORCL fails the Debt/EBITDA gate; MU is cyclical. | Medium |
+| P5 | Levels engine: zones, add, trim, exit, and review triggers. | Synthetic tests and the point-in-time test (D6). | Medium |
+| P6 | Agents and `/stock-deep-dive`: equity analyst, bear analyst, provenance script. | Deep dives on MA, MU, META, and JPM pass D2–D4. | Medium |
+| P7 | Portfolio layer and PM reviewer: sizing, caps, exposures, action list. | A synthetic portfolio produces the expected cap breaches. | Medium |
+| P8 | HTML report and journal. | Playwright screenshot (D9). One journal row per call. | Low |
+| P9 | `/portfolio-review` from start to end on the real account. | D1–D10 all pass. | High |
+| P10 | `/idea-screen`. | Run time and cost recorded. The top 5 have full deep dives. | Low |
+| P11 | "What changed" diff against the last run. | Two runs a week apart show the correct changes. | Low |
+| P12 | Saved workflow for the fan-out, and the regime overlay. | The same output as the skill path. | Medium |
+
+Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
+
+**P0 status (2026-11-28).** Done: `.mcp.json`, deny rules, `.gitignore` (with `!.claude/`, because the global gitignore excludes `.claude/`), the pre-commit check (8 of 8 test cases pass in a throwaway repository), and the `uv` project (smoke test passes). Open: the user approves the `ibkr` server and signs in to IBKR. Then the workflow lists the real tool names and tests that an order tool call is blocked.
+
+---
+
+## Part 5 — Decisions for the user
+
+| # | Decision | Status (2026-11-28) |
+|---|---|---|
+| 1 | IBKR access | **Decided:** the official IBKR connector. It works in Claude Chat now. P0 connects it to Claude Code. |
+| 2 | Report location | **Decided:** a private claude.ai page, published on request. The code first writes `runs/<date>/report.html` (git ignores it), because a publish needs a local file. |
+| 3 | Data budget | **Decided:** free sources only: IBKR connector, SEC EDGAR, yfinance. |
+| 4 | Short side | **Decided:** none. The portfolio is long-only, always. |
+| 5 | SEC User-Agent | **Decided:** the user supplied a name and an email. They are in `.env`, which git ignores. |
+| 6 | Currency and tax | **Decided:** out of scope. |
+
+## Risks
+
+- **The broker connector has account access.** Use only the official IBKR connector, and give the agents only its read tools.
+- **Free data can fail or change** (yfinance is unofficial). Cache the data, flag gaps, and show the data date in the report.
+- **The valuation output depends on the assumptions.** The report shows the range, the sensitivity, and the reverse DCF, not one "true" value.
+- **The entry rules lack evidence** (support report, evidence section). The report labels levels as heuristics until the journal and the backtest support them.
+- **This is decision support, not advice.** The workflow never trades.
