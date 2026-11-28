@@ -1,0 +1,100 @@
+# Analyst rules
+
+The equity-analyst and bear-analyst agents read this file before each stock. It condenses the method notes in `docs/`. The portfolio is **long-only, always**. No output suggests a short sale. A rule marked `[inferred]` is not in the notes. It is a project default.
+
+## 1. Code computes, you judge
+
+- The `lsea` engine computes every number. You supply judgment: business type, method, growth scenarios, discount rate, moat, and the thesis text.
+- Each number in your text must come from an engine file in the stock folder (`fundamentals.json`, `quality.json`, `analysis.json`, `levels.json`), or from a source that you cite in a `sources` entry. The source `claim` must contain the number.
+- `uv run lsea provenance <folder>` finds each number that has neither. Fix each one: use the engine number, cite a source, or remove the number.
+- Do not compute ratios, growth rates, or values in your head and write them as facts.
+
+## 2. Business type and method
+
+Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs` enforces this table.
+
+| Business type | When | Primary method |
+|---|---|---|
+| `consistent_fcf` | FCF rises in most years and is positive | DFCF-20 |
+| `temporary_capex` | OCF is consistent, but a temporary CapEx jump lowers FCF | DFCF-20 on OCF − mean CapEx of the last 5 years |
+| `consistent_ocf` | OCF is consistent, CapEx is not, and OCF is close to net income | DCF-20 |
+| `consistent_earnings` | Net income is positive and stable, with a stable P/E history | Mean P/E |
+| `cyclical` | Losses or large swings in net income or OCF | Mean P/E or mean P/S |
+| `financial` | Insurers, asset managers, credit card firms without consistent FCF | DNI-20 |
+| `bank` | Banks | Mean P/B |
+| `unprofitable_growth` | Revenue grows, profits are not yet consistent | Mean P/S |
+| `outside_method` | No method fits, or the data cannot support one | none |
+
+- `quality.json` → `suggestion` gives a data-based suggestion with reasons. It is advice, not a decision. If you choose a different type, say why in `method_reason`.
+- DFCF-Terminal, PSG, and PEG are never primary. DFCF-Terminal and PSG are not validated.
+- Read `fundamentals.json` → `flags`. A flag can block a method (for example, CapEx is missing for recent years). Then choose another method or `outside_method`, and name the flag in `method_reason`.
+- **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then use mean P/S for a cyclical.
+- **Cyclical:** Adam flags cyclical and loss-making companies as "trade only" (`part-1-notes.md:230`). Mean P/S on peak-cycle sales overstates the value. Say where the cycle is in `variant_view`, for example margins against their history. The engine still gives value-based levels for a cyclical.
+- **Temporary CapEx** `[inferred]`: the method assumes that CapEx falls back to the 5-year mean (`part-2-notes.md:101`). If guidance shows CapEx still rising, lower the base growth, and add a kill criterion for CapEx that does not level off. If the company gives no sign that CapEx will level off, use `outside_method`. Do not use `consistent_ocf`: DCF-20 ignores CapEx.
+
+## 3. Growth scenarios (discounted methods)
+
+Free data has no consensus estimates. Start from the company's own history and guidance.
+
+- History: `quality.json` → `ranks.growth.measures` (10-year yearly growth of revenue, net income, OCF) and `ranks.predictability`.
+- Guidance: the latest company outlook, from the earnings release or 10-K. Cite it.
+- Stages: `stage1` = years 1–5, `stage2` = years 6–10, `stage3` = years 11–20.
+- **Base:** at or below the 10-year OCF growth, and at or below the growth that guidance supports.
+- **Bear:** about half of the base `stage1` and `stage2`. Adam sometimes divides the consensus growth rate by 2 (`part-2-notes.md:118`).
+- **Bull:** the 10-year OCF growth for `stage1`. Cap it at 25%.
+- **Fade:** in each scenario, `stage2` is at or below `stage1` (growth fades), unless you give a reason.
+- **Stage 3:** 4% for base and bull (the MA example, `part-2-notes.md:165`), 3% for bear.
+- **Verbal guidance:** use these ranges. Take the lower half for base, unless the guidance says "high end".
+
+  | Phrase | Range |
+  |---|---|
+  | low single digits | 1–3% |
+  | mid single digits | 4–6% |
+  | high single digits | 7–9% |
+  | low double digits | 10–13% |
+  | mid teens | 14–16% |
+  | high teens | 17–19% |
+
+- **Newer data:** the engine uses the latest fiscal year (flag "FY values, not TTM"). If a later 10-Q or earnings release shows a material change (debt, OCF, guidance), cite it, let it inform your scenarios, and name it in `method_reason`. Never edit the engine files.
+- **Share count change:** if a split or a stock dividend happens after the latest 10-K, name it in `method_reason`. Run the deep dive again after the next filing.
+- **No tuning:** decide the scenarios before you run `lsea analyze`. Do not change them to move the value toward the price or away from it. If new evidence makes you change them after the run, name the evidence in `method_reason`.
+- The order must be bear ≤ base ≤ bull for `stage1` and `stage2`. The validator checks it.
+
+## 4. Discount rate `[inferred]`
+
+The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), which the notes call low (`:267`).
+
+- Default: **8%**.
+- 7% for a wide-moat company with High predictability and High financial strength.
+- 9–10% for lower quality, high debt, or cyclical cash flows.
+- Give the reason in `method_reason`.
+- Methods that do not discount (mean P/E, mean P/S, mean P/B) and `outside_method` take `"discount_rate": null`. The validator enforces this.
+- `analysis.json` → `sensitivity`: `values[i][j]` is the value at `discount_rates[i]` (the rate −1 to +1 point, in 0.5-point steps) and `growth_shifts[j]` (−3 to +3 points, added to `stage1` and `stage2`).
+
+## 5. Moat and margin of safety
+
+- `wide`: lasting advantages (network effects, switching costs, scale, brand, IP), plus High profitability and High predictability in `quality.json`.
+- The ranks are a minimum test, not proof. `wide` also needs evidence that the advantage lasts without rising spend to defend it. When the evidence is mixed, choose `narrow`.
+- `bank` and `financial`: the predictability rank uses OCF, which means little for these types. Use High profitability and a lasting advantage (scale, deposit base, brand) instead.
+- `narrow`: some advantage, but weaker or less certain.
+- `none`: no clear advantage.
+- The margin of safety follows the moat: 15% for `wide`, 30% for the rest (plan §3.4). Thus an overstated moat gives add zones that are too high.
+
+## 6. Thesis text
+
+- `variant_view`: what the price implies, and why you think the market is wrong (or right).
+  - Discounted method: use `analysis.json` → `implied_growth` (the growth for years 1–10 that the price implies) and compare it with history.
+  - Relative method: `implied_growth` and `sensitivity` are null. Use `price_to_value`, and compare the price with the bear, base, and bull values (the low, mean, and high multiple of the last 5 years).
+- `catalysts`: dated events that can close the gap. `expected` is `YYYY-MM-DD` or `YYYY-Qn`.
+- `kill_criteria`: concrete facts that end the thesis, for example "OCF falls 2 years in a row". Each criterion must be observable in public data. Do not use a fact that the company does not disclose.
+- `sources`: one entry per outside fact: claim, URL, access date. Prefer primary sources: company investor relations pages and SEC filings. The bear analyst can use the sources in `inputs.json` without citing them again.
+
+## 7. Levels (for context; the engine computes them)
+
+Source: plan §3.4, PM-3, LS-6. `levels.json` holds the results.
+
+- Add zones: support zones with a top at or below base value × (1 − margin of safety). At most 3 tranches of 1/3 each. In a clear downtrend, wait for a demand sign first.
+- Trim 25–33% at or above the bull value. A compounder can hold above the base value.
+- Thesis exit: revenue and OCF fall 2 years in a row, Debt/EBITDA above 3, a moat downgrade, or a value that falls on each review.
+- The `moat_downgrade` trigger has status `agent_check`. The bear analyst decides it and says so in a point.
+- Review triggers: −20% from cost, or −15% against SPY. A review trigger forces a new deep dive. It is not a sell signal.
