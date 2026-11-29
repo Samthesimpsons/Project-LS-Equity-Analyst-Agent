@@ -168,7 +168,7 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
     """The report as one offline HTML file."""
     holdings = [c for c in cards if c.role != "idea"]
     ideas = [c for c in cards if c.role == "idea"]
-    parts = [_header(run, snap, holdings), _summary(holdings, "Holdings: summary")]
+    parts = [_header(run, snap, holdings), _summary(holdings, "Holdings: summary" if snap else "Stocks: summary")]
     if changes is not None:
         items = "".join(f"<li>{e(c)}</li>" for c in changes) or "<li>No change.</li>"
         parts.append(f'<section><h2>What changed since the last run</h2><ul>{items}</ul></section>')
@@ -265,7 +265,7 @@ def _value(a: StockAnalysis, inp: AnalystInputs) -> str:
     ]
     rows += [[e(f"Secondary: {s.method.value}"), money(s.value) + (f' <span class="small">{e(s.note)}</span>'
              if s.note else "")] for s in a.secondary]
-    return f"<h3>Intrinsic value</h3>{table(['Item', 'Value'], rows)}<p>{e(inp.method_reason)}</p>"
+    return f"<h3>Intrinsic value</h3>{table(['Item', 'Value'], rows, 'kv')}<p>{e(inp.method_reason)}</p>"
 
 
 def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:
@@ -379,7 +379,7 @@ a{color:var(--accent)}section{margin:20px 0}.card{background:var(--card);border:
 border-radius:10px;padding:16px}.muted{color:var(--muted)}.small{font-size:13px;color:var(--muted)}
 .warn{color:var(--exit)}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
-th{color:var(--muted);font-weight:600}.summary td:nth-child(n+3){white-space:nowrap}
+th{color:var(--muted);font-weight:600}.scroll table{min-width:540px}table.kv{width:auto;min-width:0}.summary td:nth-child(n+3){white-space:nowrap}
 .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;
 border:1px solid currentColor}.exit{color:var(--exit)}.add{color:var(--add)}.review{color:var(--review)}
 .hold{color:var(--hold)}.wait{color:var(--wait)}.trade{color:var(--trade)}.not{color:var(--muted)}
