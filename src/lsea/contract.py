@@ -198,6 +198,8 @@ class Fundamentals(Strict):
     """Company data for one stock. Amounts in millions of the currency; shares in millions.
 
     flags: data-quality notes from the data layer, for example "FY values, not TTM".
+    eps_growth: the yearly growth rate of diluted EPS over the last 5 fiscal years. It is history, not a
+    forecast. The PEG cross-check uses it.
     """
 
     ticker: str
@@ -212,6 +214,7 @@ class Fundamentals(Strict):
     net_income: float | None = None
     capex_history: list[float] = []
     eps_without_nri: float | None = None
+    eps_growth: float | None = None
     sales_per_share: float | None = None
     book_per_share: float | None = None
     pe_history: list[float] = []
@@ -232,6 +235,7 @@ class StockAnalysis(Strict):
 
     price_to_value = price / base value. StockOracle shows (price_to_value - 1) as discount or premium.
     implied_growth: the growth for years 1-10 that the price implies (reverse DCF).
+    notes: engine notes on the value, for example a mean multiple that expanded.
     """
 
     ticker: str
@@ -245,6 +249,7 @@ class StockAnalysis(Strict):
     implied_growth: float | None
     sensitivity: dict[str, list[float] | list[list[float]]] | None
     secondary: list[MethodValue]
+    notes: list[str] = []
 
 
 class Severity(StrEnum):

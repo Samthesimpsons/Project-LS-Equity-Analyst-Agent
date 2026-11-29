@@ -303,6 +303,21 @@ SPLIT_COMPANY = {
 }
 
 
+def test_eps_growth_is_the_5_year_growth_rate_of_diluted_eps_on_the_split_basis():
+    # FY2020 EPS is 1.0 after the split. FY2025 EPS is 1.1 ** 5: a growth of 10% a year.
+    eps = SPLIT_COMPANY[Concept.EPS_DILUTED] | {2025: 1.1**5}
+    assert to_fundamentals(history(SPLIT_COMPANY | {Concept.EPS_DILUTED: eps}), prices()).eps_growth == pytest.approx(0.10)
+    assert to_fundamentals(history(SPLIT_COMPANY), prices()).eps_growth == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize("change", [{2020: 0.0}, {2020: -0.5}, {2025: -0.2}])
+def test_eps_growth_is_none_without_positive_eps_at_both_ends(change):
+    eps = SPLIT_COMPANY[Concept.EPS_DILUTED] | change
+    fund = to_fundamentals(history(SPLIT_COMPANY | {Concept.EPS_DILUTED: eps}), prices())
+    assert fund.eps_growth is None
+    assert "eps_growth has no value: diluted EPS of FY2020 or FY2025 is missing or not positive" in fund.flags
+
+
 def test_a_company_with_fewer_than_10_fiscal_years_loads_and_flags_the_missing_years():
     """Regression: a young company (ABNB, listed in 2020) has no facts and no year end for FY2016-FY2020."""
     young = {c: {fy: v for fy, v in ys.items() if fy >= 2021} for c, ys in SPLIT_COMPANY.items()}

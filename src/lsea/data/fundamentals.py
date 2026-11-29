@@ -23,6 +23,8 @@ from lsea.data.prices import PriceHistory, load_prices
 
 YEARS = 10
 MILLION = 1e6
+# [inferred] The span of eps_growth: the same 5 years as the mean multiples.
+EPS_GROWTH_YEARS = 5
 # A 20-F filer has 4 months after its year end to file. 16 months covers a full year and the filing time.
 STALE_DAYS = 490
 # Candidates that give cash without short-term investments.
@@ -147,6 +149,15 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     pb = history_of("pb_history", lambda fy: multiple(book_per_share(fy), fy))
     if eps(latest) is not None:
         flags.append("eps_without_nri is GAAP diluted EPS: it includes non-recurring items")
+    eps_start, eps_end = eps(latest - EPS_GROWTH_YEARS), eps(latest)
+    eps_growth = None
+    if eps_start and eps_end and eps_start > 0 and eps_end > 0:
+        eps_growth = (eps_end / eps_start) ** (1 / EPS_GROWTH_YEARS) - 1
+    else:
+        flags.append(
+            f"eps_growth has no value: diluted EPS of FY{latest - EPS_GROWTH_YEARS} or FY{latest} "
+            "is missing or not positive"
+        )
     if derived_shares:
         flags.append(f"diluted shares = net income / diluted EPS for {_years(sorted(derived_shares))}")
 
@@ -185,6 +196,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         net_income=millions(Concept.NET_INCOME, latest),
         capex_history=capex_history,
         eps_without_nri=eps(latest),
+        eps_growth=eps_growth,
         sales_per_share=per_share(Concept.REVENUE, latest),
         book_per_share=book_per_share(latest),
         pe_history=pe,

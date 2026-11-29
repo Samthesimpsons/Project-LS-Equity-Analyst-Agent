@@ -12,7 +12,7 @@ import pytest
 
 from lsea.analysis import analyze
 from lsea.cli import main
-from lsea.contract import AnalystInputs, Fundamentals
+from lsea.contract import AnalystInputs, Fundamentals, StockAnalysis
 from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import LevelPlan, Mode, TriggerStatus, plan_levels
@@ -126,6 +126,15 @@ def test_the_report_shows_the_engine_iv_exit_and_add_levels(tmp_path):
     assert ma.levels.add_zones, "the synthetic swing lows give add zones below the MoS price"
     zone = ma.levels.add_zones[0].zone
     assert f"{zone.bottom:,.2f}–{zone.top:,.2f}" in page
+
+
+def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
+    run = make_run(tmp_path)
+    path = run / "MA" / "analysis.json"
+    analysis = StockAnalysis.model_validate_json(path.read_text())
+    path.write_text(analysis.model_copy(update={"notes": ["The mean P/E <expanded>."]}).model_dump_json())
+    snap, cards = load_run(run)
+    assert "<p><b>Engine note:</b> The mean P/E &lt;expanded&gt;.</p>" in render(run, snap, cards)
 
 
 def test_agent_text_is_escaped(tmp_path):

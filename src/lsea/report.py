@@ -306,7 +306,8 @@ def _value(a: StockAnalysis, inp: AnalystInputs) -> str:
     ]
     rows += [[e(f"Secondary: {s.method.value}"), money(s.value) + (f' <span class="small">{e(s.note)}</span>'
              if s.note else "")] for s in a.secondary]
-    return f"<h3>Intrinsic value</h3>{table(['Item', 'Value'], rows, 'kv')}<p>{e(inp.method_reason)}</p>"
+    notes = "".join(f"<p><b>Engine note:</b> {e(n)}</p>" for n in a.notes)
+    return f"<h3>Intrinsic value</h3>{table(['Item', 'Value'], rows, 'kv')}{notes}<p>{e(inp.method_reason)}</p>"
 
 
 def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:

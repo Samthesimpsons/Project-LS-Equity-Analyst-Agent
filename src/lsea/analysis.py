@@ -25,12 +25,19 @@ from lsea.valuation import (
     mean_pe,
     mean_ps,
     normalized_fcf,
+    peg_value,
     reverse_dcf,
     sensitivity_grid,
     value_range,
 )
 
 MODELS = {Method.DCF_20: dcf20, Method.DFCF_20: dfcf20, Method.DNI_20: dni20}
+MULTIPLE_NAMES = {"pe_history": "P/E", "ps_history": "P/S", "pb_history": "P/B"}
+# [inferred] A mean multiple expanded when the mean of the last MEAN_YEARS multiples is at least 1.3 times the
+# mean of the MEAN_YEARS before. The mean P/E method needs a stable P/E history (part-2-notes.md:90).
+MULTIPLE_EXPANSION = 1.3
+# [inferred] The PEG cross-check caps the historical EPS growth at the bull-growth cap of rules.md §3.
+PEG_GROWTH_CAP = 0.25
 RELATIVE = {
     Method.MEAN_PE: (mean_pe, "pe_history", "eps_without_nri"),
     Method.MEAN_PS: (mean_ps, "ps_history", "sales_per_share"),
@@ -66,8 +73,25 @@ def _relative_range(fund: Fundamentals, method: Method) -> tuple[float, float, f
     return min(window) * metric, base, max(window) * metric
 
 
+def _expansion(fund: Fundamentals, method: Method) -> str:
+    """A note when the mean multiple of the last 5 years is far above the mean of the 5 years before."""
+    history_name = RELATIVE[method][1]
+    history: Sequence[float] = getattr(fund, history_name)
+    if len(history) < 2 * MEAN_YEARS:
+        return ""
+    recent = sum(history[-MEAN_YEARS:]) / MEAN_YEARS
+    before = sum(history[-2 * MEAN_YEARS:-MEAN_YEARS]) / MEAN_YEARS
+    if before <= 0 or recent < MULTIPLE_EXPANSION * before:
+        return ""
+    name = MULTIPLE_NAMES[history_name]
+    return (
+        f"The mean {name} of the last 5 years ({recent:.1f}) is {recent / before:.2f} times the mean of the "
+        f"5 years before ({before:.1f}). The value assumes that the higher multiple lasts."
+    )
+
+
 def _secondary(fund: Fundamentals, primary: Method | None) -> list[MethodValue]:
-    """Mean-multiple values for comparison with the stock's own history."""
+    """Mean-multiple values and the PEG value, for comparison with the primary value."""
     out = []
     for method in RELATIVE:
         if method is primary:
@@ -75,9 +99,18 @@ def _secondary(fund: Fundamentals, primary: Method | None) -> list[MethodValue]:
         fn, history_name, metric_name = RELATIVE[method]
         try:
             value = fn(getattr(fund, history_name), _require(getattr(fund, metric_name), metric_name)).value
-            out.append(MethodValue(method=method, value=value))
+            out.append(MethodValue(method=method, value=value, note=_expansion(fund, method)))
         except ValuationInputError as e:
             out.append(MethodValue(method=method, value=None, note=str(e)))
+    try:
+        growth = _require(fund.eps_growth, "eps_growth")
+        value = peg_value(_require(fund.eps_without_nri, "eps_without_nri"), min(growth, PEG_GROWTH_CAP)).value
+        note = f"EPS growth of the last 5 fiscal years: {growth:.1%} a year. It is history, not a forecast."
+        if growth > PEG_GROWTH_CAP:
+            note += f" The value uses the growth capped at {PEG_GROWTH_CAP:.0%}."
+        out.append(MethodValue(method=Method.PEG, value=value, note=note))
+    except ValuationInputError as e:
+        out.append(MethodValue(method=Method.PEG, value=None, note=str(e)))
     return out
 
 
@@ -86,6 +119,7 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
         raise ValueError(f"fundamentals are for {fund.ticker}, inputs are for {inputs.ticker}")
     method = inputs.primary_method
     bear = base = bull = implied = sensitivity = None
+    notes: list[str] = []
 
     if method in DISCOUNTED_METHODS:
         model, flow = MODELS[method], _flow(fund, method, inputs.business_type)
@@ -97,6 +131,8 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
         implied = reverse_dcf(fund.price, flow, r, inputs.base.stage3, balance)
     elif method in RELATIVE:
         bear, base, bull = _relative_range(fund, method)
+        if note := _expansion(fund, method):
+            notes.append(note)
 
     return StockAnalysis(
         ticker=fund.ticker,
@@ -110,4 +146,5 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
         implied_growth=implied,
         sensitivity=sensitivity,
         secondary=_secondary(fund, method),
+        notes=notes,
     )

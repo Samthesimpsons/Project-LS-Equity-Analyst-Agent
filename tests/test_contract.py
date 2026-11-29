@@ -59,8 +59,56 @@ def test_mastercard_analysis_has_grid_reverse_dcf_and_missing_secondary_data():
     result = analyze(Fundamentals.model_validate(MA_FUND), inputs())
     assert round(result.sensitivity["values"][2][2], 2) == 607.17
     assert result.implied_growth == pytest.approx(0.1329, abs=0.0001)
-    assert {v.method for v in result.secondary} == {Method.MEAN_PE, Method.MEAN_PS, Method.MEAN_PB}
+    assert {v.method for v in result.secondary} == {Method.MEAN_PE, Method.MEAN_PS, Method.MEAN_PB, Method.PEG}
     assert all(v.value is None and "missing" in v.note for v in result.secondary)
+
+
+def secondary(result: StockAnalysis, method: Method):
+    return next(v for v in result.secondary if v.method is method)
+
+
+def test_peg_cross_check_uses_the_historical_eps_growth():
+    # PEG = 1 gives value = 1 x (growth x 100) x EPS = 12 x 20 = 240 (part-2-notes.md:91).
+    result = analyze(Fundamentals.model_validate(MA_FUND | {"eps_without_nri": 20.0, "eps_growth": 0.12}), inputs())
+    peg = secondary(result, Method.PEG)
+    assert peg.value == pytest.approx(240.0)
+    assert "12.0% a year" in peg.note and "history, not a forecast" in peg.note
+
+
+def test_peg_cross_check_caps_the_growth_at_25_percent():
+    # NVDA EPS grew 95% a year in FY2021-FY2026: that rate is a cycle peak, not a fair-value input.
+    result = analyze(Fundamentals.model_validate(MA_FUND | {"eps_without_nri": 20.0, "eps_growth": 0.95}), inputs())
+    peg = secondary(result, Method.PEG)
+    assert peg.value == pytest.approx(25 * 20.0)
+    assert "95.0% a year" in peg.note and "capped at 25%" in peg.note
+
+
+@pytest.mark.parametrize("changes", [{"eps_without_nri": 20.0, "eps_growth": -0.02}, {"eps_without_nri": 20.0}])
+def test_peg_cross_check_has_no_value_without_positive_growth(changes):
+    peg = secondary(analyze(Fundamentals.model_validate(MA_FUND | changes), inputs()), Method.PEG)
+    assert peg.value is None and peg.note
+
+
+BANK = dict(business_type="bank", primary_method="Mean P/B", discount_rate=None, bear=None, base=None, bull=None)
+
+
+@pytest.mark.parametrize("before, noted", [(0.8, True), (1.0, True), (1.01, False)])
+def test_an_expanded_mean_multiple_gives_a_note(before, noted):
+    # The last 5 P/B values have mean 1.3. The 5 before have mean `before`: 1.3 / 1.0 = 1.30 x is an expansion.
+    history = [9.0] + [before] * 5 + [1.1, 1.2, 1.3, 1.4, 1.5]  # 9.0 is older than both windows
+    fund = Fundamentals.model_validate(MA_FUND | {"book_per_share": 10.0, "pb_history": history})
+    result = analyze(fund, inputs(**BANK))
+    assert bool(result.notes) is noted
+    if noted:
+        assert result.notes[0].startswith(f"The mean P/B of the last 5 years (1.3) is {1.3 / before:.2f} times")
+    # A secondary mean multiple gets the same test in its note.
+    pe = Fundamentals.model_validate(MA_FUND | {"eps_without_nri": 10.0, "pe_history": history})
+    assert ("times the mean of the 5 years before" in secondary(analyze(pe, inputs()), Method.MEAN_PE).note) is noted
+
+
+def test_the_expansion_test_needs_10_years_of_multiples():
+    fund = Fundamentals.model_validate(MA_FUND | {"book_per_share": 10.0, "pb_history": [0.5, 1.1, 1.2, 1.3, 1.4, 1.5]})
+    assert analyze(fund, inputs(**BANK)).notes == []
 
 
 def test_relative_method_and_outside_method_take_no_discount_rate():
