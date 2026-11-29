@@ -99,6 +99,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
   - `outside_method`: there is no value. Use the mean-multiple values in `analysis.json` → `secondary` as context only, and name the event that can bring the stock back into a method.
 - `catalysts`: dated events that can close the gap. `expected` is `YYYY-MM-DD` or `YYYY-Qn`.
 - `kill_criteria`: concrete facts that end the thesis, for example "OCF falls 2 years in a row". Each criterion must be observable in public data. Do not use a fact that the company does not disclose.
+- **Pending share issues** `[inferred]`: the dilution flag in `quality.json` uses past share counts only. Search the latest 10-Q, 8-Ks, and prospectus filings (424B, S-3) for an at-the-market (ATM) program, a forward sale, or a convertible issue. If one exists, cite it in `sources`, name it in `method_reason`, and add a kill criterion with a number, for example "diluted shares rise more than 5% in the next 4 quarters". The bear analyst checks that this search was done.
 - `sources`: one entry per outside fact: claim, URL, access date. Prefer primary sources: company investor relations pages and SEC filings. The bear analyst can use the sources in `inputs.json` without citing them again.
 
 ## 7. Levels (for context; the engine computes them)

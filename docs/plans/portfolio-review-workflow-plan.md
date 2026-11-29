@@ -1,6 +1,6 @@
 # Portfolio Review Workflow — Plan and Review
 
-> **Status.** P0–P11 are done (2026-11-29); P5b and P12 are dropped. Decision 16 replaces the P10 screen: the user adds stocks by ticker or company name. The P11 check needs a second real run. The phase notes in Part 4 give the results and the open points.
+> **Status.** P0–P11 are done (2026-11-29); P5b and P12 are dropped. Decision 16 replaces the P10 screen: the user adds stocks by ticker or company name. The L/S review fixes of 2026-11-29 are in the P10 notes. The P11 check needs a second real run. The phase notes in Part 4 give the results and the open points.
 > **Scope change (2026-11-29, decision 14).** The workflow is a stock analysis, not a portfolio manager. The IBKR holdings give the list of US stocks to analyze and their cost basis. Each stock gets an intrinsic value range, an exit rule (the value exit at the bull value, and thesis-exit triggers), and add levels from support zones. Position sizing, caps, exposures, funding, ETF cards, Singapore stocks, and the regime overlay are out of scope.
 > Part 1 is plan v1. Parts 2 and 3 review v1 as a portfolio manager (PM) and as a long/short (L/S) equity analyst. Part 4 is plan v2, with the review findings in it. Part 5 lists the decisions that only the user can make.
 
@@ -259,7 +259,7 @@ Open points:
 - MA has only a generic `Investments` tag (332) for short-term investments. The engine leaves it out, with a flag.
 - In a sharp fall, the nearest intact zone can be far below the price (MU: stop 187.86 at a close of 646.95). The report then skips the trade.
 - Fixed 2026-11-29: for `bank` and `financial`, net income replaces OCF in the revenue exit (`revenue_and_net_income_fall`).
-- No field for pending share issues (META plans equity sales). The dilution flag uses history only.
+- Partly fixed 2026-11-29: no field for pending share issues (META plans equity sales). The dilution flag uses history only. `rules.md` §6 now makes the analyst search for ATM programs, forward sales, and convertible issues and add a kill criterion with a number.
 - The `moat_downgrade` baseline is the analyst's moat until P11 gives a run-to-run diff.
 
 Correction (2026-11-29): the provenance check had a bug. `analysis.json` embeds the analyst inputs, so each number in the analyst text counted as an engine number. Since `c462367`, the check skips the text under the `inputs` key. After the fix, the JPM evaluation folder shows 1 unmatched number ("9%" in `method_reason`). The cause is a hand edit: the discount rate was set to null after the contract change, but the text still names the rate.
@@ -309,7 +309,7 @@ Cost: the screen takes 45 s with a warm cache. A cold cache takes about 2 s per 
 Open points (decisions for the user):
 - The business-type suggestion calls 251 of 503 stocks cyclical. Often a one-off GAAP swing in net income causes this (P4 open point 2). Cyclicals get no screen value (decision 11).
 - Resolved by decision 15: an unknown debt gate failed the screen. 12 stocks failed only on unknown gates, most of them insurers.
-- 14 stocks have no data: no FY2025 diluted share count (for example ARES, BKR, BRK-B, ERIE), or no annual facts (HONA, with the unclear message "max() iterable argument is empty").
+- 14 stocks have no data: no FY2025 diluted share count (for example ARES, BKR, BRK-B, ERIE), or no annual facts (HONA, with the unclear message "max() iterable argument is empty"). Fixed 2026-11-29: both refusals now give the cause. The share-class cases report EPS and shares per class only, which companyfacts leaves out; a fallback would be wrong (BRK-A and BRK-B differ by a factor of 1,500). XOM now maps to a new holding company (CIK 2115436) with only 10-Q facts, so XOM is refused until it files a 10-K.
 
 Fix of the business-type suggestion (2026-11-29). The swing test now uses OCF only, because net income holds one-off items. A list of cyclical SIC ranges (mining, oil and gas, chemicals, metals, farm and construction machinery, semiconductors, autos, shipping, airlines) makes a stock cyclical without a swing, because a 10-year window can hold only the up-cycle. New rules suggest `consistent_ocf` (OCF grows consistently, and OCF is 0.8 to 1.5 times net income over 5 years) and `consistent_earnings` (net income above 0 in each of the last 5 years, with no fall of more than 50%). On the 503 S&P 500 stocks: cyclical 256 → 157, `outside_method` 140 → 75, `consistent_earnings` 0 → 158, `consistent_ocf` 0 → 6. KO, PG, LLY, and CSCO move to `consistent_earnings`; CAT, DE, STLD, NVDA, and TXN are cyclical. Known false positive: LIN (industrial gases, SIC 2810).
 
