@@ -391,7 +391,8 @@ def _tile(c: Card, label: str, reason: str) -> str:
     stats = [("Price ÷ IV", money(ptv)), _exit_stat(lv),
              ("Red team", c.bear.verdict.value.replace("thesis_", "").replace("_", " ") if c.bear else "—")]
     dl = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in stats)
-    flag = (f'<p class="flag">{len(c.unmatched)} numbers without a source</p>' if c.unmatched else "")
+    n = len(c.unmatched)
+    flag = f'<p class="flag">{n} {"number" if n == 1 else "numbers"} without a source</p>' if n else ""
     return (
         f'<a href="#{e(c.ticker)}" class="tile" data-ticker="{e(c.ticker)}" data-role="{e(c.role)}" '
         f'data-action="{e(label)}" data-order="{ACTION_ORDER.index(label)}" '
