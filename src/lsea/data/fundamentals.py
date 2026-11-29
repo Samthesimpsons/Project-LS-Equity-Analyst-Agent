@@ -103,8 +103,11 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     dates = [day for day, _ in prices.closes]
 
     def multiple(per_share_value: float | None, fy: int) -> float | None:
+        # A year without a value can also have no year end: a young company has fewer than YEARS fiscal years.
+        if per_share_value is None or per_share_value == 0:
+            return None
         i = bisect_right(dates, ends[fy])
-        if per_share_value is None or per_share_value == 0 or i == 0:
+        if i == 0:
             return None
         return prices.closes[i - 1][1] / per_share_value
 

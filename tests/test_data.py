@@ -306,6 +306,14 @@ SPLIT_COMPANY = {
 }
 
 
+def test_a_company_with_fewer_than_10_fiscal_years_loads_and_flags_the_missing_years():
+    """Regression: a young company (ABNB, listed in 2020) has no facts and no year end for FY2016-FY2020."""
+    young = {c: {fy: v for fy, v in ys.items() if fy >= 2021} for c, ys in SPLIT_COMPANY.items()}
+    fund = to_fundamentals(history(young), prices())
+    assert len(fund.pe_history) == len(fund.ps_history) == len(fund.pb_history) == 5
+    assert "pe_history has no value for FY2016-FY2020" in fund.flags
+
+
 def test_multiples_use_the_last_close_on_or_before_each_fiscal_year_end_on_the_split_basis():
     fund = to_fundamentals(history(SPLIT_COMPANY), prices())
     # The last 10 fiscal years are FY2016-FY2025. FY2016-FY2024 use the 29 December close: 10 x (year - 2000).
