@@ -75,6 +75,18 @@ def test_a_number_inside_engine_text_matches(tmp_path):
     assert statuses(tmp_path, "The 5-year mean CapEx is 25,868 million.") == {"25,868 million": "matched"}
 
 
+def test_the_analyst_text_inside_analysis_json_is_not_a_source(tmp_path):
+    # analysis.json embeds the inputs. Their numbers (growth, discount rate) are the analyst's own choices,
+    # but a number in their text must still have a source of its own.
+    stage1 = f"{MA_INPUTS['base']['stage1'] * 100:.2f}%"  # the analyst's own base growth
+    inputs = MA_INPUTS | {"variant_view": f"Management guides 18% growth; my base is {stage1}."}
+    f = folder(tmp_path, inputs)
+    analysis = json.loads((f / "analysis.json").read_text()) | {"inputs": inputs}
+    (f / "analysis.json").write_text(json.dumps(analysis))
+    found = {x.text: x.status for x in check(f) if x.field == "variant_view"}
+    assert found == {"18%": "unmatched", stage1: "matched"}
+
+
 def test_a_cited_number_matches_across_units(tmp_path):
     source = SOURCE | {"claim": "10-Q: long-term debt of 80,922 million at 2026-09-30"}
     assert statuses(tmp_path, "Debt rose to $80.9 billion.", [source]) == {"$80.9 billion": "cited"}

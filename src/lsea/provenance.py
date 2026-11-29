@@ -45,17 +45,21 @@ class Finding(BaseModel):
     status: str  # "matched", "cited", or "unmatched"
 
 
-def _numbers(value) -> list[float]:
-    """Every number in a JSON value, at any depth."""
+def _numbers(value, text: bool = True) -> list[float]:
+    """Every number in a JSON value, at any depth. text=False skips the numbers inside strings.
+
+    analysis.json embeds the analyst inputs. Their numbers (growth, discount rate) are the analyst's own
+    choices, so they count. Their text does not: a number in it needs a source of its own.
+    """
     if isinstance(value, bool):
         return []
     if isinstance(value, int | float):
         return [float(value)]
     if isinstance(value, dict):
-        return [n for v in value.values() for n in _numbers(v)]
+        return [n for k, v in value.items() for n in _numbers(v, text and k != "inputs")]
     if isinstance(value, list):
-        return [n for v in value for n in _numbers(v)]
-    if isinstance(value, str):
+        return [n for v in value for n in _numbers(v, text)]
+    if isinstance(value, str) and text:
         return [v * SCALE.get(unit, 1.0) for _, v, _, unit in _tokens(value, keep_all=True)]
     return []
 
