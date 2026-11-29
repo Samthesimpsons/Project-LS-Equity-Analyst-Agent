@@ -203,6 +203,23 @@ def test_a_sum_candidate_needs_a_value_for_each_of_its_tags():
     }
 
 
+def test_leases_long_term_securities_and_preferred_stock_parse_from_their_tags():
+    # The tags and values of the Micron FY2026 and JPMorgan FY2025 10-K filings ($ millions).
+    instant = {"days": None}
+    history = parse({
+        "FinanceLeaseLiability": [fact(2387, "2026-09-03", "2026-10-20", **instant)],
+        "FinanceLeaseLiabilityCurrent": [fact(491, "2026-09-03", "2026-10-20", **instant)],
+        "FinanceLeaseLiabilityNoncurrent": [fact(1896, "2026-09-03", "2026-10-20", **instant)],
+        "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent": [fact(30019, "2026-09-03", "2026-10-20", **instant)],
+        "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount": [
+            fact(20045, "2026-09-03", "2026-10-20", **instant)
+        ],
+    })
+    assert values(history, Concept.FINANCE_LEASES) == {2026: (2387, "us-gaap:FinanceLeaseLiability")}
+    assert values(history, Concept.LONG_TERM_INVESTMENTS)[2026][0] == 30019
+    assert values(history, Concept.PREFERRED_STOCK)[2026][0] == 20045
+
+
 def test_the_fiscal_year_is_the_year_of_the_period_end():
     history = parse({"Revenues": [
         fact(1, "2026-01-25", "2026-02-25"),  # NVIDIA calls this fiscal 2026
@@ -296,6 +313,29 @@ def test_capex_is_positive_spend_and_fcf_is_ocf_minus_capex():
     assert fund.capex_history == [200.0, 300.0]  # FY2025 has a negative tag value
     assert (fund.ocf, fund.fcf) == (1000.0, 700.0)
     assert (fund.debt, fund.cash) == (400.0, 100.0)
+
+
+def test_debt_adds_finance_leases_and_cash_adds_long_term_marketable_securities():
+    company = SPLIT_COMPANY | {Concept.FINANCE_LEASES: {2025: 50e6}, Concept.LONG_TERM_INVESTMENTS: {2025: 30e6}}
+    fund = to_fundamentals(history(company), prices())
+    assert (fund.debt, fund.cash) == (450.0, 130.0)
+    assert any("finance lease" in f and "50" in f for f in fund.flags)
+    assert any("long-term marketable securities" in f and "30" in f for f in fund.flags)
+
+
+def test_book_value_and_pb_history_leave_out_preferred_stock():
+    company = SPLIT_COMPANY | {Concept.PREFERRED_STOCK: years(2014, 2025, 100e6)}
+    fund = to_fundamentals(history(company), prices())
+    # Common equity 500 - 100 = 400; on the current basis 400 / 200 = 2.0 per share.
+    closes = [10.0 * (fy - 2000) for fy in range(2016, 2025)] + [255.0]
+    assert fund.book_per_share == 2.0
+    assert "book value leaves out preferred stock of 100" in fund.flags
+    assert fund.pb_history == pytest.approx([c / 2.0 for c in closes])
+
+
+def test_optional_concepts_are_not_flagged_as_missing():
+    flags = " ".join(to_fundamentals(history(SPLIT_COMPANY), prices()).flags)
+    assert not any(c in flags for c in ("finance_leases", "long_term_investments", "preferred_stock"))
 
 
 def test_missing_concepts_and_values_are_flagged_not_hidden():

@@ -58,6 +58,13 @@ class Concept(StrEnum):
     TOTAL_ASSETS = "total_assets"
     EQUITY = "equity"
     DILUTED_SHARES = "diluted_shares"
+    # Optional concepts: most companies have none, so a missing value counts as 0 and gets no flag.
+    FINANCE_LEASES = "finance_leases"  # finance lease liabilities, current + noncurrent
+    LONG_TERM_INVESTMENTS = "long_term_investments"  # marketable debt securities, noncurrent
+    PREFERRED_STOCK = "preferred_stock"  # carrying value of preferred stock in equity
+
+
+OPTIONAL = frozenset({Concept.FINANCE_LEASES, Concept.LONG_TERM_INVESTMENTS, Concept.PREFERRED_STOCK})
 
 
 # Ordered candidates per concept and taxonomy. The order comes from the 10 test tickers (P3 live check).
@@ -123,6 +130,21 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
         Concept.DILUTED_SHARES: [
             "WeightedAverageNumberOfDilutedSharesOutstanding",
             "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+        ],
+        Concept.FINANCE_LEASES: [
+            "FinanceLeaseLiability",
+            "FinanceLeaseLiabilityCurrent+FinanceLeaseLiabilityNoncurrent",
+            "FinanceLeaseLiabilityNoncurrent",
+        ],
+        # Not LongTermInvestments: it can hold equity stakes, which are not cash.
+        Concept.LONG_TERM_INVESTMENTS: [
+            "MarketableSecuritiesNoncurrent",
+            "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent",
+        ],
+        # The carrying value with paid-in capital first: PreferredStockValue can be the par value only.
+        Concept.PREFERRED_STOCK: [
+            "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
+            "PreferredStockValue",
         ],
     },
     "ifrs-full": {

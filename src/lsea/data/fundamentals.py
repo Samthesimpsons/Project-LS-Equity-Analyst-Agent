@@ -6,6 +6,8 @@ v1 rules:
   a split after the filing date of a value divides the per-share value and multiplies the share count.
 - Multiples use the last close on or before each fiscal-year end, for the last YEARS fiscal years.
 - The code does not hide a gap. It leaves the value out and adds a flag.
+- Debt includes finance lease liabilities. Cash includes noncurrent marketable debt securities.
+  Book value is common equity: total equity minus preferred stock.
 - Only 10-K filers that report in the price currency get Fundamentals (plan decision 9).
   For a 20-F filer (often an ADR), the price and the per-share values can have different bases.
 """
@@ -16,7 +18,7 @@ from datetime import date
 
 from lsea.contract import Fundamentals, Source
 from lsea.data.cache import DataError
-from lsea.data.edgar import Concept, Fact, FinancialHistory, load_history
+from lsea.data.edgar import OPTIONAL, Concept, Fact, FinancialHistory, load_history
 from lsea.data.prices import PriceHistory, load_prices
 
 YEARS = 10
@@ -58,7 +60,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     flags = [f"FY values, not TTM: the latest fiscal year is FY{latest}, which ends {ends[latest]}"]
     if (age := (as_of - ends[latest]).days) > STALE_DAYS:
         flags.append(f"stale: the latest fiscal year ends {ends[latest]}, {age} days before {as_of}")
-    flags += [f"concept {c} missing" for c in Concept if c not in by_year]
+    flags += [f"concept {c} missing" for c in Concept if c not in by_year and c not in OPTIONAL]
 
     def split_factor(filed: date) -> float:
         return math.prod(ratio for day, ratio in prices.splits if day > filed)
@@ -92,6 +94,12 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         amount, count = millions(concept, fy), shares(fy)
         return amount / count if amount is not None and count else None
 
+    def book_per_share(fy: int) -> float | None:
+        equity, count = millions(Concept.EQUITY, fy), shares(fy)
+        if equity is None or not count:
+            return None
+        return (equity - (millions(Concept.PREFERRED_STOCK, fy) or 0.0)) / count
+
     dates = [day for day, _ in prices.closes]
 
     def multiple(per_share_value: float | None, fy: int) -> float | None:
@@ -120,12 +128,20 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     debt, cash = balance(Concept.TOTAL_DEBT), balance(Concept.CASH)
     if (f := get(Concept.CASH, latest)) and f.tag in CASH_ONLY:
         flags.append(f"cash_and_sti uses {f.tag} only; short-term investments can be missing")
+    if leases := millions(Concept.FINANCE_LEASES, latest):
+        debt += leases
+        flags.append(f"debt includes finance lease liabilities of {leases:,.0f}")
+    if securities := millions(Concept.LONG_TERM_INVESTMENTS, latest):
+        cash += securities
+        flags.append(f"cash includes long-term marketable securities of {securities:,.0f}")
+    if preferred := millions(Concept.PREFERRED_STOCK, latest):
+        flags.append(f"book value leaves out preferred stock of {preferred:,.0f}")
 
     ocf, spend = millions(Concept.OCF, latest), capex(latest)
     capex_history = history_of("capex_history", capex)
     pe = history_of("pe_history", lambda fy: multiple(eps(fy), fy))
     ps = history_of("ps_history", lambda fy: multiple(per_share(Concept.REVENUE, fy), fy))
-    pb = history_of("pb_history", lambda fy: multiple(per_share(Concept.EQUITY, fy), fy))
+    pb = history_of("pb_history", lambda fy: multiple(book_per_share(fy), fy))
     if eps(latest) is not None:
         flags.append("eps_without_nri is GAAP diluted EPS: it includes non-recurring items")
     if derived_shares:
@@ -167,7 +183,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         capex_history=capex_history,
         eps_without_nri=eps(latest),
         sales_per_share=per_share(Concept.REVENUE, latest),
-        book_per_share=per_share(Concept.EQUITY, latest),
+        book_per_share=book_per_share(latest),
         pe_history=pe,
         ps_history=ps,
         pb_history=pb,
