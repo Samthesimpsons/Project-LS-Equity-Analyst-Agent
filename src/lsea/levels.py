@@ -1,4 +1,4 @@
-"""Price levels for one stock or ETF: support zones, trend context, add zones, trim levels, and triggers.
+"""Price levels for one stock or ETF: support zones, trend context, add zones, the value exit, and triggers.
 
 Code computes. Agents judge (plan §2). The levels are heuristics: no backtest supports them yet (plan LS-7).
 The portfolio is long-only (plan Part 5, decision 4). No function in this module gives a short signal.
@@ -60,7 +60,6 @@ MOS_WIDE = 0.15  # plan line 124 [inferred]: margin of safety for a wide moat
 MOS_OTHER = 0.30  # plan line 124 [inferred]: margin of safety for all other moats
 TRANCHE = 1 / 3  # plan line 126 [inferred]: one tranche per zone, 1/3 of the target size
 MAX_ADD_ZONES = 3  # plan line 126 [inferred]: at most 3 tranches
-TRIM_SHARE = (0.25, 0.33)  # plan line 127: trim 25-33% when the price is at or above the bull value
 FALL_YEARS = 2  # plan line 128: revenue and OCF fall for 2 years in a row
 FALL_RULE = f"revenue and OCF both fall in each of the last {FALL_YEARS} fiscal years (plan line 128)"
 LEVERAGE_RULE = f"Debt/EBITDA above {DEBT_TO_EBITDA_MAX}: the debt gate fails (plan line 128)"
@@ -74,7 +73,11 @@ MILLION = 1e6
 HEURISTIC = "Heuristic levels: no backtest against random levels supports them yet (plan LS-7, risks)."
 BROKEN = "A broken zone is candidate resistance (report line 191). It is not support, and it is not a short signal."
 REVIEW = "A review trigger forces a new deep dive. It is not a sell signal (plan PM-3)."
-TRIM = "A compounder can hold above the base value. Trim only well above it (part-1-notes.md:121, 209, 233)."
+VALUE_EXIT = (
+    "Sell the position when the price is way above the IV: at or above the bull value (plan decision 13; "
+    "part-1-notes.md:121, 209; part-2-notes.md:63). Do not sell only because the price reaches the base value "
+    "(part-1-notes.md:233)."
+)
 TRADE = (
     "Trade mode, not investment mode: the business is outside the method or cyclical, so no value sets the levels. "
     "Khoo trades such stocks with a stop and a target of at least 2R (part-1-notes.md:210; report lines 42, 65-67). "
@@ -85,7 +88,7 @@ TRADE = (
 
 
 class Mode(StrEnum):
-    INVESTMENT = "investment"  # a StockAnalysis with a value: add zones, trim, thesis exit
+    INVESTMENT = "investment"  # a StockAnalysis with a value: add zones, value exit, thesis exit
     TRADE = "trade"  # business type outside_method or cyclical: a stop and a target, not investment mode
     PRICE_ONLY = "price_only"  # no StockAnalysis (for example an ETF): zones and trend only
 
@@ -166,12 +169,11 @@ class AddZone(Strict):
     needs_demand_sign: bool
 
 
-class TrimLevel(Strict):
-    """Trim share[0] to share[1] of the position at or above price (the bull value). from_close: price / close - 1."""
+class ValueExit(Strict):
+    """Sell the whole position at or above price (the bull value). from_close: price / close - 1."""
 
     price: float
     from_close: float
-    share: tuple[float, float]
     reached: bool
     note: str
 
@@ -223,7 +225,7 @@ class LevelPlan(Strict):
     value: ValueLevels | None
     add_zones: list[AddZone]
     no_add_reason: str
-    trim: TrimLevel | None
+    value_exit: ValueExit | None
     thesis_exit: list[Trigger]
     review: list[Trigger]
     trade: TradePlan | None
@@ -424,7 +426,7 @@ def plan_levels(
 
     analysis: the StockAnalysis. Without it, the plan has zones and trend only (for example an ETF).
     With business type outside_method or cyclical, the plan is a trade-mode plan: a stop, a target, and the
-    thesis-exit triggers. Otherwise it is an investment plan: add zones, trim level, and thesis-exit triggers.
+    thesis-exit triggers. Otherwise it is an investment plan: add zones, value exit, and thesis-exit triggers.
     history: the company facts for the thesis-exit triggers. The caller gives facts known at as_of.
     cost: the cost basis per share (Position.average_price). With a cost, the plan has review triggers.
     held_since: the start of the holding window for the relative review trigger. None: 12 months.
@@ -440,7 +442,7 @@ def plan_levels(
     zones = _zones(cut, atr)
     trend = _trend(cut, bench)
     notes = [HEURISTIC, BROKEN]
-    value = trim = trade = None
+    value = value_exit = trade = None
     add_zones: list[AddZone] = []
     thesis: list[Trigger] = []
     if analysis is None:
@@ -465,9 +467,9 @@ def plan_levels(
             margin_of_safety=mos, mos_price=analysis.base * (1 - mos),
         )
         add_zones, reason = _add_zones(close, zones, value, trend.clear_downtrend)
-        trim = _trim(close, analysis.bull)
-        if trim is None:
-            notes.append("no positive bull value, so no trim level")
+        value_exit = _value_exit(close, analysis.bull)
+        if value_exit is None:
+            notes.append("no positive bull value, so no value exit")
         thesis = _thesis_exit(history, analysis.inputs.moat)
     return LevelPlan(
         ticker=ticker,
@@ -480,7 +482,7 @@ def plan_levels(
         value=value,
         add_zones=add_zones,
         no_add_reason=reason,
-        trim=trim,
+        value_exit=value_exit,
         thesis_exit=thesis,
         review=_review(cut, bench, cost, held_since) if cost is not None else [],
         trade=trade,
@@ -509,10 +511,10 @@ def _add_zones(
     ], ""
 
 
-def _trim(close: float, bull: float | None) -> TrimLevel | None:
+def _value_exit(close: float, bull: float | None) -> ValueExit | None:
     if bull is None or bull <= 0:
         return None
-    return TrimLevel(price=bull, from_close=bull / close - 1, share=TRIM_SHARE, reached=close >= bull, note=TRIM)
+    return ValueExit(price=bull, from_close=bull / close - 1, reached=close >= bull, note=VALUE_EXIT)
 
 
 def _thesis_exit(history: FinancialHistory | None, moat: Moat) -> list[Trigger]:

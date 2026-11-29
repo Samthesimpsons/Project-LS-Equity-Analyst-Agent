@@ -314,16 +314,18 @@ def test_at_most_three_add_zones_with_the_best_scores():
     assert [z.zone.top for z in result.add_zones] == [94.0, 89.0, 84.0]
 
 
-# --- trim, review, trade ------------------------------------------------------------------
+# --- value exit, review, trade ------------------------------------------------------------
 
 
-def test_the_trim_level_is_the_bull_value():
+def test_the_value_exit_is_a_full_exit_at_the_bull_value():
     b = series(*SUPPORT)  # close 95
-    trim = plan(b, analysis=analysis(base=80.0, bull=95.0)).trim
-    assert (trim.price, trim.from_close, trim.share, trim.reached) == (95.0, 0.0, (0.25, 0.33), True)
-    trim = plan(b, analysis=analysis(base=80.0, bull=95.01)).trim
-    assert (trim.price, trim.reached) == (95.01, False)
-    assert trim.from_close == pytest.approx(95.01 / 95 - 1)
+    # Plan decision 13: sell the whole position when the price is way above the IV, at the bull value.
+    exit_ = plan(b, analysis=analysis(base=80.0, bull=95.0)).value_exit
+    assert (exit_.price, exit_.from_close, exit_.reached) == (95.0, 0.0, True)
+    assert "way above" in exit_.note and "decision 13" in exit_.note
+    exit_ = plan(b, analysis=analysis(base=80.0, bull=95.01)).value_exit
+    assert (exit_.price, exit_.reached) == (95.01, False)
+    assert exit_.from_close == pytest.approx(95.01 / 95 - 1)
 
 
 def review(result: LevelPlan, name: str):
@@ -353,7 +355,7 @@ def test_review_trigger_at_minus_15_percent_against_the_benchmark():
 
 def test_trade_mode_puts_the_stop_below_the_nearest_zone_and_the_target_at_2r():
     result = plan(series(*SUPPORT), analysis=analysis(base=None, outside=True))
-    assert result.mode is Mode.TRADE and result.add_zones == [] and result.trim is None
+    assert result.mode is Mode.TRADE and result.add_zones == [] and result.value_exit is None
     trade = result.trade
     # Zone 78.5-79.5; buffer max(0.25 x 2.0, 0.5% x 95) = 0.5.
     assert (trade.entry, trade.stop, trade.risk, trade.target, trade.risk_atr) == (95.0, 78.0, 17.0, 129.0, 8.5)
@@ -368,7 +370,7 @@ def test_a_cyclical_gets_trade_mode_even_with_a_value():
     # part-1-notes.md:230: flag cyclical companies as "trade only" (plan decision 11).
     result = plan(series(*SUPPORT), analysis=analysis(base=100.0, bull=130.0, cyclical=True))
     assert result.mode is Mode.TRADE and result.value is None
-    assert result.add_zones == [] and result.trim is None and result.trade is not None
+    assert result.add_zones == [] and result.value_exit is None and result.trade is not None
     assert "cyclical" in result.no_add_reason and "part-1-notes.md:230" in result.no_add_reason
 
 
@@ -389,7 +391,7 @@ def test_trade_mode_without_a_zone_below_the_close_has_no_trade_plan():
 def test_a_price_only_plan_has_zones_and_trend_only():
     result = plan(series(*SUPPORT))
     assert result.mode is Mode.PRICE_ONLY and len(result.zones) == 1
-    assert (result.value, result.trim, result.trade, result.thesis_exit, result.review) == (None, None, None, [], [])
+    assert (result.value, result.value_exit, result.trade, result.thesis_exit, result.review) == (None, None, None, [], [])
     assert len(plan(series(*SUPPORT), cost=100.0).review) == 2
 
 
@@ -498,7 +500,7 @@ def test_cli_levels_with_an_analysis_and_a_cost(offline, tmp_path, capsys):
     assert main(["levels", "TEST", "--analysis", str(path_), "--cost", "125"]) == 0
     result = LevelPlan.model_validate_json(capsys.readouterr().out)
     assert result.mode is Mode.INVESTMENT and [z.zone.top for z in result.add_zones] == [79.5]
-    assert result.trim.price == 120.0
+    assert result.value_exit.price == 120.0
     assert {t.name: t.status for t in result.thesis_exit}["debt_to_ebitda"] is TriggerStatus.TRIGGERED
     assert review(result, "drawdown_from_cost").status is TriggerStatus.TRIGGERED  # 95 <= 125 x 0.8
     assert main(["levels", "MSFT", "--analysis", str(path_)]) == 1

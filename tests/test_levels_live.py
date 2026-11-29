@@ -43,9 +43,9 @@ def show(result: LevelPlan) -> None:
               f"demand sign first: {a.needs_demand_sign}")
     if result.no_add_reason:
         print(f"  no add zone: {result.no_add_reason}")
-    if result.trim:
-        print(f"  trim {result.trim.share} at {result.trim.price:.2f} ({result.trim.from_close:+.1%}), "
-              f"reached: {result.trim.reached}")
+    if result.value_exit:
+        print(f"  value exit at {result.value_exit.price:.2f} ({result.value_exit.from_close:+.1%}), "
+              f"reached: {result.value_exit.reached}")
     for trigger in result.thesis_exit + result.review:
         print(f"  {trigger.name}: {trigger.status} {trigger.values} {trigger.note}")
 

@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("quality", help="Compute debt gates, quality ranks, earnings flags, and a business type.")
     q.add_argument("ticker")
     q.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
-    lv = sub.add_parser("levels", help="Compute support zones, trend, and add, trim, exit, and review levels.")
+    lv = sub.add_parser("levels", help="Compute support zones, trend, add zones, the value exit, and exit and review triggers.")
     lv.add_argument("ticker")
     lv.add_argument("--cost", type=float, help="Cost basis per share. Adds the review triggers.")
     lv.add_argument("--analysis", type=Path, help="StockAnalysis JSON (lsea analyze). Adds the value levels.")
