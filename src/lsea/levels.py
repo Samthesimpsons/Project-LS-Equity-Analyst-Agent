@@ -60,6 +60,12 @@ SMA_DAYS = (50, 150, 200)  # report line 18: Khoo uses the 50, 150, and 200-day 
 # Level rules: plan §3.4, plan lines 124-129.
 MOS_WIDE = 0.15  # plan line 124 [inferred]: margin of safety for a wide moat
 MOS_OTHER = 0.30  # plan line 124 [inferred]: margin of safety for all other moats
+# Plan decision 17: a cyclical company gets MOS_OTHER with any moat. A moat does not stop a cycle from
+# cutting the earnings.
+CYCLICAL_MOS = (
+    "cyclical: the margin of safety is 30% for any moat, because the cycle can cut the earnings "
+    "(plan decision 17)"
+)
 TRANCHE = 1 / 3  # plan line 126 [inferred]: one tranche per zone, 1/3 of the target size
 MAX_ADD_ZONES = 3  # plan line 126 [inferred]: at most 3 tranches
 FALL_YEARS = 2  # plan line 128: revenue and OCF fall for 2 years in a row
@@ -87,7 +93,7 @@ VALUE_EXIT = (
     "(part-1-notes.md:233)."
 )
 TRADE = (
-    "Trade mode, not investment mode: the business is outside the method or cyclical, so no value sets the levels. "
+    "Stop-managed, not investment mode: the business is outside the method, so no value sets the levels. "
     "Khoo trades such stocks with a stop and a target of at least 2R (part-1-notes.md:210; report lines 42, 65-67). "
     f"The entry is the close at as_of, for reference. A risk above {MAX_RISK_ATR} x ATR is no new entry "
     "(line 193). For a held position, a close below the stop forces a new deep dive. "
@@ -102,7 +108,7 @@ NO_ZONE = (
 
 class Mode(StrEnum):
     INVESTMENT = "investment"  # a StockAnalysis with a value: add zones, value exit, thesis exit
-    TRADE = "trade"  # business type outside_method or cyclical: a stop and a target, not investment mode
+    TRADE = "trade"  # stop-managed: business type outside_method. A stop and a target, not investment mode
     PRICE_ONLY = "price_only"  # no StockAnalysis (for example an ETF): zones and trend only
 
 
@@ -209,7 +215,7 @@ class Trigger(Strict):
 
 
 class TradePlan(Strict):
-    """A trade-mode plan (plan line 129). risk = entry - stop (1R). risk_atr = risk / ATR. target = entry + 2R.
+    """A stop-managed plan (trade mode in plan line 129). risk = entry - stop (1R). risk_atr = risk / ATR. target = entry + 2R.
 
     zone: the support zone under the stop, or None when no intact zone lies below the close. Then the stop is
     the volatility stop, VOLATILITY_STOP_ATR x ATR below the close.
@@ -447,8 +453,9 @@ def plan_levels(
     """The levels of one stock or ETF at as_of, from the bars on or before as_of.
 
     analysis: the StockAnalysis. Without it, the plan has zones and trend only (for example an ETF).
-    With business type outside_method or cyclical, the plan is a trade-mode plan: a stop, a target, and the
-    thesis-exit triggers. Otherwise it is an investment plan: add zones, value exit, and thesis-exit triggers.
+    With business type outside_method, the plan is stop-managed: a stop, a target, and the thesis-exit triggers.
+    Otherwise it is an investment plan: add zones, value exit, and thesis-exit triggers. A cyclical company is an
+    investment plan with a margin of safety of MOS_OTHER for any moat (plan decision 17).
     history: the company facts for the thesis-exit triggers. The caller gives facts known at as_of.
     cost: the cost basis per share (Position.average_price). With a cost, the plan has review triggers.
     held_since: the start of the holding window for the relative review trigger. None: 12 months.
@@ -469,11 +476,8 @@ def plan_levels(
     thesis: list[Trigger] = []
     if analysis is None:
         mode, reason = Mode.PRICE_ONLY, "no value: no StockAnalysis, so price levels and trend only"
-    elif analysis.inputs.business_type in (BusinessType.OUTSIDE_METHOD, BusinessType.CYCLICAL):
-        if analysis.inputs.business_type is BusinessType.OUTSIDE_METHOD:
-            reason = "trade mode: the business is outside the method, so it has no value"
-        else:
-            reason = "trade mode: cyclical companies are trade only (part-1-notes.md:230, plan decision 11)"
+    elif analysis.inputs.business_type is BusinessType.OUTSIDE_METHOD:
+        reason = "stop-managed: the business is outside the method, so it has no value"
         mode = Mode.TRADE
         trade = _trade(close, atr, zones)
         thesis = _thesis_exit(history, analysis.inputs)
@@ -481,7 +485,10 @@ def plan_levels(
         if analysis.base is None:
             raise ValueError(f"the analysis of {ticker} has no base value")
         mode = Mode.INVESTMENT
-        mos = MOS_WIDE if analysis.inputs.moat is Moat.WIDE else MOS_OTHER
+        cyclical = analysis.inputs.business_type is BusinessType.CYCLICAL
+        mos = MOS_WIDE if analysis.inputs.moat is Moat.WIDE and not cyclical else MOS_OTHER
+        if cyclical:
+            notes.append(CYCLICAL_MOS)
         value = ValueLevels(
             base=analysis.base, bull=analysis.bull, moat=analysis.inputs.moat,
             margin_of_safety=mos, mos_price=analysis.base * (1 - mos),

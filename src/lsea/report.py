@@ -14,8 +14,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, Source, StockAnalysis, Verdict
-from lsea.levels import HEURISTIC, MAX_RISK_ATR, VOLATILITY_STOP_ATR, LevelPlan, Mode, TriggerStatus
+from lsea.levels import CYCLICAL_MOS, HEURISTIC, MAX_RISK_ATR, VOLATILITY_STOP_ATR, LevelPlan, Mode, TriggerStatus
 from lsea.provenance import Finding, check
 from lsea.quality import QualityReport, Status
 
@@ -91,10 +93,15 @@ def _load(folder: Path, ticker: str, role: str, cost: float | None) -> Card:
     missing = []
     for name, model in FILES.items():
         path = folder / f"{name}.json"
-        if path.exists():
-            setattr(card, name, model.model_validate_json(path.read_text()))
-        else:
+        if not path.exists():
             missing.append(path.name)
+            continue
+        try:
+            setattr(card, name, model.model_validate_json(path.read_text()))
+        except ValidationError as err:
+            # A file from an earlier run can break a rule that changed since, for example plan decision 17.
+            card.problem = f"Rerun needed: {path.name} does not meet the current rules: {err.errors()[0]['msg'].removeprefix('Value error, ')}."
+            return card
     if missing:
         card.problem = "Incomplete: missing " + ", ".join(missing) + "."
     card.findings = check(folder)
@@ -124,7 +131,7 @@ def _stop_break(card: Card) -> str:
 
 
 def action(card: Card) -> tuple[str, str]:
-    """The action label and its reason. Order: thesis exit, value exit, trade mode, add, hold.
+    """The action label and its reason. Order: thesis exit, value exit, stop-managed, add, hold.
 
     A thesis-exit trigger or a broken thesis is an exit at any price (plan decision 13).
     A stock that is not held is never an exit: it is "wait" until the price is in an add zone.
@@ -157,7 +164,7 @@ def _action(card: Card) -> tuple[str, str]:
     if lv.value_exit and lv.value_exit.reached:
         return ("EXIT" if holding else "WAIT"), f"The price is at or above the value exit {money(lv.value_exit.price)}."
     if lv.mode is Mode.TRADE:
-        return "TRADE MODE", _trade_text(lv)
+        return "STOP-MANAGED", _trade_text(lv)
     if any(z.zone.bottom <= lv.close <= z.zone.top for z in lv.add_zones):
         return "ADD", "The price is in an add zone."
     if lv.add_zones:
@@ -197,9 +204,10 @@ def table(head: list[str], rows: list[list[str]], cls: str = "") -> str:
     return f'<div class="scroll"><table class="{cls}"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-ACTION_ORDER = ["EXIT", "ADD", "TRADE MODE", "HOLD", "WAIT", "NOT ANALYZED"]
+ACTION_ORDER = ["EXIT", "ADD", "STOP-MANAGED", "HOLD", "WAIT", "NOT ANALYZED"]
 # A shape per action, so that the action never depends on color alone.
-ICONS = {"EXIT": "▼", "ADD": "▲", "TRADE MODE": "◆", "HOLD": "●", "WAIT": "○", "NOT ANALYZED": "✕"}
+ICONS = {"EXIT": "▼", "ADD": "▲", "STOP-MANAGED": "◆", "HOLD": "●", "WAIT": "○", "NOT ANALYZED": "✕"}
+MODE_NAMES = {Mode.INVESTMENT: "investment", Mode.TRADE: "stop-managed", Mode.PRICE_ONLY: "price only"}
 TABS = {"value": "Value", "exit": "Exit", "add": "Add", "thesis": "Thesis", "red": "Red team", "data": "Data"}
 
 
@@ -422,7 +430,7 @@ def _card(c: Card, label: str, reason: str) -> str:
     lv, a, inp = c.levels, c.analysis, c.inputs
     if lv:
         held = f" · Cost {money(c.cost)} ({pct(lv.close / c.cost - 1, sign=True)})" if c.cost else ""
-        out.append(f'<p class="meta">Close {money(lv.close)} on {e(lv.as_of)}{held} · Mode {e(lv.mode.value)}</p>')
+        out.append(f'<p class="meta">Close {money(lv.close)} on {e(lv.as_of)}{held} · Mode {MODE_NAMES[lv.mode]}</p>')
         out += [_ruler(c), LEGEND]
     panes = []
     if a and inp:
@@ -482,7 +490,7 @@ def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:
         out.append(f"<p><b>Value exit: {money(x.price)}</b> ({e(state)}). {e(x.note)}</p>")
     if lv.trade:
         t = lv.trade
-        out.append(f"<p><b>Trade mode:</b> {e(_trade_text(lv))} Risk {t.risk_atr:.2f} × ATR.</p>"
+        out.append(f"<p><b>Stop-managed:</b> {e(_trade_text(lv))} Risk {t.risk_atr:.2f} × ATR.</p>"
                    f'<p class="small">{e(t.note)}</p>')
     rows = [[f"<code>{e(t.name)}</code>", _status(t.status.value), e(t.rule)] for t in lv.thesis_exit]
     if rows:
@@ -504,7 +512,7 @@ def _add(lv: LevelPlan) -> str:
     if lv.value:
         v = lv.value
         out.append(f"<p>Margin-of-safety price {money(v.mos_price)}: IV {money(v.base)} × (1 − {pct(v.margin_of_safety)}), "
-                   f"moat {e(v.moat.value)}.</p>")
+                   f"moat {e(v.moat.value)}{", cyclical" if CYCLICAL_MOS in lv.notes else ""}.</p>")
     if lv.add_zones:
         rows = [[f"{money(z.zone.bottom)}–{money(z.zone.top)}", pct(z.from_close, sign=True), pct(z.tranche),
                  e(z.zone.strength.value), "yes" if z.needs_demand_sign else "no"] for z in lv.add_zones]
@@ -565,7 +573,9 @@ The user can set another rate.</li>
 A thesis-exit trigger is an exit at any price.</li>
 <li>Add zones: support zones below IV × (1 − margin of safety): 15% for a wide moat, 30% otherwise.
 At most 3 tranches of 1/3 each.</li>
-<li>Cyclical companies and companies outside the method get trade mode: a stop and a target.
+<li>Cyclical companies use normalized P/E (the median net margin of 10 years) or, with losses in the cycle,
+mean P/B. Their margin of safety is 30% for any moat.</li>
+<li>Companies outside the method are stop-managed: a stop and a target, no add zones.
 For a held stock, a close below the stop forces a new deep dive.</li>
 <li>Review triggers (−20% from cost, −15% against SPY) force a new deep dive. They are not sell signals.</li>
 </ul><p class="small">This report is decision support, not financial advice. The workflow never places orders.</p></section>"""
@@ -615,11 +625,11 @@ border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer
 .seg button{border:0;background:var(--surface);color:var(--ink);font:12px var(--sans);padding:5px 10px;cursor:pointer}
 .seg button+button{border-left:1px solid var(--line)}.seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 .shown{margin-left:auto;font:12px var(--mono);color:var(--ink2)}
-.ic-exit{color:var(--critical)}.ic-add{color:var(--good)}.ic-trade-mode{color:var(--serious)}
+.ic-exit{color:var(--critical)}.ic-add{color:var(--good)}.ic-stop-managed{color:var(--serious)}
 .ic-hold,.ic-wait,.ic-not-analyzed{color:var(--neutral)}i[class^="ic-"]{font-style:normal;font-size:10px}
 .badge{display:inline-flex;align-items:center;gap:5px;font:600 11px var(--mono);letter-spacing:.02em;color:var(--ink);
 background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 6px;white-space:nowrap}
-.badge.exit{border-color:var(--critical)}.badge.add{border-color:var(--good)}.badge.trade-mode{border-color:var(--serious)}
+.badge.exit{border-color:var(--critical)}.badge.add{border-color:var(--good)}.badge.stop-managed{border-color:var(--serious)}
 main.wrap{padding-top:16px;padding-bottom:48px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--ink2);margin:0 0 14px}
 .legend span{display:inline-flex;align-items:center;gap:6px}

@@ -172,6 +172,18 @@ def test_the_value_ruler_shows_the_price_the_iv_range_and_the_add_zones(tmp_path
     assert lefts and all(0 <= x <= 100 for x in lefts)
 
 
+def test_a_file_that_breaks_a_changed_rule_asks_for_a_rerun(tmp_path):
+    # Plan decision 17: a cyclical with mean P/S met the rules of an earlier run, not the current rules.
+    run = make_run(tmp_path)
+    old = json.loads((run / "MA" / "inputs.json").read_text()) | {
+        "business_type": "cyclical", "primary_method": "Mean P/S", "discount_rate": None}
+    (run / "MA" / "inputs.json").write_text(json.dumps(old))
+    snap, cards = load_run(run)
+    label, reason = action(cards[0])
+    assert label == "NOT ANALYZED" and reason.startswith("Rerun needed: inputs.json does not meet the current rules")
+    assert "cyclical allows" in reason and 'data-action="NOT ANALYZED"' in render(run, snap, cards)
+
+
 def test_agent_text_is_escaped(tmp_path):
     run = make_run(tmp_path, MA_INPUTS | {"variant_view": "Cheap <script>alert(1)</script> at 13.3% growth."})
     page = render(run, *load_run(run))
@@ -216,8 +228,8 @@ def test_trade_mode_action_shows_the_stop_and_whether_a_new_entry_is_valid(tmp_p
              "zone": lv["zones"][0] if zone else None, "note": "test"}
     card = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(
         lv | {"mode": Mode.TRADE, "value": None, "value_exit": None, "add_zones": [], "trade": trade,
-              "no_add_reason": "trade mode: cyclical"})}))
-    assert action(card) == ("TRADE MODE", text)
+              "no_add_reason": "stop-managed: outside the method"})}))
+    assert action(card) == ("STOP-MANAGED", text)
 
 
 def test_the_journal_replaces_the_rows_of_the_same_run(tmp_path):

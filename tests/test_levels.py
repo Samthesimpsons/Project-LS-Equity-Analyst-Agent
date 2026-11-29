@@ -373,21 +373,24 @@ def test_trade_mode_puts_the_stop_below_the_nearest_zone_and_the_target_at_2r():
     assert trade.target == pytest.approx(195 + 2 * (195 - trade.stop))
 
 
-def test_a_cyclical_gets_trade_mode_even_with_a_value():
-    # part-1-notes.md:230: flag cyclical companies as "trade only" (plan decision 11).
-    result = plan(series(*SUPPORT), analysis=analysis(base=100.0, bull=130.0, cyclical=True))
-    assert result.mode is Mode.TRADE and result.value is None
-    assert result.add_zones == [] and result.value_exit is None and result.trade is not None
-    assert "cyclical" in result.no_add_reason and "part-1-notes.md:230" in result.no_add_reason
+def test_a_cyclical_gets_investment_mode_with_a_30_percent_margin_of_safety_for_any_moat():
+    # Plan decision 17 replaces decision 11 ("trade only"): a cyclical has a normalized value.
+    result = plan(series(*SUPPORT), analysis=analysis(base=100.0, bull=130.0, cyclical=True, moat="wide"))
+    assert result.mode is Mode.INVESTMENT and result.trade is None and result.value_exit is not None
+    assert result.value.margin_of_safety == 0.30 and result.value.mos_price == pytest.approx(70.0)
+    assert any("30% for any moat" in n for n in result.notes)
+    names = {t.name for t in result.thesis_exit}
+    assert names == {"revenue_and_ocf_fall", "debt_to_ebitda", "moat_downgrade", "value_trap"}
+    wide = plan(series(*SUPPORT), analysis=analysis(base=100.0, bull=130.0, moat="wide"))
+    assert wide.value.margin_of_safety == 0.15  # a wide moat that is not cyclical
 
 
 def test_trade_mode_keeps_the_thesis_exit_triggers_and_a_stop_break_means_review():
     # Plan decision 12: for a held position, a close below the stop forces a new deep dive, not a sale.
-    for kwargs in ({"outside": True}, {"cyclical": True}):
-        result = plan(series(*SUPPORT), analysis=analysis(base=None, **kwargs))
-        names = {t.name for t in result.thesis_exit}
-        assert names == {"revenue_and_ocf_fall", "debt_to_ebitda", "moat_downgrade", "value_trap"}
-        assert "not a sell signal" in result.trade.note
+    result = plan(series(*SUPPORT), analysis=analysis(base=None, outside=True))
+    names = {t.name for t in result.thesis_exit}
+    assert names == {"revenue_and_ocf_fall", "debt_to_ebitda", "moat_downgrade", "value_trap"}
+    assert "not a sell signal" in result.trade.note and "stop-managed" in result.no_add_reason
 
 
 def test_trade_mode_without_a_zone_below_the_close_gets_a_volatility_stop_and_no_new_entry():
