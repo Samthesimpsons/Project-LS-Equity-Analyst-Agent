@@ -1,12 +1,12 @@
 ---
 name: stock-deep-dive
 description: Full long-only analysis of one US stock - SEC data, quality gates, valuation range, add, trim, and exit levels, and a red-team review. Use for "/stock-deep-dive TICKER", "analyze TICKER", "is TICKER worth adding", or when the portfolio-review skill needs one stock.
-argument-hint: TICKER [--cost PRICE]
+argument-hint: TICKER [--cost PRICE] [--rate PERCENT]
 ---
 
 # Stock deep dive
 
-Arguments: `$ARGUMENTS` (a ticker, and an optional `--cost PRICE` for a stock that you hold).
+Arguments: `$ARGUMENTS` (a ticker, an optional `--cost PRICE` for a stock that you hold, and an optional `--rate PERCENT` discount rate that replaces the default in `references/rules.md` §4).
 
 The portfolio is long-only. The `lsea` engine computes every number. The agents write judgment only. Output goes to `runs/`, which git ignores. Never commit anything from `runs/`.
 
@@ -18,7 +18,7 @@ The portfolio is long-only. The `lsea` engine computes every number. The agents 
    - `uv run lsea quality T > F/quality.json`
 
    If `lsea fundamentals` fails, stop. Tell the user the reason. For example, v1 does not analyze a 20-F filer, an ETF, or a non-US stock.
-3. **Analyst.** Start the `equity-analyst` agent with this prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` Wait for it.
+3. **Analyst.** Start the `equity-analyst` agent with this prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` With `--rate`, add `Discount rate: <rate as a decimal> (set by the user).` Wait for it.
 4. **Check.** Run `uv run lsea validate inputs F/inputs.json` and make sure that `F/analysis.json` exists. If either fails, send the error to the analyst once. If it fails again, stop and report.
 5. **Levels.** Run `uv run lsea levels T --analysis F/analysis.json > F/levels.json`. Add `--cost PRICE` when the user gave a cost.
 6. **Red team.** Start the `bear-analyst` agent with this prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` Wait for it.
@@ -31,6 +31,8 @@ The portfolio is long-only. The `lsea` engine computes every number. The agents 
    - data flags that limit the result.
 
    Copy each number from the JSON files in `F`. Do not calculate new numbers.
+
+   For a discounted method, tell the user how to see the values at another rate without a new agent run: `uv run lsea analyze --fundamentals F/fundamentals.json --inputs F/inputs.json --discount-rate 0.06`.
 
 ## Rules
 

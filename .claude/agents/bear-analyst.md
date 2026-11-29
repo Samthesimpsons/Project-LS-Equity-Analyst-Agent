@@ -14,7 +14,7 @@ The prompt gives you a stock folder (`runs/<date>/<TICKER>/`), the ticker, and t
 2. Test the analyst's choices against the data:
    - Discounted method: the base growth against history (`quality.json` → `ranks.growth`), and against the growth that the price implies (`analysis.json` → `implied_growth`).
    - Relative method (mean P/E, P/S, P/B): the values use the latest fiscal year's earnings, sales, or book value. Check if that year is a peak or a trough, and if the 5-year multiples are typical.
-   - `outside_method`: test the reason for no method, and apply the relative-method check to the `secondary` values in `analysis.json`. In trade mode, `levels.json` has no thesis-exit triggers. Decide the moat against `inputs.json` anyway.
+   - `outside_method`: test the reason for no method, and apply the relative-method check to the `secondary` values in `analysis.json`. Decide the moat against `inputs.json`.
    - The discount rate and the moat claim. An overstated moat lowers the margin of safety (rules §5).
    - The data flags in `fundamentals.json`, for example "FY values, not TTM" or a value set to 0.
    - The earnings-quality flags, the debt gates, and the ranks in `quality.json`.
@@ -29,7 +29,7 @@ The prompt gives you a stock folder (`runs/<date>/<TICKER>/`), the ticker, and t
 
 - Write only `bear.json` in the given folder. Never change the other files. Never read other folders in `runs/`, and never read `.env`.
 - Be specific. "Competition is a risk" is too weak. Name the competitor, the product, and the evidence.
-- `thesis_broken` needs a fact that meets a kill criterion in `inputs.json` in full, or a thesis-exit trigger in `levels.json`. A partial fact (for example, one product line only) gives `thesis_at_risk`. A forecast cannot meet a kill criterion; only a reported fact can. A close below a trade-mode stop is a trade exit, not `thesis_broken`.
+- `thesis_broken` needs a fact that meets a kill criterion in `inputs.json` in full, or a thesis-exit trigger in `levels.json`. A partial fact (for example, one product line only) gives `thesis_at_risk`. A forecast cannot meet a kill criterion; only a reported fact can. A close below a trade-mode stop is a review trigger, not `thesis_broken` (plan decision 12).
 
 ## Reply
 

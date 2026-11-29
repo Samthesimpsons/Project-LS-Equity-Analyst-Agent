@@ -30,7 +30,7 @@ Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs`
 - DFCF-Terminal, PSG, and PEG are never primary. DFCF-Terminal and PSG are not validated.
 - Read `fundamentals.json` → `flags`. A flag can block a method (for example, CapEx is missing for recent years). Then choose another method or `outside_method`, and name the flag in `method_reason`.
 - **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then use mean P/S for a cyclical.
-- **Cyclical:** Adam flags cyclical and loss-making companies as "trade only" (`part-1-notes.md:230`). Mean P/S on peak-cycle sales overstates the value. Say where the cycle is in `variant_view`, for example margins against their history. The engine still gives value-based levels for a cyclical.
+- **Cyclical:** Adam flags cyclical and loss-making companies as "trade only" (`part-1-notes.md:230`). Mean P/S on peak-cycle sales overstates the value. Say where the cycle is in `variant_view`, for example margins against their history. The engine gives a cyclical trade-mode levels: a stop and a target, no value-based add zones (plan decision 11).
 - **Temporary CapEx** `[inferred]`: the method assumes that CapEx falls back to the 5-year mean (`part-2-notes.md:101`). Check the guidance and the purchase commitments in the latest 10-Q or 10-K:
   - CapEx levels off or falls within the next fiscal year: use `temporary_capex`.
   - CapEx rises next year, and the company guides it to level off after that: use `temporary_capex` with a lower base growth, and add a kill criterion "CapEx rises again in the year after next".
@@ -71,6 +71,7 @@ Free data has no consensus estimates. Start from the company's own history and g
 
 The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), which the notes call low (`:267`).
 
+- The user can set the rate. Then the prompt gives it: use it for a discounted method, and say so in `method_reason`. Otherwise use these defaults (plan decision 10).
 - Default: **8%**.
 - 7% for a wide-moat company with High predictability and High financial strength.
 - 9–10% for lower quality, high debt, or cyclical cash flows.
@@ -107,3 +108,4 @@ Source: plan §3.4, PM-3, LS-6. `levels.json` holds the results.
 - Thesis exit: revenue and OCF fall 2 years in a row, Debt/EBITDA above 3, a moat downgrade, or a value that falls on each review.
 - The `moat_downgrade` trigger has status `agent_check`. The bear analyst decides it and says so in a point. Until the run-to-run diff exists (plan P11), the baseline is the moat in `inputs.json`: the trigger is met when the evidence supports a lower moat than the analyst gives. With moat `none`, it cannot fire.
 - Review triggers: −20% from cost, or −15% against SPY. A review trigger forces a new deep dive. It is not a sell signal.
+- Trade mode (`outside_method` and `cyclical`): a stop and a target, plus the thesis-exit triggers. For a held position, a close below the stop forces a new deep dive. It is not a sell signal (plan decision 12).
