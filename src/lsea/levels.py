@@ -76,16 +76,17 @@ BROKEN = "A broken zone is candidate resistance (report line 191). It is not sup
 REVIEW = "A review trigger forces a new deep dive. It is not a sell signal (plan PM-3)."
 TRIM = "A compounder can hold above the base value. Trim only well above it (part-1-notes.md:121, 209, 233)."
 TRADE = (
-    "Trade mode, not investment mode: the business is outside the method, so it has no value. "
+    "Trade mode, not investment mode: the business is outside the method or cyclical, so no value sets the levels. "
     "Khoo trades such stocks with a stop and a target of at least 2R (part-1-notes.md:210; report lines 42, 65-67). "
     f"The entry is the close at as_of, for reference. The report skips a trade above {MAX_RISK_ATR} x ATR of risk "
-    "(line 193)."
+    "(line 193). For a held position, a close below the stop forces a new deep dive. "
+    "It is not a sell signal (plan decision 12)."
 )
 
 
 class Mode(StrEnum):
     INVESTMENT = "investment"  # a StockAnalysis with a value: add zones, trim, thesis exit
-    TRADE = "trade"  # business type outside_method: a stop and a target, not investment mode
+    TRADE = "trade"  # business type outside_method or cyclical: a stop and a target, not investment mode
     PRICE_ONLY = "price_only"  # no StockAnalysis (for example an ETF): zones and trend only
 
 
@@ -422,8 +423,8 @@ def plan_levels(
     """The levels of one stock or ETF at as_of, from the bars on or before as_of.
 
     analysis: the StockAnalysis. Without it, the plan has zones and trend only (for example an ETF).
-    With business type outside_method, the plan is a trade-mode plan. Otherwise it is an investment plan:
-    add zones, trim level, and thesis-exit triggers.
+    With business type outside_method or cyclical, the plan is a trade-mode plan: a stop, a target, and the
+    thesis-exit triggers. Otherwise it is an investment plan: add zones, trim level, and thesis-exit triggers.
     history: the company facts for the thesis-exit triggers. The caller gives facts known at as_of.
     cost: the cost basis per share (Position.average_price). With a cost, the plan has review triggers.
     held_since: the start of the holding window for the relative review trigger. None: 12 months.
@@ -444,11 +445,16 @@ def plan_levels(
     thesis: list[Trigger] = []
     if analysis is None:
         mode, reason = Mode.PRICE_ONLY, "no value: no StockAnalysis, so price levels and trend only"
-    elif analysis.inputs.business_type is BusinessType.OUTSIDE_METHOD:
-        mode, reason = Mode.TRADE, "trade mode: the business is outside the method, so it has no value"
+    elif analysis.inputs.business_type in (BusinessType.OUTSIDE_METHOD, BusinessType.CYCLICAL):
+        if analysis.inputs.business_type is BusinessType.OUTSIDE_METHOD:
+            reason = "trade mode: the business is outside the method, so it has no value"
+        else:
+            reason = "trade mode: cyclical companies are trade only (part-1-notes.md:230, plan decision 11)"
+        mode = Mode.TRADE
         trade = _trade(close, atr, zones)
         if trade is None:
             notes.append("trade mode: no intact zone at or below the close, so no stop and no trade plan")
+        thesis = _thesis_exit(history, analysis.inputs.moat)
     else:
         if analysis.base is None:
             raise ValueError(f"the analysis of {ticker} has no base value")
