@@ -400,6 +400,18 @@ def test_temporary_capex_needs_a_jump_of_1_5_times_the_mean_of_the_5_years_befor
     assert any("CapEx" in r and "106" in r for r in reasons)
 
 
+def test_temporary_capex_gives_a_fallback_type_for_capex_that_does_not_level_off():
+    """GOOG and MSFT on 2026-11-29: CapEx rises for 2 years or more, so temporary_capex does not fit (plan decision 17)."""
+    company = history(ocf=rising(start=300), capex=flat(100) | {2021: 130, LATEST: 200})
+    suggestion = assess(company, OTHER, splits=[]).suggestion
+    assert suggestion.business_type is BusinessType.TEMPORARY_CAPEX
+    # consistent_ocf is skipped: DCF-20 ignores CapEx. Net income is positive and steady.
+    assert suggestion.fallback is BusinessType.CONSISTENT_EARNINGS
+    assert any(r.startswith("If CapEx does not level off") and "consistent_ocf is skipped" in r
+               for r in suggestion.reasons)
+    assert assess(history(), OTHER, splits=[]).suggestion.fallback is None
+
+
 def test_temporary_capex_needs_consistent_ocf():
     ocf = rising((2018, 2020, 2022), start=300)
     company = history(ocf=ocf, capex=flat(100) | {2021: 130, LATEST: 200})
@@ -411,6 +423,15 @@ def test_an_ocf_loss_year_makes_a_company_cyclical():
     business_type, reasons = suggest_business_type(company, OTHER)
     assert business_type is BusinessType.CYCLICAL
     assert any(r.startswith("OCF: below 0 in FY2019") for r in reasons)
+
+
+@pytest.mark.parametrize("losses, method", [((), "normalized P/E"), ((2017, 2019), "normalized P/E"),
+                                            ((2017, 2019, 2021), "mean P/B")])
+def test_a_cyclical_suggestion_names_the_method_from_the_loss_years(losses, method):
+    company = history(net_income={fy: -5 for fy in losses}, **STEADY)
+    business_type, reasons = suggest_business_type(company, industry(3312, "Steel Works"))
+    assert business_type is BusinessType.CYCLICAL
+    assert f"below 0 in {len(losses)} of 10 years" in reasons[-1] and f"use {method}" in reasons[-1]
 
 
 def test_a_net_income_loss_year_alone_does_not_make_a_company_cyclical():

@@ -68,6 +68,11 @@ CAPEX_JUMP = 1.5
 CAPEX_YEARS = 5  # the 5-year span of the normalized CapEx, part-2-notes.md:101
 # [inferred] A large swing: OCF (or net income) falls by more than 50% in one year.
 SWING_FALL = 0.50
+# [inferred] Plan decision 17: a cyclical with at most 2 loss years in 10 has a mid-cycle margin for normalized P/E.
+# With more loss years, book value is the steadier base: mean P/B.
+MAX_LOSS_YEARS = 2
+# Plan decision 17: when CapEx does not level off, skip temporary_capex. Skip consistent_ocf too: DCF-20 ignores CapEx.
+CAPEX_PHASE_SKIP = frozenset({BusinessType.TEMPORARY_CAPEX, BusinessType.CONSISTENT_OCF})
 # [inferred] "OCF close to net income" for discounted OCF (part-2-notes.md:96): the sum of OCF over the last
 # MIN_YEARS years is 0.8 to 1.5 times the sum of net income. Above 1.5, large non-cash items (often the
 # depreciation of a capital-heavy business) make OCF overstate the cash that owners get.
@@ -196,10 +201,15 @@ class Flag(Strict):
 
 
 class Suggestion(Strict):
-    """The business type that the data suggests, and the checks that led to it, in order."""
+    """The business type that the data suggests, and the checks that led to it, in order.
+
+    fallback: for temporary_capex only, the type that the rules give when CapEx does not level off
+    (plan decision 17). The data cannot see CapEx guidance, so the analyst decides between the two.
+    """
 
     business_type: BusinessType
     reasons: list[str]
+    fallback: BusinessType | None = None
 
 
 class QualityReport(Strict):
@@ -231,6 +241,13 @@ def assess(
     table = _table(history)
     fy = _latest(table)
     business_type, reasons = suggest_business_type(history, industry)
+    fallback = None
+    if business_type is BusinessType.TEMPORARY_CAPEX:
+        fallback, why = suggest_business_type(history, industry, skip=CAPEX_PHASE_SKIP)
+        reasons.append(
+            f"If CapEx does not level off, use {fallback.value}: the next type in the order. consistent_ocf is "
+            f"skipped, because DCF-20 ignores CapEx (plan decision 17). {why[-1]}"
+        )
     end = max(f.end for facts in history.series.values() for f in facts if f.fy == fy)
     notes = [f"FY values, not TTM: FY{fy} ends {end}"]
     if business_type in (BusinessType.BANK, BusinessType.FINANCIAL):
@@ -261,7 +278,7 @@ def assess(
         gates=debt_gates(history),
         ranks=quality_ranks(history),
         flags=earnings_flags(history, splits),
-        suggestion=Suggestion(business_type=business_type, reasons=reasons),
+        suggestion=Suggestion(business_type=business_type, reasons=reasons, fallback=fallback),
         notes=notes,
         sources=sources,
     )
@@ -547,7 +564,7 @@ def _missing(fy: int, inputs: dict[str, float | None]) -> str:
 
 
 def suggest_business_type(
-    history: FinancialHistory, industry: Industry | None = None
+    history: FinancialHistory, industry: Industry | None = None, skip: frozenset[BusinessType] = frozenset()
 ) -> tuple[BusinessType, list[str]]:
     """Suggest a business type from the method selection rules of part-2-notes.md:99-105.
 
@@ -565,6 +582,7 @@ def suggest_business_type(
     [inferred]: the order, and the swing test on OCF only. Net income holds one-off items (tax-law charges,
     impairments, gains on a sale), so a net income swing alone does not make a company cyclical. The
     reasons still show it, and the analyst decides.
+    skip: types that the rules pass over. assess() uses CAPEX_PHASE_SKIP for the fallback of temporary_capex.
     """
     reasons = []
     cyclical_industry = False
@@ -601,7 +619,7 @@ def suggest_business_type(
     reasons.append(why)
     jump, why = _capex_jump(table.get(Concept.CAPEX, {}), fy)
     reasons.append(why)
-    if ocf_ok and jump:
+    if ocf_ok and jump and BusinessType.TEMPORARY_CAPEX not in skip:
         return BusinessType.TEMPORARY_CAPEX, [
             *reasons,
             "A temporary CapEx jump with consistent OCF allows DFCF on the mean CapEx of the last 5 years "
@@ -616,13 +634,17 @@ def suggest_business_type(
         why += " (a net income swing alone does not make a company cyclical: one-off items can cause it)"
     reasons.append(why)
     if ocf_swing or cyclical_industry:
+        losses = sum(v <= 0 for v in income.values())
+        method = "normalized P/E" if losses <= MAX_LOSS_YEARS else "mean P/B"
         return BusinessType.CYCLICAL, [
-            *reasons, "Cyclical profits or OCF use mean P/E or mean P/S (part-2-notes.md:103)."
+            *reasons,
+            f"Net income is below 0 in {losses} of {len(income)} years: use {method}. A cyclical uses mid-cycle "
+            f"earnings, or book value with more than {MAX_LOSS_YEARS} loss years (plan decision 17).",
         ]
 
     close, why = _close_to_net_income(ocf, income, fy)
     reasons.append(why)
-    if ocf_ok and close:
+    if ocf_ok and close and BusinessType.CONSISTENT_OCF not in skip:
         return BusinessType.CONSISTENT_OCF, [
             *reasons,
             "Consistent OCF with inconsistent CapEx, and OCF close to net income, allows discounted OCF "
