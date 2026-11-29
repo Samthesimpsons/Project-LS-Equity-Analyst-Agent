@@ -466,7 +466,8 @@ def earnings_flags(
         ratio = (acc["net_income"] - acc["ocf"]) / ((acc["total_assets"] + acc["total_assets_prior_year"]) / 2)
         flags[FlagName.ACCRUALS_RATIO] = _flag(FlagName.ACCRUALS_RATIO, ratio > ACCRUALS_MAX, ratio, acc)
 
-    shares = {f.fy: f for f in history.series.get(Concept.DILUTED_SHARES, [])}
+    # A count of 0 is no count: some filers report 0 for the years before a spin-off (CEG FY2020-FY2021).
+    shares = {f.fy: f for f in history.series.get(Concept.DILUTED_SHARES, []) if f.value > 0}
     new, old = shares.get(fy), shares.get(fy - DILUTION_YEARS)
     dil = {
         "diluted_shares": new.value / MILLION if new else None,

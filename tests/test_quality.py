@@ -313,6 +313,12 @@ def test_share_dilution_is_unknown_without_split_data_or_without_the_old_count()
     assert no_count.raised is None and "diluted_shares_before" in no_count.note
 
 
+def test_a_share_count_of_0_is_unknown_not_a_division_by_0():
+    """Regression: CEG reports 0 diluted shares for FY2020-FY2021, the years before its spin-off."""
+    flag = flags_of(diluted_shares={LATEST - 5: 0})[FlagName.SHARE_DILUTION]
+    assert flag.raised is None and "diluted_shares_before" in flag.note
+
+
 @pytest.mark.parametrize("ocf, raised", [(129, True), (130, False)])
 def test_fcf_conversion_is_raised_below_80_percent_of_net_income(ocf, raised):
     flag = flags_of(ocf={LATEST: ocf}, capex={LATEST: 50}, net_income={LATEST: 100})[FlagName.FCF_CONVERSION]
