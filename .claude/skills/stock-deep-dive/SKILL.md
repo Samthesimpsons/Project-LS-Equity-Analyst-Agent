@@ -1,6 +1,6 @@
 ---
 name: stock-deep-dive
-description: Full long-only analysis of one US stock - SEC data, quality gates, valuation range, add, trim, and exit levels, and a red-team review. Use for "/stock-deep-dive TICKER", "analyze TICKER", "is TICKER worth adding", or when the portfolio-review skill needs one stock.
+description: Full long-only analysis of one US stock - SEC data, quality gates, intrinsic value range, add levels from support zones, exit levels, and a red-team review. Use for "/stock-deep-dive TICKER", "analyze TICKER", "is TICKER worth adding", or when the portfolio-review skill needs one stock.
 argument-hint: TICKER [--cost PRICE] [--rate PERCENT]
 ---
 
@@ -24,9 +24,11 @@ The portfolio is long-only. The `lsea` engine computes every number. The agents 
 6. **Red team.** Start the `bear-analyst` agent with this prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` Wait for it.
 7. **Provenance.** Run `uv run lsea provenance F`. It must exit with code 0. If it does not, show the UNMATCHED lines to the user. Do not change the agent text yourself.
 8. **Summary.** Show the user one table and a short thesis:
-   - price; bear, base, and bull values; price ÷ base value; implied growth;
-   - margin-of-safety price; add zones; trim level;
-   - triggers that fire; trend (52-week high distance, clear downtrend);
+   - price; intrinsic value range (bear, base, bull; the final IV is the base value); price ÷ IV; implied growth;
+   - exit: the value exit (sell at or above the bull value) and each thesis-exit trigger with its status;
+   - add: the margin-of-safety price and each add zone with its tranche, or the reason for no add;
+   - trade mode instead (`outside_method` or cyclical): the stop and the target;
+   - review triggers that fire; trend (52-week high distance, clear downtrend);
    - analyst method and moat; bear verdict and its top point;
    - data flags that limit the result.
 
