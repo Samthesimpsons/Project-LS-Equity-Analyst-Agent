@@ -5,6 +5,7 @@ Fixtures companyfacts_ma.json and companyfacts_tsm.json are real SEC companyfact
 2026-11-29), cut down to the candidate tags of lsea.data.edgar.TAGS, annual forms, and period ends from 2012.
 """
 
+import gzip
 import io
 import json
 import math
@@ -118,12 +119,18 @@ def yahoo(monkeypatch) -> type[FakeTicker]:
     return FakeTicker
 
 
+def raw(path: Path) -> bytes:
+    """The bytes of a cache file. A .gz entry is decompressed."""
+    return gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
+
+
 def age(name: str, by: timedelta) -> None:
     """Move the fetch time of a cache entry back."""
     path = cache.CACHE_DIR / name
-    entry = json.loads(path.read_text())
+    entry = json.loads(raw(path))
     entry["fetched"] = (datetime.fromisoformat(entry["fetched"]) - by).isoformat()
-    path.write_text(json.dumps(entry))
+    body = json.dumps(entry).encode()
+    path.write_bytes(gzip.compress(body) if path.suffix == ".gz" else body)
 
 
 # --- raw layer: parse_companyfacts --------------------------------------------------------
@@ -397,10 +404,10 @@ def test_tsm_fixture_is_refused_as_a_20f_adr():
 def test_companyfacts_are_reused_for_7_days_then_fetched_again(sec):
     load_history("MA")
     assert len(sec.requests) == 2  # the ticker list and the company facts
-    age(f"sec/CIK{MA_CIK:010d}.json", timedelta(days=6))
+    age(f"sec/CIK{MA_CIK:010d}.json.gz", timedelta(days=6))
     load_history("MA")
     assert len(sec.requests) == 2
-    age(f"sec/CIK{MA_CIK:010d}.json", timedelta(days=1, minutes=1))
+    age(f"sec/CIK{MA_CIK:010d}.json.gz", timedelta(days=1, minutes=1))
     history = load_history("MA")
     assert [r.full_url for r, _ in sec.requests[2:]] == [FACTS_URL.format(cik=MA_CIK)]
     assert history.accessed == date.today()
@@ -436,10 +443,10 @@ def test_prices_are_reused_for_1_day_then_fetched_again(yahoo):
     assert first.closes[-1] == (date(2026, 11, 27), 300.0)
     assert date(2026, 11, 26) not in {day for day, _ in first.closes}  # the row with no close is gone
     assert first.splits == [(date(2020, 6, 1), 2.0)] and first.currency == "USD"
-    age("prices/TEST.json", timedelta(hours=23))
+    age("prices/TEST.json.gz", timedelta(hours=23))
     load_prices("TEST")
     assert yahoo.calls == 1
-    age("prices/TEST.json", timedelta(hours=2))
+    age("prices/TEST.json.gz", timedelta(hours=2))
     load_prices("TEST")
     assert yahoo.calls == 2
 
@@ -455,13 +462,24 @@ def test_prices_keep_the_daily_ohlcv_bars(yahoo):
 
 def test_a_cache_entry_without_bars_is_downloaded_again(yahoo):
     entry = {"currency": "USD", "closes": [["2026-11-27", 300.0]], "splits": []}  # the format before bars
-    path = cache.CACHE_DIR / "prices/TEST.json"
+    path = cache.CACHE_DIR / "prices/TEST.json.gz"
     path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"fetched": datetime.now().astimezone().isoformat(), "data": entry}))
+    path.write_bytes(gzip.compress(json.dumps({"fetched": datetime.now().astimezone().isoformat(), "data": entry}).encode()))
     history = load_prices("TEST")
     assert yahoo.calls == 1 and len(history.bars) == len(history.closes) > 1
     load_prices("TEST")
     assert yahoo.calls == 1  # the new entry has bars, so the cache serves it
+
+
+def test_the_large_entries_are_gzip_files(sec, yahoo):
+    """Company facts (about 5 MB) and price bars (about 1.5 MB) are gzip files: the screen caches 500 of each."""
+    load_history("MA")
+    load_prices("TEST")
+    for name in (f"sec/CIK{MA_CIK:010d}.json.gz", "prices/TEST.json.gz"):
+        path = cache.CACHE_DIR / name
+        assert path.read_bytes()[:2] == b"\x1f\x8b"  # the gzip magic number
+        assert set(json.loads(raw(path))) == {"fetched", "data"}
+    assert not (cache.CACHE_DIR / f"sec/CIK{MA_CIK:010d}.json").exists()
 
 
 def test_a_lower_case_symbol_uses_the_same_cache_entry(yahoo):
@@ -474,7 +492,7 @@ def test_the_user_agent_goes_to_the_sec_but_never_into_the_cache(sec):
     history = load_history("MA")
     assert {r.get_header("User-agent") for r, _ in sec.requests} == {AGENT}
     files = [p for p in cache.CACHE_DIR.rglob("*") if p.is_file()]
-    assert files and not any(AGENT.encode() in p.read_bytes() for p in files)
+    assert files and not any(AGENT.encode() in raw(p) for p in files)
     assert AGENT not in history.model_dump_json()
 
 

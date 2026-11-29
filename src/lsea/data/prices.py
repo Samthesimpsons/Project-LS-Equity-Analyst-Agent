@@ -42,7 +42,7 @@ class PriceHistory(Strict):
 def load_prices(symbol: str, refresh: bool = False) -> PriceHistory:
     """Load the full daily history of a Yahoo symbol, for example "MSFT" or "CSPX.L"."""
     symbol = symbol.upper()  # one cache entry per symbol, whatever the case of the input
-    name = f"prices/{symbol}.json"
+    name = f"prices/{symbol}.json.gz"
     data, fetched = cached(name, PRICES_TTL, refresh, lambda: _download(symbol))
     if "bars" not in data:  # An entry from before the bars field has closes only. Download again.
         data, fetched = cached(name, PRICES_TTL, True, lambda: _download(symbol))

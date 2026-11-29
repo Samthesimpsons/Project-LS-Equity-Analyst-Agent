@@ -232,7 +232,7 @@ def load_history(ticker: str, refresh: bool = False) -> FinancialHistory:
     if cik is None:
         raise DataError(f"{ticker} is not in the SEC ticker list ({TICKERS_URL})")
     url = FACTS_URL.format(cik=cik)
-    data, fetched = cached(f"sec/CIK{cik:010d}.json", FACTS_TTL, refresh, lambda: _get_json(url))
+    data, fetched = cached(f"sec/CIK{cik:010d}.json.gz", FACTS_TTL, refresh, lambda: _get_json(url))
     return parse_companyfacts(data, ticker.upper(), url, fetched.date())
 
 
