@@ -20,7 +20,7 @@ Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs`
 | `temporary_capex` | OCF is consistent, but a temporary CapEx jump lowers FCF | DFCF-20 on OCF − mean CapEx of the last 5 years |
 | `consistent_ocf` | OCF is consistent, CapEx is not, and OCF is close to net income | DCF-20 |
 | `consistent_earnings` | Net income is positive and stable, with a stable P/E history | Mean P/E |
-| `cyclical` | Losses or large swings in net income or OCF | Mean P/E or mean P/S |
+| `cyclical` | Profits follow a cycle: losses or large swings in OCF, or a commodity or capital-spending industry. A net income swing from a one-off item (a tax charge, an impairment) is not a cycle. | Mean P/E or mean P/S |
 | `financial` | Insurers, asset managers, credit card firms without consistent FCF | DNI-20 |
 | `bank` | Banks | Mean P/B |
 | `unprofitable_growth` | Revenue grows, profits are not yet consistent | Mean P/S |

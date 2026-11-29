@@ -66,12 +66,34 @@ FCF_CONVERSION_MIN = 0.80  # raise when FCF / net income is less than 80%
 # [inferred] A CapEx jump: the latest CapEx is at least 1.5 x the mean CapEx of the CAPEX_YEARS before it.
 CAPEX_JUMP = 1.5
 CAPEX_YEARS = 5  # the 5-year span of the normalized CapEx, part-2-notes.md:101
-# [inferred] A large swing: net income or OCF falls by more than 50% in one year.
+# [inferred] A large swing: OCF (or net income) falls by more than 50% in one year.
 SWING_FALL = 0.50
+# [inferred] "OCF close to net income" for discounted OCF (part-2-notes.md:96): the sum of OCF over the last
+# MIN_YEARS years is 0.8 to 1.5 times the sum of net income. Above 1.5, large non-cash items (often the
+# depreciation of a capital-heavy business) make OCF overstate the cash that owners get.
+OCF_TO_NET_INCOME = (0.8, 1.5)
 # [inferred] SIC codes. The notes give no codes. Banks: commercial banks and savings institutions.
 BANK_SIC = frozenset({6021, 6022, 6029, 6035, 6036})
 # [inferred] Finance and insurance: SIC major groups 60-64 (credit, brokers, asset managers, insurers).
 FINANCIAL_SIC = range(6000, 6500)
+# [inferred] Industries whose profits follow commodity prices or capital spending. A 10-year window can hold
+# only the up-cycle, so the data rules alone miss these cyclicals (CAT, DE, STLD on 2026-11-29 data).
+CYCLICAL_SIC = (
+    range(1000, 1500),  # mining, oil and gas extraction (major groups 10-14)
+    range(1520, 1532),  # residential builders
+    range(2600, 2632),  # pulp, paper, and paperboard mills
+    range(2800, 2830),  # industrial chemicals, plastics, and resins
+    range(2860, 2880),  # industrial organic and agricultural chemicals
+    range(2900, 3000),  # petroleum refining
+    range(3300, 3400),  # primary metals: steel, aluminum, copper
+    range(3523, 3524),  # farm machinery
+    range(3530, 3534),  # construction, mining, and oil-field machinery
+    range(3559, 3560),  # special industry machinery (semiconductor equipment)
+    range(3674, 3675),  # semiconductors
+    range(3711, 3717),  # motor vehicles and parts
+    range(4400, 4500),  # water transportation (shipping, cruise lines)
+    range(4512, 4523),  # air transportation
+)
 
 
 class Status(StrEnum):
@@ -526,14 +548,20 @@ def suggest_business_type(
     3. consistent_fcf: FCF > 0 in each year, no one-year fall of more than SWING_FALL, and FCF rises
        in at least CONSISTENT_UP_SHARE of the years.
     4. temporary_capex: OCF grows consistently (as in 3), and the latest CapEx is a jump.
-    5. cyclical: net income or OCF has a year below 0, or a one-year fall of more than SWING_FALL.
-    6. outside_method: no rule fits.
-    [inferred]: the order. Consistent FCF or OCF comes before the swing test, so that a one-time charge
-    in net income does not hide a valid DFCF case.
+    5. cyclical: OCF has a year below 0 or a one-year fall of more than SWING_FALL, or the SIC code is in
+       CYCLICAL_SIC.
+    6. consistent_ocf: OCF grows consistently, and OCF is close to net income (OCF_TO_NET_INCOME).
+    7. consistent_earnings: net income is above 0 in each of the last MIN_YEARS years, with no one-year fall
+       of more than SWING_FALL in them. The mean P/E method uses the mean P/E of the last 5 years.
+    8. outside_method: no rule fits.
+    [inferred]: the order, and the swing test on OCF only. Net income holds one-off items (tax-law charges,
+    impairments, gains on a sale), so a net income swing alone does not make a company cyclical. The
+    reasons still show it, and the analyst decides.
     """
     reasons = []
+    cyclical_industry = False
     if industry is None or industry.sic is None:
-        reasons.append("SIC code unknown: the bank and financial rules did not run")
+        reasons.append("SIC code unknown: the bank, financial, and cyclical-industry rules did not run")
     else:
         sic = f"SIC {industry.sic} ({industry.description})"
         if industry.sic in BANK_SIC:
@@ -544,6 +572,11 @@ def suggest_business_type(
                 "use discounted net income (part-2-notes.md:104)."
             ]
         reasons.append(f"{sic} is not a bank, finance, or insurance code")
+        if cyclical_industry := any(industry.sic in codes for codes in CYCLICAL_SIC):
+            reasons.append(
+                f"{sic} is a cyclical industry: commodity prices or capital spending drive its profits, "
+                "and a 10-year window can hold only the up-cycle"
+            )
 
     table = _table(history)
     fy = _latest(table)
@@ -567,11 +600,34 @@ def suggest_business_type(
             "(part-2-notes.md:101-102).",
         ]
 
-    swings = [_swings("net income", _window(table.get(Concept.NET_INCOME, {}), fy)), _swings("OCF", ocf)]
-    reasons += [why for _, why in swings]
-    if any(swing for swing, _ in swings):
+    ocf_swing, why = _swings("OCF", ocf)
+    reasons.append(why)
+    income = _window(table.get(Concept.NET_INCOME, {}), fy)
+    income_swing, why = _swings("net income", income)
+    if income_swing:
+        why += " (a net income swing alone does not make a company cyclical: one-off items can cause it)"
+    reasons.append(why)
+    if ocf_swing or cyclical_industry:
         return BusinessType.CYCLICAL, [
             *reasons, "Cyclical profits or OCF use mean P/E or mean P/S (part-2-notes.md:103)."
+        ]
+
+    close, why = _close_to_net_income(ocf, income, fy)
+    reasons.append(why)
+    if ocf_ok and close:
+        return BusinessType.CONSISTENT_OCF, [
+            *reasons,
+            "Consistent OCF with inconsistent CapEx, and OCF close to net income, allows discounted OCF "
+            "(part-2-notes.md:96).",
+        ]
+
+    steady, why = _steady_earnings(income, fy)
+    reasons.append(why)
+    if steady:
+        return BusinessType.CONSISTENT_EARNINGS, [
+            *reasons,
+            "Positive, steady net income allows mean P/E. The method also needs a stable P/E history: "
+            "check pe_history in fundamentals.json (part-2-notes.md:90).",
         ]
     return BusinessType.OUTSIDE_METHOD, [
         *reasons, "No rule fits. The agent decides, or marks the stock outside the method (plan LS-8)."
@@ -603,6 +659,33 @@ def _capex_jump(capex: dict[int, float], fy: int) -> tuple[bool, str]:
         f"FY{fy} CapEx {capex[fy]:,.0f} against the mean {mean:,.0f} of FY{fy - CAPEX_YEARS}-FY{fy - 1}: "
         f"{verdict} (rule: {CAPEX_JUMP}x)"
     )
+
+
+def _close_to_net_income(ocf: dict[int, float], income: dict[int, float], fy: int) -> tuple[bool, str]:
+    years = range(fy - MIN_YEARS + 1, fy + 1)
+    span = f"FY{years[0]}-FY{fy}"
+    if any(year not in ocf or year not in income for year in years):
+        return False, f"OCF / net income of {span} unknown: the rule needs both values in each year"
+    total = sum(income[year] for year in years)
+    if total <= 0:
+        return False, f"OCF / net income of {span} unknown: the sum of net income is not positive"
+    ratio = sum(ocf[year] for year in years) / total
+    low, high = OCF_TO_NET_INCOME
+    close = low <= ratio <= high
+    verdict = "close to net income" if close else "not close to net income"
+    return close, f"OCF / net income of {span} is {ratio:.2f}: {verdict} (rule: {low}-{high})"
+
+
+def _steady_earnings(income: dict[int, float], fy: int) -> tuple[bool, str]:
+    years = range(fy - MIN_YEARS + 1, fy + 1)
+    span = f"FY{years[0]}-FY{fy}"
+    if missing := [year for year in years if year not in income]:
+        return False, f"net income of {span}: no value for {_fys(missing)}"
+    if bad := [year for year in years if income[year] <= 0]:
+        return False, f"net income of {span} is not positive in {_fys(bad)}: no steady earnings"
+    if falls := [year for year in _falls(income) if year in years]:
+        return False, f"net income of {span} fell more than {SWING_FALL:.0%} in {_fys(falls)}: no steady earnings"
+    return True, f"net income of {span} is positive, with no one-year fall of more than {SWING_FALL:.0%}"
 
 
 def _swings(name: str, series: dict[int, float]) -> tuple[bool, str]:

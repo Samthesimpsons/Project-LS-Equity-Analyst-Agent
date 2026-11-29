@@ -365,58 +365,108 @@ def test_without_a_sic_code_the_data_rules_still_run():
         assert reasons[0].startswith("SIC code unknown")
 
 
-@pytest.mark.parametrize("falls, expected", [
-    ((2020,), BusinessType.CONSISTENT_FCF),
-    ((2018, 2021), BusinessType.OUTSIDE_METHOD),
+@pytest.mark.parametrize("falls, consistent", [((2020,), True), ((2018, 2021), False)])
+def test_consistent_fcf_needs_fcf_to_rise_in_at_least_85_percent_of_the_years(falls, consistent):
+    assert (suggest(with_fcf(rising(falls, start=150))) is BusinessType.CONSISTENT_FCF) is consistent
+
+
+@pytest.mark.parametrize("change, consistent", [
+    ({2019: -1}, False),
+    ({2016: -1}, False),  # a first year at or below 0 has no year before it: only the positive-value rule finds it
+    ({2021: 100}, True),  # FY2020 FCF is 190: a fall to 100 (47%) keeps the growth consistent
+    ({2021: 90}, False),  # a fall to 90 (53%) does not
 ])
-def test_consistent_fcf_needs_fcf_to_rise_in_at_least_85_percent_of_the_years(falls, expected):
-    assert suggest(with_fcf(rising(falls, start=150))) is expected
+def test_consistent_fcf_needs_fcf_above_0_and_no_fall_of_more_than_half(change, consistent):
+    assert (suggest(with_fcf(rising(start=150) | change)) is BusinessType.CONSISTENT_FCF) is consistent
 
 
-def test_consistent_fcf_needs_fcf_above_0_and_no_fall_of_more_than_half():
-    assert suggest(with_fcf(rising(start=150) | {2019: -1})) is BusinessType.OUTSIDE_METHOD
-    # A first year at or below 0 has no year before it, so only the positive-value rule finds it.
-    assert suggest(with_fcf(rising(start=150) | {2016: -1})) is BusinessType.OUTSIDE_METHOD
-    # FY2020 FCF is 190. A fall to 100 (47%) keeps the growth consistent. A fall to 90 (53%) does not.
-    assert suggest(with_fcf(rising(start=150) | {2021: 100})) is BusinessType.CONSISTENT_FCF
-    assert suggest(with_fcf(rising(start=150) | {2021: 90})) is BusinessType.OUTSIDE_METHOD
-
-
-@pytest.mark.parametrize("latest_jump, expected", [
-    (1.6, BusinessType.TEMPORARY_CAPEX),
-    (1.5, BusinessType.TEMPORARY_CAPEX),
-    (1.49, BusinessType.OUTSIDE_METHOD),
-])
-def test_temporary_capex_needs_a_jump_of_1_5_times_the_mean_of_the_5_years_before(latest_jump, expected):
+@pytest.mark.parametrize("latest_jump, jump", [(1.6, True), (1.5, True), (1.49, False)])
+def test_temporary_capex_needs_a_jump_of_1_5_times_the_mean_of_the_5_years_before(latest_jump, jump):
     # OCF rises every year. The mean CapEx of FY2020-FY2024 is (100 + 130 + 100 + 100 + 100) / 5 = 106.
     # FCF falls in FY2021 (the CapEx spike) and in FY2025, so FCF does not grow consistently.
     company = history(ocf=rising(start=300), capex=flat(100) | {2021: 130, LATEST: 106 * latest_jump})
     business_type, reasons = suggest_business_type(company, OTHER)
-    assert business_type is expected
+    assert (business_type is BusinessType.TEMPORARY_CAPEX) is jump
     assert any("CapEx" in r and "106" in r for r in reasons)
 
 
 def test_temporary_capex_needs_consistent_ocf():
     ocf = rising((2018, 2020, 2022), start=300)
     company = history(ocf=ocf, capex=flat(100) | {2021: 130, LATEST: 200})
-    assert suggest(company) is BusinessType.OUTSIDE_METHOD
+    assert suggest(company) is BusinessType.CONSISTENT_EARNINGS  # net income is positive and steady
 
 
-def test_a_loss_year_makes_a_company_cyclical():
-    company = history(net_income={2019: -20}, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
+def test_an_ocf_loss_year_makes_a_company_cyclical():
+    company = history(ocf=rising((2018, 2020, 2022), start=300) | {2019: -10}, capex=flat(10))
     business_type, reasons = suggest_business_type(company, OTHER)
     assert business_type is BusinessType.CYCLICAL
-    assert any("net income: below 0 in FY2019" in r for r in reasons)
+    assert any(r.startswith("OCF: below 0 in FY2019") for r in reasons)
 
 
-@pytest.mark.parametrize("value_2021, expected", [
-    (69, BusinessType.CYCLICAL),  # FY2020 net income is 140: a fall of 51%
-    (70, BusinessType.OUTSIDE_METHOD),  # a fall of exactly 50% is not a large swing
-])
-def test_a_one_year_fall_of_more_than_half_in_net_income_is_a_large_swing(value_2021, expected):
+def test_a_net_income_loss_year_alone_does_not_make_a_company_cyclical():
+    """Regression: one-off GAAP charges (KO FY2017 tax charge) labeled 133 of 503 S&P 500 stocks cyclical."""
+    company = history(net_income={2019: -20}, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
+    business_type, reasons = suggest_business_type(company, OTHER)
+    assert business_type is BusinessType.CONSISTENT_EARNINGS  # the loss is before the last 5 years
+    assert any(r.startswith("net income: below 0 in FY2019") and "alone" in r for r in reasons)
+
+
+@pytest.mark.parametrize("value_2021", [69, 70])  # FY2020 net income is 140: falls of 51% and 50%
+def test_a_net_income_fall_of_more_than_half_alone_does_not_make_a_company_cyclical(value_2021):
     income = rising(start=100) | {2021: value_2021}
     company = history(net_income=income, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
-    assert suggest(company) is expected
+    assert suggest(company) is not BusinessType.CYCLICAL
+
+
+STEADY = dict(ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))  # steady net income, no OCF swing
+
+
+@pytest.mark.parametrize("sic, cyclical", [
+    (1000, True), (1499, True), (1500, False),  # mining and oil and gas extraction: major groups 10-14
+    (1311, True), (2911, True), (3312, True), (3523, True), (3531, True), (3674, True), (3711, True), (4512, True),
+    (3675, False), (2834, False), (2080, False), (3576, False), (7372, False),
+])
+def test_a_cyclical_industry_makes_a_company_cyclical_without_a_swing(sic, cyclical):
+    """A 10-year window can hold only the up-cycle: CAT, DE, and STLD show no swing in their last 5 years."""
+    business_type, reasons = suggest_business_type(history(**STEADY), industry(sic, "Test"))
+    assert business_type is (BusinessType.CYCLICAL if cyclical else BusinessType.CONSISTENT_EARNINGS)
+    assert any(f"SIC {sic}" in r and "cyclical industry" in r for r in reasons) is cyclical
+
+
+def test_consistent_fcf_comes_before_the_cyclical_industry():
+    assert suggest(history(), sic=3674) is BusinessType.CONSISTENT_FCF  # 10 years of FCF growth (AVGO)
+
+
+@pytest.mark.parametrize("net_income_share, expected", [
+    (0.20, BusinessType.CONSISTENT_OCF),  # OCF is 1.1 x net income
+    (0.15, BusinessType.CONSISTENT_OCF),  # 1.47 x
+    (0.14, BusinessType.CONSISTENT_EARNINGS),  # 1.57 x: OCF is not close to net income
+    (0.30, BusinessType.CONSISTENT_EARNINGS),  # 0.73 x
+])
+def test_consistent_ocf_needs_ocf_from_0_8_to_1_5_times_net_income(net_income_share, expected):
+    # OCF grows 12% a year; 2 CapEx spikes make FCF negative, with no CapEx jump in the latest year.
+    revenue = grow(1000)
+    company = history(
+        net_income={fy: v * net_income_share for fy, v in revenue.items()}, capex=flat(150) | {2018: 300, 2021: 400},
+    )
+    business_type, reasons = suggest_business_type(company, OTHER)
+    assert business_type is expected
+    assert any(r.startswith("OCF / net income of FY2021-FY2025") for r in reasons)
+
+
+@pytest.mark.parametrize("change, expected", [
+    ({}, BusinessType.CONSISTENT_EARNINGS),
+    ({2019: -20}, BusinessType.CONSISTENT_EARNINGS),  # a loss before the last 5 years
+    ({2022: -20}, BusinessType.OUTSIDE_METHOD),  # a loss in the last 5 years
+    ({2023: 150}, BusinessType.OUTSIDE_METHOD),  # FY2022 is 394.8: a fall of 62% in the last 5 years
+    ({2021: 150}, BusinessType.OUTSIDE_METHOD),  # FY2020 is 314.7: a fall of 52% in the first of the 5 years
+    ({2021: None}, BusinessType.OUTSIDE_METHOD),  # a missing year
+])
+def test_consistent_earnings_needs_5_years_of_positive_net_income_with_no_large_fall(change, expected):
+    company = history(net_income=change, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
+    business_type, reasons = suggest_business_type(company, OTHER)
+    assert business_type is expected
+    assert any(r.startswith("net income of FY2021-FY2025") for r in reasons)
 
 
 def test_a_one_year_fall_of_more_than_half_in_ocf_is_a_large_swing():
