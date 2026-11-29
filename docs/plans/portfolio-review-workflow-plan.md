@@ -133,7 +133,7 @@ runs/                           # GITIGNORED: <date>/holdings.json, analysis/*.j
 ### 3.5 Screen v1
 
 - Universe: S&P 500 plus a user watchlist.
-- Hard filters: ROE ≥ 12%, Piotroski F-Score ≥ 5, average volume ≥ 0.1 million, all debt gates passed, and price below base value `[source: StockOracle "High Quality Compounders" preset]`.
+- Hard filters: ROE ≥ 12%, Piotroski F-Score ≥ 5, average volume ≥ 0.1 million, all debt gates passed, and price below base value `[source: StockOracle "High Quality Compounders" preset]`. The debt-gate filter is dropped (decision 15).
 - The code ranks the result. The top 5 get a full deep dive. The limit controls the cost of each run.
 
 ### 3.6 Report v1
@@ -306,8 +306,10 @@ Cost: the screen takes 45 s with a warm cache. A cold cache takes about 2 s per 
 
 Open points (decisions for the user):
 - The business-type suggestion calls 251 of 503 stocks cyclical. Often a one-off GAAP swing in net income causes this (P4 open point 2). Cyclicals get no screen value (decision 11).
-- An unknown debt gate fails the screen. 12 stocks fail only on unknown gates and pass every other rule: ACN, ALL, AMP, APO, CB, CINF, GL, HIG, NOW, PGR, TRV, and IBKR (held). Most are insurers. The notes say that the gates are for industrial companies.
+- Resolved by decision 15: an unknown debt gate failed the screen. 12 stocks failed only on unknown gates, most of them insurers.
 - 14 stocks have no data: no FY2025 diluted share count (for example ARES, BKR, BRK-B, ERIE), or no annual facts (HONA, with the unclear message "max() iterable argument is empty").
+
+Decision 15 (2026-11-29): the screen no longer filters on the debt gates. Rerun with the same data: 503 screened, 24 passed. The top 5 that are not held: ALL, INTU, GDDY, ADBE, HIG. META falls to rank 18. Deep dives of ALL, GDDY, ADBE, and HIG are not run yet.
 
 **P11 status (2026-11-29): done, check open.** `lsea report RUN --previous OLD` adds "What changed since the last run": the action, the base value (a change of 0.5% or more), the business type and method, the moat, the red-team verdict, the add zones, and new or removed stocks. A lower moat than in the last run fires `moat_downgrade` (EXIT). For a held stock, a close below the last trade-mode stop adds a review note, not a sell (decision 12). 6 of 6 deliberate breaks fail the tests. The plan check (two runs a week apart) needs a second real run.
 ---
@@ -330,6 +332,7 @@ Open points (decisions for the user):
 | 12 | Stop of a held trade-mode stock | **Decided (2026-11-29):** a close below the stop forces a new deep dive. It is not a sell signal. Trade mode keeps the SEC-based thesis-exit triggers. The engine sets the stop below the current close, so P11 compares the close with the stop of the last run. |
 | 13 | Exit rule | **Decided (2026-11-29):** sell the whole position at or above the bull value (`levels.json` → `value_exit`), when the price is way above the IV (`part-1-notes.md:121, 209`; `part-2-notes.md:63`). Do not sell only because the price reaches the base value (`part-1-notes.md:233`). A thesis-exit trigger is an exit at any price. This replaces the trim of 25–33% at the bull value. |
 | 14 | Scope | **Decided (2026-11-29):** a stock analysis, not a portfolio manager. The holdings give the US stocks to analyze. Dropped: position sizing, caps, exposures, funding from margin, the PM reviewer, ETF cards (P5b), Singapore stocks, and the regime overlay (P12). `/idea-screen` stays, after the holdings review and the report. |
+| 15 | Debt gates in the screen | **Decided (2026-11-29):** drop the debt-gate filter from the screen. An unknown gate (for example no interest expense, or an insurer without current assets) failed the screen, and the notes say the gates are for industrial companies. The deep dive still shows the gates, and Debt/EBITDA above 3 stays a thesis-exit trigger. |
 
 ## Risks
 

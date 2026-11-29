@@ -1,6 +1,6 @@
 ---
 name: idea-screen
-description: Screen the S&P 500 and an optional watchlist for new long ideas with the "High Quality Compounders" filters (ROE, Piotroski, volume, debt gates, price below a screen value), then run a full deep dive with the analyst and red-team agents on the top candidates and add them to the run report as new ideas. Use for "/idea-screen", "find new ideas", or "screen for stocks to buy".
+description: Screen the S&P 500 and an optional watchlist for new long ideas with the "High Quality Compounders" filters (ROE, Piotroski, volume, price below a screen value), then run a full deep dive with the analyst and red-team agents on the top candidates and add them to the run report as new ideas. Use for "/idea-screen", "find new ideas", or "screen for stocks to buy".
 argument-hint: "[--top N] [--rate PERCENT]"
 ---
 
@@ -32,5 +32,5 @@ Long-only. The screen finds candidates; the deep dive decides. The `lsea` engine
 ## Notes
 
 - The screen value ranks the candidates. It is not an intrinsic value: the code picks the method and the growth without an analyst (`src/lsea/screen.py`, `[inferred]`). The deep dive gives the intrinsic value range.
-- A stock with an unknown debt gate fails the screen: a missing input is never a pass. Companies that report no interest expense (for example AAPL) fail for this reason.
+- The debt checks are not a screen filter (plan decision 15). The deep dive shows them, and Debt/EBITDA above 3 stays a thesis-exit trigger.
 - Cyclicals and `outside_method` stocks have no screen value, so they never pass (plan decision 11).

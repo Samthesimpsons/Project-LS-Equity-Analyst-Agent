@@ -1,7 +1,8 @@
 """The idea screen (plan P10): the S&P 500 plus a watchlist, through the "High Quality Compounders" filters.
 
 Source of the filters: the StockOracle preset in plan §3.5 (ROE >= 12%, Piotroski F-Score >= 5, average
-volume >= 0.1 million, all debt gates passed, price below base value). The code computes each filter with the
+volume >= 0.1 million, price below base value). The preset also needs all debt gates passed. The screen leaves
+that filter out (plan decision 15): the deep dive still shows the gates. The code computes each filter with the
 same data loaders as a deep dive. The top candidates then get a full deep dive by the agents.
 
 The screen value is [inferred]: the screen has no analyst, so the code picks the method from the business-type
@@ -26,7 +27,7 @@ from lsea.data.cache import DataError, cached
 from lsea.data.edgar import Concept, FinancialHistory, Industry, load_history, load_industry
 from lsea.data.fundamentals import to_fundamentals
 from lsea.data.prices import PriceHistory, load_prices
-from lsea.quality import RankName, Status, _latest, _table, assess
+from lsea.quality import RankName, _latest, _table, assess
 from lsea.valuation import Balance, Growth, Method, ValuationInputError
 
 UNIVERSE_URL = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
@@ -53,12 +54,11 @@ SCREEN_METHOD = {
     BusinessType.UNPROFITABLE_GROWTH: Method.MEAN_PS,
 }
 
-RULE_NAMES = ("ROE", "Piotroski", "average volume", "debt gates", "no screen value", "price", "no data")
+RULE_NAMES = ("ROE", "Piotroski", "average volume", "no screen value", "price", "no data")
 RULES = [
     f"ROE (net income / equity, latest fiscal year) >= {ROE_MIN:.0%}",
     f"Piotroski F-Score >= {PIOTROSKI_MIN} of 9 (a test with a missing input gives no point)",
     f"average volume of the last {VOLUME_DAYS} trading days >= {VOLUME_MIN:,.0f} shares",
-    "all 4 debt gates pass (an unknown gate is not a pass)",
     f"price below the screen value: the method of the suggested business type; discounted methods use the "
     f"10-year OCF growth (net income growth for DNI-20) capped at {GROWTH_CAP:.0%} for years 1-5, "
     f"{FADE} x that for years 6-10, {STAGE3:.0%} after, at {SCREEN_RATE:.0%} [inferred]",
@@ -181,9 +181,6 @@ def screen_one(
     volume = c["avg_volume"] = sum(b.volume for b in recent) / len(recent) if recent else None
     if volume is None or volume < VOLUME_MIN:
         failed.append(f"average volume {volume or 0:,.0f} (rule >= {VOLUME_MIN:,.0f})")
-
-    if bad := [f"{name} {gate.status}" for name, gate in quality.gates.items() if gate.status is not Status.PASS]:
-        failed.append(f"debt gates not all passed: {', '.join(bad)}")
 
     business = c["business_type"] = quality.suggestion.business_type
     method = c["method"] = SCREEN_METHOD.get(business)

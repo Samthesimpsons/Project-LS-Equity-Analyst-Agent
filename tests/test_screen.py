@@ -123,15 +123,12 @@ def test_the_compounder_passes_the_screen_below_its_value():
     ({"close": 10_000.0}, "price"),
     ({"volume": 50_000.0}, "average volume"),
     ({"NET_INCOME": "low"}, "ROE"),
-    ({"TOTAL_DEBT": "high", "close": 20.0}, "debt gates"),  # the debt also lowers the value
 ])
 def test_each_filter_can_fail_on_its_own(kwargs, words):
     series = compounder()
     close, volume = kwargs.get("close", 100.0), kwargs.get("volume", 200_000.0)
     if kwargs.get("NET_INCOME") == "low":  # ROE 5%: equity is 20 x net income
         series[Concept.EQUITY] = {y: v * 20 for y, v in series[Concept.NET_INCOME].items()}
-    if kwargs.get("TOTAL_DEBT") == "high":  # Debt/EBITDA above 3
-        series[Concept.TOTAL_DEBT] = {y: r * 2.0 for y, r in series[Concept.REVENUE].items()}
     c = screen_one("TEST", "S&P 500", history(series), price_history(close, volume))
     assert not c.passed and len(c.failed) == 1 and words in c.failed[0], c.failed
 
@@ -234,8 +231,12 @@ def test_the_screen_value_uses_the_capped_growth_the_fade_and_the_default_rate()
     assert c.value == pytest.approx(expected.value)
 
 
-def test_an_unknown_debt_gate_is_not_a_pass():
-    series = compounder()
-    del series[Concept.INTEREST_EXPENSE]  # Apple reports none: two gates are unknown
-    c = screen_one("TEST", "S&P 500", history(series), price_history(100.0))
-    assert c.failed == ["debt gates not all passed: debt_servicing unknown, interest_coverage unknown"]
+def test_the_debt_checks_do_not_filter_the_screen_decision_15():
+    """The debt checks are out of the screen: an unknown check (no interest expense, as at Apple) and a failed
+    check (Debt/EBITDA above 3) both pass. The deep dive still shows the checks."""
+    unknown = compounder()
+    del unknown[Concept.INTEREST_EXPENSE]
+    assert screen_one("TEST", "S&P 500", history(unknown), price_history(100.0)).passed
+    high = compounder(**{Concept.TOTAL_DEBT: {y: r * 2.0 for y, r in compounder()[Concept.REVENUE].items()}})
+    c = screen_one("TEST", "S&P 500", history(high), price_history(20.0))  # the debt also lowers the value
+    assert c.passed, c.failed
