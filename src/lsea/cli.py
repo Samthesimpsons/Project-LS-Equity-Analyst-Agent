@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from lsea.analysis import analyze
-from lsea.report import load_run, render, write_journal
+from lsea.report import changes, load_run, render, summary_text, write_journal
 from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, StockAnalysis
 from lsea.data.cache import DataError
 from lsea.data.edgar import load_history, load_industry
@@ -50,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("path", type=Path)
     rp = sub.add_parser("report", help="Write report.html for a run folder and update the journal (plan P8).")
     rp.add_argument("run", type=Path, help="A run folder, for example runs/2026-11-29.")
+    rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
     pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
     pv.add_argument("folder", type=Path, help="A stock folder with the engine files and the agent files.")
     args = parser.parse_args(argv)
@@ -93,10 +94,16 @@ def main(argv: list[str] | None = None) -> int:
             if unmatched:
                 return 1
         elif args.command == "report":
-            snap, cards = load_run(args.run)
-            (args.run / "report.html").write_text(render(args.run, snap, cards))
+            old = load_run(args.previous)[1] if args.previous else None
+            snap, cards = load_run(args.run, previous=old)
+            diff = changes(cards, old) if old is not None else None
+            (args.run / "report.html").write_text(render(args.run, snap, cards, diff))
             write_journal(args.run.parent / "journal.csv", args.run, cards)
             print(f"OK: {args.run / 'report.html'}: {len(cards)} stock cards; journal {args.run.parent / 'journal.csv'}")
+            print(summary_text(cards))
+            if diff is not None:
+                print("WHAT CHANGED SINCE " + args.previous.name)
+                print("\n".join(diff) or "No change.")
         elif args.command == "us-stocks":
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             print(json.dumps([

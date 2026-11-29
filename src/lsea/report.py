@@ -49,14 +49,18 @@ class Card:
     bear: BearCase | None = None
     findings: list[Finding] = field(default_factory=list)
     problem: str = ""  # why the stock has no full analysis
+    previous: "Card | None" = None  # the same stock in the last run (plan P11)
 
     @property
     def unmatched(self) -> list[Finding]:
         return [f for f in self.findings if f.status == "unmatched"]
 
 
-def load_run(run: Path) -> tuple[HoldingsSnapshot | None, list[Card]]:
-    """The holdings snapshot (if any) and one card per US stock holding and per screened idea."""
+def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSnapshot | None, list[Card]]:
+    """The holdings snapshot (if any) and one card per US stock holding and per screened idea.
+
+    previous: the cards of the last run. Each card then knows its stock in the last run (plan P11).
+    """
     snap = None
     entries: list[tuple[str, str, float | None]] = []
     if (run / "holdings.json").exists():
@@ -68,7 +72,11 @@ def load_run(run: Path) -> tuple[HoldingsSnapshot | None, list[Card]]:
         entries += [(t, "idea", None) for t in screen.get("deep_dive", []) if t not in held]
     if snap is None and not entries:
         entries = [(d.name, "stock", None) for d in sorted(run.iterdir()) if (d / "fundamentals.json").exists()]
-    return snap, [_load(run / t, t, role, cost) for t, role, cost in entries]
+    cards = [_load(run / t, t, role, cost) for t, role, cost in entries]
+    by_ticker = {c.ticker: c for c in previous or []}
+    for c in cards:
+        c.previous = by_ticker.get(c.ticker)
+    return snap, cards
 
 
 def _load(folder: Path, ticker: str, role: str, cost: float | None) -> Card:
@@ -94,6 +102,25 @@ def _load(folder: Path, ticker: str, role: str, cost: float | None) -> Card:
 
 # --- actions ------------------------------------------------------------------------------
 
+MOAT_RANK = {"none": 0, "narrow": 1, "wide": 2}
+
+
+def _moat_downgrade(card: Card) -> str:
+    """The moat_downgrade thesis-exit trigger (plan line 128): the moat is lower than in the last run."""
+    p = card.previous
+    if p and p.inputs and card.inputs and MOAT_RANK[card.inputs.moat.value] < MOAT_RANK[p.inputs.moat.value]:
+        return f"moat {p.inputs.moat.value} → {card.inputs.moat.value} since the last run"
+    return ""
+
+
+def _stop_break(card: Card) -> str:
+    """Plan decision 12: for a held stock, a close below the trade stop of the last run forces a review."""
+    p = card.previous
+    if card.role == "holding" and p and p.levels and p.levels.trade and card.levels:
+        if card.levels.close < p.levels.trade.stop:
+            return f"the close {money(card.levels.close)} is below the last stop {money(p.levels.trade.stop)}"
+    return ""
+
 
 def action(card: Card) -> tuple[str, str]:
     """The action label and its reason. Order: thesis exit, value exit, review, trade mode, add, hold.
@@ -105,6 +132,8 @@ def action(card: Card) -> tuple[str, str]:
         return "NOT ANALYZED", card.problem or "No levels file."
     lv, holding = card.levels, card.role == "holding"
     fired = [t.name for t in lv.thesis_exit if t.status is TriggerStatus.TRIGGERED]
+    if moat := _moat_downgrade(card):
+        fired.append(f"moat_downgrade ({moat})")
     if fired:
         return ("EXIT" if holding else "WAIT"), "Thesis-exit trigger: " + ", ".join(fired) + "."
     if card.bear and card.bear.verdict is Verdict.BROKEN:
@@ -112,6 +141,8 @@ def action(card: Card) -> tuple[str, str]:
     if lv.value_exit and lv.value_exit.reached:
         return ("EXIT" if holding else "WAIT"), f"The price is at or above the value exit {money(lv.value_exit.price)}."
     review = [t.name for t in lv.review if t.status is TriggerStatus.TRIGGERED]
+    if stop := _stop_break(card):
+        review.append(stop)
     if review:
         return "REVIEW", "Review trigger: " + ", ".join(review) + ". Run a new deep dive. It is not a sell signal."
     if lv.mode is Mode.TRADE:
@@ -387,6 +418,55 @@ border:1px solid currentColor}.exit{color:var(--exit)}.add{color:var(--add)}.rev
 .sev.high{color:var(--exit)}.sev.medium{color:var(--review)}.sev.low{color:var(--muted)}
 details{margin:10px 0}summary{cursor:pointer;color:var(--accent)}ul{padding-left:20px}
 """
+
+
+def changes(cards: list[Card], old: list[Card]) -> list[str]:
+    """What changed since the last run: new and gone stocks, actions, IV, method, moat, red team, add zones."""
+    out = []
+    by_ticker = {c.ticker: c for c in old}
+    for c in cards:
+        p, t = by_ticker.get(c.ticker), c.ticker
+        if p is None:
+            out.append(f"{t}: new in this run.")
+            continue
+        if (a0 := action(p)[0]) != (a1 := action(c)[0]):
+            out.append(f"{t}: action {a0} → {a1}.")
+        if p.analysis and c.analysis and p.analysis.base and c.analysis.base:
+            b0, b1 = p.analysis.base, c.analysis.base
+            if abs(b1 / b0 - 1) >= 0.005:
+                out.append(f"{t}: IV {money(b0)} → {money(b1)} ({pct(b1 / b0 - 1, sign=True)}).")
+        if p.inputs and c.inputs:
+            m0, m1 = p.inputs.primary_method, c.inputs.primary_method
+            if p.inputs.business_type != c.inputs.business_type or m0 != m1:
+                out.append(f"{t}: method {p.inputs.business_type.value} {m0.value if m0 else 'none'} → "
+                           f"{c.inputs.business_type.value} {m1.value if m1 else 'none'}.")
+            if p.inputs.moat != c.inputs.moat:
+                out.append(f"{t}: moat {p.inputs.moat.value} → {c.inputs.moat.value}.")
+        if p.bear and c.bear and p.bear.verdict != c.bear.verdict:
+            v0, v1 = (x.verdict.value.replace("_", " ") for x in (p.bear, c.bear))
+            out.append(f"{t}: red team {v0} → {v1}.")
+        z0 = zones_text(p.levels) if p.levels else ""
+        z1 = zones_text(c.levels) if c.levels else ""
+        if z0 != z1:
+            out.append(f"{t}: add zones {z0 or 'none'} → {z1 or 'none'}.")
+    now = {c.ticker for c in cards}
+    out += [f"{t}: not in this run." for t in by_ticker if t not in now]
+    return out
+
+
+def summary_text(cards: list[Card]) -> str:
+    """A plain-text summary: one line per stock. The skill shows it to the user as it is."""
+    lines = [f"{'STOCK':<7}{'ACTION':<14}{'PRICE':>10}  {'IV BEAR/BASE/BULL':<28}{'VALUE EXIT':>12}  ADD ZONES"]
+    for c in cards:
+        label, reason = action(c)
+        a, lv = c.analysis, c.levels
+        iv = f"{money(a.bear)}/{money(a.base)}/{money(a.bull)}" if a and a.base is not None else "—"
+        exit_ = money(lv.value_exit.price) if lv and lv.value_exit else (
+            f"stop {money(lv.trade.stop)}" if lv and lv.trade else "—")
+        zones = zones_text(lv) if lv and lv.add_zones else "none"
+        lines.append(f"{c.ticker:<7}{label:<14}{money(lv.close) if lv else '—':>10}  {iv:<28}{exit_:>12}  {zones}")
+        lines.append(f"{'':<7}{reason}")
+    return "\n".join(lines)
 
 
 # --- journal ------------------------------------------------------------------------------

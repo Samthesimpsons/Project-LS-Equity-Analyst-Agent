@@ -17,7 +17,7 @@ from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import assess
-from lsea.report import Card, action, load_run, render, write_journal
+from lsea.report import Card, action, changes, load_run, render, write_journal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
@@ -169,7 +169,12 @@ def test_cli_report_writes_the_same_file_twice(tmp_path, capsys):
     first = (run / "report.html").read_text(), (tmp_path / "journal.csv").read_text()
     assert main(["report", str(run)]) == 0
     assert ((run / "report.html").read_text(), (tmp_path / "journal.csv").read_text()) == first
-    assert "3 stock cards" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "3 stock cards" in out
+    # The plain-text summary that the skill shows: one line per stock, numbers from the engine.
+    ma = next(line for line in out.splitlines() if line.startswith("MA "))
+    assert "559.91/607.17/719.28" in ma and "719.28" in ma
+    assert any(line.startswith("ZZZ ") and "NOT ANALYZED" in line for line in out.splitlines())
 
 
 def test_a_card_with_an_unmatched_number_shows_a_warning(tmp_path):
@@ -185,3 +190,49 @@ def test_an_incomplete_folder_is_named(tmp_path, missing):
     (run / "MA" / missing).unlink()
     _, cards = load_run(run)
     assert f"missing {missing}" in cards[0].problem
+
+
+# --- what changed since the last run (plan P11) ---------------------------------------------
+
+
+def test_a_moat_downgrade_since_the_last_run_is_a_thesis_exit(tmp_path):
+    _, old = load_run(make_run(tmp_path / "old"))
+    _, cards = load_run(make_run(tmp_path / "new", MA_INPUTS | {"moat": "narrow"}), previous=old)
+    label, reason = action(cards[0])
+    assert label == "EXIT" and "moat_downgrade" in reason
+    assert any("moat wide → narrow" in c for c in changes(cards, old))
+    _, upgraded = load_run(make_run(tmp_path / "up"), previous=cards)  # narrow → wide is not a downgrade
+    assert "moat_downgrade" not in action(upgraded[0])[1]
+
+
+def test_a_close_below_the_last_trade_stop_forces_a_review(tmp_path):
+    _, cards = load_run(make_run(tmp_path))
+    lv = cards[0].levels.model_dump()
+    trade = {"entry": 640.0, "stop": 600.0, "risk": 40.0, "risk_atr": 1.5, "target": 720.0,
+             "zone": lv["zones"][0], "note": "test"}
+    last = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(lv | {"trade": trade})}))
+    now = Card(**(vars(cards[0]) | {"previous": last}))  # close 573.85 < last stop 600
+    label, reason = action(now)
+    assert label == "REVIEW" and "600.00" in reason and "not a sell signal" in reason
+
+
+def test_changes_list_new_and_gone_stocks_iv_and_verdict(tmp_path):
+    _, old = load_run(make_run(tmp_path / "old"))
+    new = make_run(tmp_path / "new", MA_INPUTS | {"base": MA_INPUTS["base"] | {"stage2": 0.10}})
+    (new / "MA" / "bear.json").write_text(json.dumps(bear() | {"verdict": "thesis_holds"}))
+    snap = json.loads((new / "holdings.json").read_text())
+    snap["positions"] = [p for p in snap["positions"] if p["symbol"] != "YYY"]
+    snap["positions"].append(position(5, "NEW", "us_stock", 50.0, 60.0))
+    (new / "holdings.json").write_text(json.dumps(snap))
+    _, cards = load_run(new, previous=old)
+    text = "\n".join(changes(cards, old))
+    assert "NEW: new in this run." in text and "YYY: not in this run." in text
+    assert "MA: IV 607.17 →" in text and "red team thesis at risk → thesis holds" in text
+    page = render(new, None, cards, changes(cards, old))
+    assert "What changed since the last run" in page and "NEW: new in this run." in page
+
+
+def test_without_a_previous_run_nothing_changes(tmp_path):
+    _, cards = load_run(make_run(tmp_path))
+    assert changes(cards, cards) == []
+    assert action(cards[0])[0] in {"HOLD", "ADD"}
