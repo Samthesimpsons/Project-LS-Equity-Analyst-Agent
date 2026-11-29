@@ -21,7 +21,7 @@ from typing import Self
 
 from pydantic import model_validator
 
-from lsea.contract import BusinessType, Moat, StockAnalysis, Strict
+from lsea.contract import AnalystInputs, BusinessType, Moat, StockAnalysis, Strict
 from lsea.data.edgar import Concept, FinancialHistory
 from lsea.data.prices import Bar
 from lsea.quality import DEBT_TO_EBITDA_MAX, GateName, Status, debt_gates
@@ -64,6 +64,12 @@ TRANCHE = 1 / 3  # plan line 126 [inferred]: one tranche per zone, 1/3 of the ta
 MAX_ADD_ZONES = 3  # plan line 126 [inferred]: at most 3 tranches
 FALL_YEARS = 2  # plan line 128: revenue and OCF fall for 2 years in a row
 FALL_RULE = f"revenue and OCF both fall in each of the last {FALL_YEARS} fiscal years (plan line 128)"
+# [inferred] OCF of a bank or a financial firm holds loan, deposit, and insurance float flows. Net income replaces it.
+INCOME_FALL_RULE = (
+    f"revenue and net income both fall in each of the last {FALL_YEARS} fiscal years (plan line 128; "
+    "net income replaces OCF for banks and financial firms)"
+)
+INCOME_TYPES = frozenset({BusinessType.BANK, BusinessType.FINANCIAL})
 LEVERAGE_RULE = f"Debt/EBITDA above {DEBT_TO_EBITDA_MAX}: the debt gate fails (plan line 128)"
 # Review triggers: plan PM-3 (plan line 156).
 REVIEW_DRAWDOWN = 0.20  # the close is at or below cost x (1 - 0.20)
@@ -470,7 +476,7 @@ def plan_levels(
             reason = "trade mode: cyclical companies are trade only (part-1-notes.md:230, plan decision 11)"
         mode = Mode.TRADE
         trade = _trade(close, atr, zones)
-        thesis = _thesis_exit(history, analysis.inputs.moat)
+        thesis = _thesis_exit(history, analysis.inputs)
     else:
         if analysis.base is None:
             raise ValueError(f"the analysis of {ticker} has no base value")
@@ -484,7 +490,7 @@ def plan_levels(
         value_exit = _value_exit(close, analysis.bull)
         if value_exit is None:
             notes.append("no positive bull value, so no value exit")
-        thesis = _thesis_exit(history, analysis.inputs.moat)
+        thesis = _thesis_exit(history, analysis.inputs)
     return LevelPlan(
         ticker=ticker,
         as_of=cut[-1].day,
@@ -531,15 +537,19 @@ def _value_exit(close: float, bull: float | None) -> ValueExit | None:
     return ValueExit(price=bull, from_close=bull / close - 1, reached=close >= bull, note=VALUE_EXIT)
 
 
-def _thesis_exit(history: FinancialHistory | None, moat: Moat) -> list[Trigger]:
+def _thesis_exit(history: FinancialHistory | None, inputs: AnalystInputs) -> list[Trigger]:
     """The thesis-exit triggers of plan line 128. Code evaluates two. The agent or a later phase checks two."""
+    moat = inputs.moat
+    flow = Concept.NET_INCOME if inputs.business_type in INCOME_TYPES else Concept.OCF
+    name, rule = ("revenue_and_net_income_fall", INCOME_FALL_RULE) if flow is Concept.NET_INCOME else (
+        "revenue_and_ocf_fall", FALL_RULE)
     if history is None:
         code = [
-            Trigger(name=name, status=TriggerStatus.UNKNOWN, rule=rule, values={}, note="no FinancialHistory")
-            for name, rule in (("revenue_and_ocf_fall", FALL_RULE), ("debt_to_ebitda", LEVERAGE_RULE))
+            Trigger(name=n, status=TriggerStatus.UNKNOWN, rule=r, values={}, note="no FinancialHistory")
+            for n, r in ((name, rule), ("debt_to_ebitda", LEVERAGE_RULE))
         ]
     else:
-        code = [_falls(history), _leverage(history)]
+        code = [_falls(history, flow, name, rule), _leverage(history)]
     return code + [
         Trigger(
             name="moat_downgrade", status=TriggerStatus.AGENT_CHECK, rule="the moat rank falls (plan line 128)",
@@ -553,12 +563,12 @@ def _thesis_exit(history: FinancialHistory | None, moat: Moat) -> list[Trigger]:
     ]
 
 
-def _falls(history: FinancialHistory) -> Trigger:
+def _falls(history: FinancialHistory, flow: Concept, name: str, rule: str) -> Trigger:
     fy = max(f.fy for facts in history.series.values() for f in facts)
     years = range(fy - FALL_YEARS, fy + 1)
     values: dict[str, float] = {}
     fell: dict[Concept, bool | None] = {}
-    for concept in (Concept.REVENUE, Concept.OCF):
+    for concept in (Concept.REVENUE, flow):
         series = {f.fy: f.value / MILLION for f in history.series.get(concept, [])}
         known = [series.get(y) for y in years]
         values |= {f"{concept}_fy{y}": series[y] for y in years if y in series}
@@ -569,7 +579,7 @@ def _falls(history: FinancialHistory) -> Trigger:
     else:
         status = TriggerStatus.TRIGGERED if all(fell.values()) else TriggerStatus.CLEAR
         note = f"FY{fy - FALL_YEARS}-FY{fy}, millions"
-    return Trigger(name="revenue_and_ocf_fall", status=status, rule=FALL_RULE, values=values, note=note)
+    return Trigger(name=name, status=status, rule=rule, values=values, note=note)
 
 
 def _leverage(history: FinancialHistory) -> Trigger:

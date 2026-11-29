@@ -276,9 +276,11 @@ def debt_gates(history: FinancialHistory) -> dict[GateName, Gate]:
     [inferred] edge cases: no interest expense passes debt servicing and interest coverage. No debt passes
     Debt/EBITDA. OCF <= 0 with interest fails debt servicing. EBITDA <= 0 with debt fails Debt/EBITDA.
     Current liabilities <= 0 give "unknown".
+    Debt/EBITDA adds finance lease liabilities to the debt, as the valuation does (data/fundamentals.py).
     """
     table = _table(history)
     fy = _latest(table)
+    leases = table.get(Concept.FINANCE_LEASES, {}).get(fy)
     specs = {
         GateName.CURRENT_RATIO: ((Concept.CURRENT_ASSETS, Concept.CURRENT_LIABILITIES), _current_ratio),
         GateName.DEBT_SERVICING: ((Concept.INTEREST_EXPENSE, Concept.OCF), _debt_servicing),
@@ -294,7 +296,13 @@ def debt_gates(history: FinancialHistory) -> dict[GateName, Gate]:
         if gone := [k for k in values if k not in inputs]:
             status, value, note = Status.UNKNOWN, None, f"no FY{fy} value for {', '.join(gone)}"
         else:
-            status, value, note = measure(*inputs.values())
+            args = list(inputs.values())
+            if name is GateName.DEBT_TO_EBITDA and leases:
+                args[0] += leases
+            status, value, note = measure(*args)
+            if name is GateName.DEBT_TO_EBITDA and leases:
+                inputs["finance_leases"] = leases
+                note += f"; debt includes finance lease liabilities of {leases:,.0f}"
         gates[name] = Gate(status=status, value=value, rule=GATE_RULES[name], inputs=inputs, note=note)
     return gates
 

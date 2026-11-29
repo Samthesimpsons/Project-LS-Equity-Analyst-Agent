@@ -255,10 +255,10 @@ After the user decisions (2026-11-29):
 
 Open points:
 - JPM book value per share uses diluted average shares, so it is about 3% below the company figure (126.99, year-end shares). The P/B history uses the same basis.
-- The Debt/EBITDA gate and the thesis exit use SEC debt without finance leases.
+- Fixed 2026-11-29: the Debt/EBITDA gate and the thesis exit now add finance leases (MSFT 0.56 with 66,594 of leases; ORCL 4.86).
 - MA has only a generic `Investments` tag (332) for short-term investments. The engine leaves it out, with a flag.
 - In a sharp fall, the nearest intact zone can be far below the price (MU: stop 187.86 at a close of 646.95). The report then skips the trade.
-- The revenue-and-OCF exit means little for a bank.
+- Fixed 2026-11-29: for `bank` and `financial`, net income replaces OCF in the revenue exit (`revenue_and_net_income_fall`).
 - No field for pending share issues (META plans equity sales). The dilution flag uses history only.
 - The `moat_downgrade` baseline is the analyst's moat until P11 gives a run-to-run diff.
 

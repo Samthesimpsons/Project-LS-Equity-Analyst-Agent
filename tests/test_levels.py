@@ -73,9 +73,15 @@ def series(*points: float) -> list[Bar]:
 
 
 def analysis(
-    base: float | None, bull: float | None = None, moat: str = "wide", outside: bool = False, cyclical: bool = False
+    base: float | None, bull: float | None = None, moat: str = "wide", outside: bool = False, cyclical: bool = False,
+    business: str | None = None,
 ):
     data = MA_INPUTS | {"ticker": "TEST", "moat": moat}
+    if business == "bank":
+        data |= {"business_type": "bank", "primary_method": "Mean P/B", "discount_rate": None,
+                 "bear": None, "base": None, "bull": None}
+    if business == "financial":
+        data |= {"business_type": "financial", "primary_method": "DNI-20"}
     if outside:
         data |= {"business_type": "outside_method", "primary_method": None, "discount_rate": None,
                  "bear": None, "base": None, "bull": None}
@@ -453,6 +459,22 @@ def test_thesis_exit_triggers_from_the_financial_history():
     assert exits(gap)["revenue_and_ocf_fall"] is TriggerStatus.UNKNOWN
     no_history = plan(series(*SUPPORT), analysis=analysis(base=100.0)).thesis_exit
     assert {t.status for t in no_history[:2]} == {TriggerStatus.UNKNOWN}
+
+
+@pytest.mark.parametrize("business", ["bank", "financial"])
+def test_banks_and_financial_firms_use_net_income_in_place_of_ocf(business):
+    """OCF of a bank or an insurer holds loan, deposit, and float flows: it means little (plan P6 open point)."""
+    def statuses(company):
+        result = plan(series(*SUPPORT), analysis=analysis(base=100.0, business=business), history=history(company))
+        return {t.name: t for t in result.thesis_exit}
+
+    falling = FALLING | {Concept.OCF: {2023: 50, 2024: 60, 2025: 70}, Concept.NET_INCOME: {2023: 20, 2024: 15, 2025: 10}}
+    trigger = statuses(falling)["revenue_and_net_income_fall"]
+    assert trigger.status is TriggerStatus.TRIGGERED and "net income" in trigger.rule
+    assert trigger.values["net_income_fy2025"] == 10
+    steady = falling | {Concept.NET_INCOME: {2023: 20, 2024: 15, 2025: 16}}
+    assert statuses(steady)["revenue_and_net_income_fall"].status is TriggerStatus.CLEAR
+    assert "revenue_and_ocf_fall" not in statuses(steady)
 
 
 # --- contract and errors ------------------------------------------------------------------

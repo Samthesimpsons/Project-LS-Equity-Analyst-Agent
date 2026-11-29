@@ -330,6 +330,16 @@ def test_fcf_conversion_is_unknown_when_net_income_is_not_positive():
     assert (flag.raised, flag.value) == (None, None) and "net income" in flag.note
 
 
+@pytest.mark.parametrize("leases, status", [(2000, Status.PASS), (2100, Status.FAIL)])
+def test_debt_to_ebitda_adds_finance_lease_liabilities_as_the_valuation_does(leases, status):
+    """MSFT has 66.6 billion of finance leases. fundamentals.json debt includes them; the gate left them out."""
+    gate = debt_gates(history(finance_leases={LATEST: leases}))[GateName.DEBT_TO_EBITDA]
+    ebitda = 0.28 * grow(1000)[LATEST]  # operating income 25% + D&A 3% of revenue
+    assert gate.status is status and gate.value == pytest.approx((300 + leases) / ebitda)
+    assert gate.inputs["finance_leases"] == leases and "finance lease" in gate.note
+    assert "finance_leases" not in debt_gates(history())[GateName.DEBT_TO_EBITDA].inputs
+
+
 # --- business type ------------------------------------------------------------------------
 
 
