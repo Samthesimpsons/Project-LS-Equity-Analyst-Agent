@@ -20,7 +20,7 @@ Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs`
 | `temporary_capex` | OCF is consistent, but a temporary CapEx jump lowers FCF | DFCF-20 on OCF − mean CapEx of the last 5 years |
 | `consistent_ocf` | OCF is consistent, CapEx is not, and OCF is close to net income | DCF-20 |
 | `consistent_earnings` | Net income is positive and stable, with a stable P/E history | Mean P/E |
-| `cyclical` | Profits follow a cycle: losses or large swings in OCF, or a commodity or capital-spending industry. A net income swing from a one-off item (a tax charge, an impairment) is not a cycle. | Mean P/E or mean P/S |
+| `cyclical` | Profits follow a cycle: losses or large swings in OCF, or a commodity or capital-spending industry. A net income swing from a one-off item (a tax charge, an impairment) is not a cycle. | Normalized P/E; mean P/B with more than 2 loss years in 10 |
 | `financial` | Insurers, asset managers, credit card firms without consistent FCF | DNI-20 |
 | `bank` | Banks | Mean P/B |
 | `unprofitable_growth` | Revenue grows, profits are not yet consistent | Mean P/S |
@@ -29,14 +29,20 @@ Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs`
 - `quality.json` → `suggestion` gives a data-based suggestion with reasons. It is advice, not a decision. If you choose a different type, say why in `method_reason`.
 - DFCF-Terminal, PSG, and PEG are never primary. DFCF-Terminal and PSG are not validated.
 - Read `fundamentals.json` → `flags`. A flag can block a method (for example, CapEx is missing for recent years). Then choose another method or `outside_method`, and name the flag in `method_reason`.
-- **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then use mean P/S for a cyclical.
+- **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then mean P/E does not fit.
 - **A mean multiple needs a stable history** (`part-2-notes.md:90`). `analysis.json` → `notes` (and the note of a secondary value) says when the mean multiple of the last 5 years is 1.3 times or more the mean of the 5 years before. Then the base value assumes that the higher multiple lasts. Say in `method_reason` why it lasts, or lower the moat and the confidence of the thesis. The bear analyst checks this point.
 - **PEG cross-check:** `analysis.json` → `secondary` has a PEG value from the historical EPS growth (`fundamentals.json` → `eps_growth`, capped at 25%). It is history, not a forecast. Use it as context only. A PEG value far below the primary value means the price needs more growth than the company had.
-- **Cyclical:** Adam flags cyclical and loss-making companies as "trade only" (`part-1-notes.md:230`). Mean P/S on peak-cycle sales overstates the value. Say where the cycle is in `variant_view`, for example margins against their history. The engine gives a cyclical trade-mode levels: a stop and a target, no value-based add zones (plan decision 11).
+- **Cyclical** (plan decision 17): value the company on mid-cycle earnings, not on current earnings or sales.
+  - `quality.json` → `suggestion` names the method from the loss years. With at most 2 loss years in 10, use normalized P/E. With more, use mean P/B.
+  - Normalized P/E = the median net margin of 10 years × the latest sales per share × the median positive P/E of 10 years. Bear and bull use the lower and upper quartile of the margins.
+  - `analysis.json` → `notes` gives the latest net margin against the median. A latest margin far above the median means that the price assumes peak earnings last. Say where the cycle is in `variant_view`.
+  - If you think that the margin rose for a structural reason, cite the evidence in `variant_view`. The value still uses the 10-year median. The bear analyst checks the claim.
+  - The margin of safety is 30% for any moat, because the cycle can cut the earnings.
 - **Temporary CapEx** `[inferred]`: the method assumes that CapEx falls back to the 5-year mean (`part-2-notes.md:101`). Check the guidance and the purchase commitments in the latest 10-Q or 10-K:
   - CapEx levels off or falls within the next fiscal year: use `temporary_capex`.
   - CapEx rises next year, and the company guides it to level off after that: use `temporary_capex` with a lower base growth, and add a kill criterion "CapEx rises again in the year after next".
-  - CapEx rises for 2 years or more, or the company gives no sign that it will level off: use `outside_method`.
+  - CapEx rises for 2 years or more, or the company gives no sign that it will level off: `temporary_capex` does not fit. Use `quality.json` → `suggestion.fallback`, the next type in the order (usually `consistent_earnings` with mean P/E). Use `outside_method` only when the fallback is `outside_method` (plan decision 17).
+  - With the fallback, add a kill criterion that tests the return on the new CapEx, for example "operating income falls for 2 years in a row while CapEx rises". Depreciation lags CapEx, so earnings can look better than the cash flows for some years.
   - Count the years from the first fiscal year after the latest 10-K. "Guidance comes on the next call" is no sign.
   - Compare guidance with the engine CapEx (purchases of property and equipment). If the guidance also includes finance leases, say so in `method_reason`.
   - Do not use `consistent_ocf` instead: DCF-20 ignores CapEx.
@@ -112,5 +118,5 @@ Source: plan §3.4, PM-3, LS-6. `levels.json` holds the results.
 - The `moat_downgrade` trigger has status `agent_check`. The bear analyst decides it and says so in a point. The baseline is the moat in `inputs.json`: the trigger is met when the evidence supports a lower moat than the analyst gives. With moat `none`, it cannot fire.
 - The report also compares the moat with the last run (plan P11). A lower moat than in the last run fires the trigger, and the action becomes EXIT.
 - Review triggers: −20% from cost, or −15% against SPY. A review trigger forces a new deep dive. It is not a sell signal.
-- Trade mode (`outside_method` and `cyclical`): a stop and a target, plus the thesis-exit triggers. For a held position, a close below the stop forces a new deep dive. It is not a sell signal (plan decision 12).
+- Stop-managed (`outside_method` only): a stop and a target, plus the thesis-exit triggers. It has no add zones, so it never gets ADD. For a held position, a close below the stop forces a new deep dive. It is not a sell signal (plan decision 12).
 - With no intact zone below the close, the stop is the volatility stop: 2 × ATR below the close. A trade is a new entry only when a support zone lies below the close and the risk is at most 2 × ATR (`levels.json` → `trade.zone`, `trade.risk_atr`).

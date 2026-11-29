@@ -27,7 +27,7 @@ The portfolio is long-only. The `lsea` engine computes every number. The agents 
    - price; intrinsic value range (bear, base, bull; the final IV is the base value); price ÷ IV; implied growth;
    - exit: the value exit (sell at or above the bull value) and each thesis-exit trigger with its status;
    - add: the margin-of-safety price and each add zone with its tranche, or the reason for no add;
-   - trade mode instead (`outside_method` or cyclical): the stop and the target;
+   - stop-managed instead (`outside_method`): the stop and the target;
    - review triggers that fire; trend (52-week high distance, clear downtrend);
    - analyst method and moat; bear verdict and its top point;
    - data flags that limit the result.

@@ -62,11 +62,11 @@ runs/journal.csv       one row per stock per run
 
 | File in `<TICKER>/` | Written by | Content |
 |---|---|---|
-| `fundamentals.json` | engine | Price, shares, debt, cash, cash flows, EPS and its 5-year growth, 10 years of P/E, P/S, and P/B, sources, data flags |
-| `quality.json` | engine | Debt checks, quality ranks, earnings-quality flags, suggested business type |
+| `fundamentals.json` | engine | Price, shares, debt, cash, cash flows, EPS and its 5-year growth, 10 years of P/E, P/S, P/B, and net margin, sources, data flags |
+| `quality.json` | engine | Debt checks, quality ranks, earnings-quality flags, suggested business type (with a fallback type when CapEx does not level off) |
 | `inputs.json` | analyst | Business type, method, growth scenarios, discount rate, moat, thesis, catalysts, kill criteria, sources |
-| `analysis.json` | engine | IV range (bear, base, bull), price ÷ IV, implied growth, sensitivity grid, cross-checks (mean multiples, PEG), engine notes |
-| `levels.json` | engine | Support zones, trend, add zones, value exit, thesis-exit and review triggers, trade stop and target |
+| `analysis.json` | engine | IV range (bear, base, bull), price ÷ IV, implied growth, sensitivity grid, cross-checks (mean multiples, normalized P/E, PEG), engine notes |
+| `levels.json` | engine | Support zones, trend, add zones, value exit, thesis-exit and review triggers, stop and target of a stop-managed stock |
 | `bear.json` | red team | Verdict, summary, and points with severity and sources |
 | `refused.txt` | skill | The reason that the engine cannot analyze the stock |
 
@@ -93,13 +93,15 @@ The preview never writes `report.html` or the journal.
 
 The engine gives each stock one action. The first rule that matches wins:
 
-1. **NOT ANALYZED**: the data failed, or a file is missing.
+1. **NOT ANALYZED**: the data failed, or a file is missing. "Rerun needed" means that a file from the run breaks a rule that changed after the run.
 2. **EXIT**: a thesis-exit trigger fired, the red team finds the thesis broken, or the price is at or above the bull value. A stock that you do not hold gets WAIT.
-3. **TRADE MODE**: the stock is cyclical, or no method fits. The card gives a stop and a target. "No new entry" means that no support lies below the price, or the risk is above 2 × ATR.
-4. **ADD**: the price is in an add zone. Add zones are support zones below base value × (1 − margin of safety). The margin is 15% for a wide moat and 30% for other moats.
+3. **STOP-MANAGED**: no method fits (`outside_method`), so the stock has no value. The card gives a stop and a target. It never gets ADD. "No new entry" means that no support lies below the price, or the risk is above 2 × ATR.
+4. **ADD**: the price is in an add zone. Add zones are support zones below base value × (1 − margin of safety). The margin is 15% for a wide moat and 30% for other moats. A cyclical stock always uses 30%.
 5. **HOLD** or **WAIT**: no rule above matches.
 
-The final IV is the base value. Thesis-exit triggers:
+The final IV is the base value. A cyclical stock uses normalized P/E: the median net margin of 10 years × the latest sales per share × the median P/E of 10 years. With more than 2 loss years in 10, it uses mean P/B.
+
+Thesis-exit triggers:
 - Revenue and operating cash flow fall 2 years in a row. Banks and insurers use net income.
 - Debt/EBITDA is above 3.
 - The moat is lower than in the last run.
@@ -123,10 +125,10 @@ poe dev-html               # report preview with mock data on 127.0.0.1
 
 | Path | Content |
 |---|---|
-| `src/lsea/valuation.py` | Valuation methods: DFCF-20, DCF-20, DNI-20, mean P/E, P/S, P/B, and PEG. DFCF-Terminal and PSG are not validated. |
+| `src/lsea/valuation.py` | Valuation methods: DFCF-20, DCF-20, DNI-20, mean P/E, P/S, P/B, normalized P/E, and PEG. DFCF-Terminal and PSG are not validated. |
 | `src/lsea/data/` | SEC EDGAR, Yahoo Finance, and the cache |
 | `src/lsea/quality.py` | Debt checks, ranks, earnings flags, business-type suggestion |
-| `src/lsea/levels.py` | Support zones, add zones, exits, triggers, trade mode |
+| `src/lsea/levels.py` | Support zones, add zones, exits, triggers, stop-managed plans |
 | `src/lsea/report.py` | Report, actions, and journal |
 | `src/lsea/provenance.py` | Number-source check for the agent text |
 | `docs/plans/portfolio-review-workflow-plan.md` | Plan, decisions, and phase results |
