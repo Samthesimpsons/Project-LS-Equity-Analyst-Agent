@@ -1,0 +1,115 @@
+# LS Equity Analyst Agent
+
+A Claude Code workflow for long-only stock analysis. It reads the US stocks in an IBKR account and adds the stocks that you name. For each stock, it gives an intrinsic value (IV) range, when to exit, and where to add. The output is one HTML report.
+
+The workflow never trades. It is decision support, not advice.
+
+## Setup
+
+1. Install the dependencies: `uv sync`.
+2. Put your SEC contact in `.env`: `SEC_USER_AGENT=Your Name you@example.com`. SEC EDGAR requires it, and the engine stops without it.
+3. Turn on the pre-commit check: `git config core.hooksPath .githooks`. It blocks `runs/`, `.env`, holdings files, and IBKR account IDs.
+4. Sign in to IBKR when Claude Code asks. `.mcp.json` requests only the `mcp.read` scope.
+
+## Run
+
+```
+/portfolio-review [TICKERS OR COMPANY NAMES] [--rate PERCENT] [--only TICKER,TICKER]
+/stock-deep-dive TICKER [--cost PRICE] [--rate PERCENT]
+```
+
+- `/portfolio-review` analyzes your US stock holdings and the stocks that you add, for example `/portfolio-review INTU, Coca-Cola`. Without names, it asks you.
+- `--rate` replaces the default discount rate (8%).
+- `--only` limits the run to some holdings.
+- `/stock-deep-dive` analyzes one stock.
+
+## Roles
+
+| Part | Job |
+|---|---|
+| `lsea` engine (`src/lsea/`) | Gets the data and computes every number: values, levels, triggers, and actions. |
+| `equity-analyst` agent | Researches the business. Chooses the business type, method, growth scenarios, discount rate, and moat. Writes the thesis and kill criteria. |
+| `bear-analyst` agent | Red team. Finds the strongest case against the stock and gives a verdict. |
+| Skills (`.claude/skills/`) | Run the steps in order and check each output. |
+
+The agents write judgment only. The rules for the agents are in `.claude/skills/stock-deep-dive/references/rules.md`.
+
+Data sources: IBKR positions (read-only), SEC EDGAR annual 10-K data and SIC codes, and Yahoo Finance daily prices. The engine caches SEC data for 7 days and prices for 1 day in `.cache/`.
+
+## Steps of `/portfolio-review`
+
+1. Read the IBKR positions into `holdings.json`. `lsea check-snapshot` checks them against the broker totals.
+2. Select the US stocks and their cost (`lsea us-stocks`).
+3. Ask for added stocks. `lsea resolve` finds the ticker for each name. If a name has more than one match, you choose.
+4. Get the data for each stock (`lsea fundamentals`, `lsea quality`).
+5. Start one `equity-analyst` agent per stock, in parallel. Each agent runs `lsea analyze`.
+6. Compute the levels for each stock (`lsea levels`).
+7. Start one `bear-analyst` agent per stock, in parallel.
+8. Check that each number in the agent text comes from an engine file or a cited source (`lsea provenance`). A failure gets one fix round.
+9. Write the report and compare it with the last run (`lsea report --previous`).
+
+Each stock uses 2 agents. A run with 5 stocks takes about 15 minutes.
+
+## Outputs
+
+```
+runs/<date>/
+├── holdings.json      IBKR snapshot
+├── report.html        the report
+└── <TICKER>/          one folder per stock
+runs/journal.csv       one row per stock per run
+```
+
+| File in `<TICKER>/` | Written by | Content |
+|---|---|---|
+| `fundamentals.json` | engine | Price, shares, debt, cash, cash flows, EPS and its 5-year growth, 10 years of P/E, P/S, and P/B, sources, data flags |
+| `quality.json` | engine | Debt checks, quality ranks, earnings-quality flags, suggested business type |
+| `inputs.json` | analyst | Business type, method, growth scenarios, discount rate, moat, thesis, catalysts, kill criteria, sources |
+| `analysis.json` | engine | IV range (bear, base, bull), price ÷ IV, implied growth, sensitivity grid, cross-checks (mean multiples, PEG), engine notes |
+| `levels.json` | engine | Support zones, trend, add zones, value exit, thesis-exit and review triggers, trade stop and target |
+| `bear.json` | red team | Verdict, summary, and points with severity and sources |
+| `refused.txt` | skill | The reason that the engine cannot analyze the stock |
+
+`report.html` works offline. It has a summary table, the changes since the last run, one card per stock (holdings, then added stocks), and the method notes. The claude.ai page is published only on request.
+
+## Actions
+
+The engine gives each stock one action. The first rule that matches wins:
+
+1. **NOT ANALYZED**: the data failed, or a file is missing.
+2. **EXIT**: a thesis-exit trigger fired, the red team finds the thesis broken, or the price is at or above the bull value. A stock that you do not hold gets WAIT.
+3. **TRADE MODE**: the stock is cyclical, or no method fits. The card gives a stop and a target. "No new entry" means that no support lies below the price, or the risk is above 2 × ATR.
+4. **ADD**: the price is in an add zone. Add zones are support zones below base value × (1 − margin of safety). The margin is 15% for a wide moat and 30% for other moats.
+5. **HOLD** or **WAIT**: no rule above matches.
+
+The final IV is the base value. Thesis-exit triggers:
+- Revenue and operating cash flow fall 2 years in a row. Banks and insurers use net income.
+- Debt/EBITDA is above 3.
+- The moat is lower than in the last run.
+
+A review trigger adds a note, not a sell signal. The review triggers are −20% from cost, −15% against SPY, and a close below the last trade stop.
+
+## Safety
+
+- IBKR access is read-only. `.claude/settings.json` denies the IBKR order and account-change tools.
+- `runs/`, `.env`, and `.cache/` stay out of git.
+- The workflow never prints or writes the IBKR account ID.
+
+## Development
+
+```
+uv run pytest              # offline tests
+uv run pytest -m live -s   # tests that download from SEC EDGAR and Yahoo Finance
+uv run lsea --help         # engine commands
+```
+
+| Path | Content |
+|---|---|
+| `src/lsea/valuation.py` | Valuation methods: DFCF-20, DCF-20, DNI-20, mean P/E, P/S, P/B, and PEG. DFCF-Terminal and PSG are not validated. |
+| `src/lsea/data/` | SEC EDGAR, Yahoo Finance, and the cache |
+| `src/lsea/quality.py` | Debt checks, ranks, earnings flags, business-type suggestion |
+| `src/lsea/levels.py` | Support zones, add zones, exits, triggers, trade mode |
+| `src/lsea/report.py` | Report, actions, and journal |
+| `src/lsea/provenance.py` | Number-source check for the agent text |
+| `docs/plans/portfolio-review-workflow-plan.md` | Plan, decisions, and phase results |
+| `docs/` (other folders) | Method notes and source transcripts |
