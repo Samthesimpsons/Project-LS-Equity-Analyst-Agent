@@ -33,11 +33,18 @@ class Mock:
     points: list[float] = field(default_factory=lambda: list(BASE))
     cost: float | None = None  # a holding when set, else an added stock
     inputs: dict = field(default_factory=dict)  # changes to the Mastercard inputs
+    fund: dict = field(default_factory=dict)  # changes to the Mastercard fundamentals
     verdict: str = "thesis_at_risk"
     refused: str = ""  # the stock is not analyzed: the error of `lsea fundamentals`
 
 
-OUTSIDE = {"business_type": "outside_method", "primary_method": None, "discount_rate": None}
+OUTSIDE = {"business_type": "outside_method", "primary_method": None, "discount_rate": None,
+           "method_reason": "Mock. No method fits, so the stock is stop-managed."}
+CYCLICAL = {"business_type": "cyclical", "primary_method": "Normalized P/E", "discount_rate": None,
+            "method_reason": "Mock. Profits follow a cycle, so the value uses mid-cycle earnings."}
+# 10 years of a cycle: median margin 41%, median positive P/E 25. Value 0.41 x 60 x 25 = 615.
+CYCLE = {"margin_history": [0.30, 0.42, 0.36, 0.45, 0.38, 0.40, 0.47, 0.35, 0.44, 0.48],
+         "pe_history": [18, 30, 22, 35, -1, 25, 20, 28, 24, 26], "sales_per_share": 60.0}
 
 CURRENT = [
     Mock("HOLD", "Mock Hold Corp", cost=500.0,
@@ -47,6 +54,7 @@ CURRENT = [
     Mock("MOAT", "Mock Moat Loss Inc.", cost=530.0, inputs={"moat": "narrow"}),  # wide in the last run
     Mock("ADDZ", "Mock Add Zone Corp", BASE[:-1] + [ADD_CLOSE], cost=480.0),
     Mock("TRDE", "Mock Outside Method Ltd.", BASE[:-1] + [TRADE_CLOSE], cost=400.0, inputs=OUTSIDE),
+    Mock("CYCL", "Mock Cyclical Steel Inc.", cost=450.0, inputs=CYCLICAL, fund=CYCLE),
     Mock("FALL", "Mock Falling Price Inc.", BASE[:-1] + [470.0], cost=640.0, inputs=OUTSIDE),
     Mock("NOPE", "", cost=90.0, refused="NOPE: FY2025 forms ['20-F']. v1 analyzes only 10-K filers."),
     Mock("WAIT", "Mock Watchlist Co."),
@@ -108,7 +116,7 @@ def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
         if m.refused:
             (folder / "refused.txt").write_text(m.refused)
             continue
-        f = fund.model_copy(update={"ticker": m.ticker, "price": close})
+        f = fund.model_copy(update={"ticker": m.ticker, "price": close} | m.fund)
         inputs = AnalystInputs.model_validate(base_inputs | {"ticker": m.ticker} | m.inputs)
         analysis = analyze(f, inputs)
         levels = plan_levels(m.ticker, b, b[-1].day, analysis=analysis, history=history, cost=m.cost)
