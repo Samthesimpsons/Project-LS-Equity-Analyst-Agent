@@ -79,6 +79,8 @@ runs/journal.csv       one row per stock per run
 
 Without JavaScript, the report shows all the details in one column. The claude.ai page is published only on request.
 
+`poe dev-html` serves the report of the latest `runs/<date>/` folder on 127.0.0.1. Each browser refresh renders the report again from the current code. It never writes `report.html` or the journal. Options: `--run FOLDER` and `--port N` (default 8000; a busy port gets a free one).
+
 ## Actions
 
 The engine gives each stock one action. The first rule that matches wins:
@@ -108,6 +110,7 @@ A review trigger adds a note, not a sell signal. The review triggers are −20% 
 uv run pytest              # offline tests
 uv run pytest -m live -s   # tests that download from SEC EDGAR and Yahoo Finance
 uv run lsea --help         # engine commands
+poe dev-html               # report preview of the latest run on 127.0.0.1
 ```
 
 | Path | Content |

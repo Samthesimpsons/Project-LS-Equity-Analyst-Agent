@@ -12,7 +12,10 @@ dependencies = [
 lsea = "lsea.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "poethepoet>=0.49.0",
+    "pytest>=8",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -26,3 +29,7 @@ testpaths = ["tests"]
 # Tests marked live download from SEC EDGAR and Yahoo Finance. Run them with: uv run pytest -m live -s
 addopts = "-m 'not live'"
 markers = ["live: downloads from SEC EDGAR and Yahoo Finance"]
+
+[tool.poe.tasks.dev-html]
+cmd = "python scripts/dev_html.py"
+help = "Serve a live preview of the report of the latest run on 127.0.0.1"
