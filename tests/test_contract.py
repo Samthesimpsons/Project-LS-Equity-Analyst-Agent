@@ -193,6 +193,22 @@ def test_cli_analyze_discount_rate_override_changes_only_the_rate(tmp_path, caps
     assert "uses no discount rate" in capsys.readouterr().err
 
 
+def test_cli_us_stocks_lists_only_us_stocks_with_cost_and_ticker(tmp_path, capsys):
+    # Plan decision 14: the holdings give the US stocks to analyze. ETFs and SG stocks are not analyzed.
+    data = snapshot()
+    data["positions"].append({"contract_id": 4, "symbol": "BRK B", "kind": "us_stock", "quantity": 1, "currency": "USD",
+                              "market_price": 500.0, "market_value": 500.0, "average_price": 450.0,
+                              "unrealized_pnl": 50.0})
+    data["gross_position_value"] = 3900.0 + 500.0 * 1.3
+    path_ = tmp_path / "holdings.json"
+    path_.write_text(json.dumps(data))
+    assert main(["us-stocks", str(path_)]) == 0
+    assert json.loads(capsys.readouterr().out) == [
+        {"symbol": "AAA", "ticker": "AAA", "cost": 90.0},
+        {"symbol": "BRK B", "ticker": "BRK-B", "cost": 450.0},
+    ]
+
+
 def test_cli_check_snapshot_fails_with_exit_code_1(tmp_path, capsys):
     bad = tmp_path / "holdings.json"
     bad.write_text(json.dumps(snapshot(gross_position_value=5000.0)))

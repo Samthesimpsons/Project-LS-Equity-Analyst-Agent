@@ -1,13 +1,15 @@
 """Command line: uv run lsea <command>."""
 
 import argparse
+import json
+import re
 import sys
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from lsea.analysis import analyze
-from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, StockAnalysis
+from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, StockAnalysis
 from lsea.data.cache import DataError
 from lsea.data.edgar import load_history, load_industry
 from lsea.data.fundamentals import load_fundamentals
@@ -30,6 +32,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--discount-rate", type=float, help="Use this rate instead of the analyst rate, e.g. 0.06.")
     c = sub.add_parser("check-snapshot", help="Validate a holdings snapshot against the broker totals.")
     c.add_argument("path", type=Path)
+    us = sub.add_parser("us-stocks", help="List the US stocks of a holdings snapshot with their cost (JSON).")
+    us.add_argument("path", type=Path)
     f = sub.add_parser("fundamentals", help="Load Fundamentals for a ticker from SEC EDGAR and Yahoo Finance.")
     f.add_argument("ticker")
     f.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
@@ -86,6 +90,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(findings)} numbers: {len(findings) - len(unmatched)} matched or cited, {len(unmatched)} unmatched")
             if unmatched:
                 return 1
+        elif args.command == "us-stocks":
+            snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
+            print(json.dumps([
+                {"symbol": p.symbol, "ticker": re.sub(r"[ .]", "-", p.symbol), "cost": p.average_price}
+                for p in snap.positions if p.kind is Kind.US_STOCK
+            ], indent=2))
         else:
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             kinds = sorted({p.kind.value for p in snap.positions})

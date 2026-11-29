@@ -29,13 +29,13 @@ class Strict(BaseModel):
 
 
 class Kind(StrEnum):
-    """How the report treats a position. Source: plan Part 5, decisions 7 and 8."""
+    """How the workflow treats a position. Source: plan Part 5, decision 14 (stock analysis only)."""
 
     US_STOCK = "us_stock"  # full analysis
-    INDEX_ETF = "index_etf"  # core card: look-through, index valuation, price levels
-    THEMATIC_ETF = "thematic_etf"  # thematic and country ETFs: price levels and trend only
-    SG_STOCK = "sg_stock"  # portfolio totals only
-    OTHER = "other"  # portfolio totals only
+    INDEX_ETF = "index_etf"  # not analyzed; counts in the snapshot totals only
+    THEMATIC_ETF = "thematic_etf"  # not analyzed; counts in the snapshot totals only
+    SG_STOCK = "sg_stock"  # not analyzed; counts in the snapshot totals only
+    OTHER = "other"  # not analyzed; counts in the snapshot totals only
 
 
 class Position(Strict):
