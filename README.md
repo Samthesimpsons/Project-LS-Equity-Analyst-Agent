@@ -79,7 +79,15 @@ runs/journal.csv       one row per stock per run
 
 Without JavaScript, the report shows all the details in one column. The claude.ai page is published only on request.
 
-`poe dev-html` serves the report of the latest `runs/<date>/` folder on 127.0.0.1. Each browser refresh renders the report again from the current code. It never writes `report.html` or the journal. Options: `--run FOLDER` and `--port N` (default 8000; a busy port gets a free one).
+`poe dev-html` serves a report preview on 127.0.0.1:
+
+- Without options, it shows a mock run from `scripts/mock_run.py`. The made-up stocks show each action and each card state.
+- `--run runs/<date>` shows a real run folder.
+- Each page load renders the report in a new process from the current code.
+- The open page reloads when a file in `src/lsea/`, `scripts/`, or `tests/fixtures/` changes.
+- `--port N` sets the first port to try (default 8000). A busy port moves to the next one.
+
+The preview never writes `report.html` or the journal.
 
 ## Actions
 
@@ -110,7 +118,7 @@ A review trigger adds a note, not a sell signal. The review triggers are −20% 
 uv run pytest              # offline tests
 uv run pytest -m live -s   # tests that download from SEC EDGAR and Yahoo Finance
 uv run lsea --help         # engine commands
-poe dev-html               # report preview of the latest run on 127.0.0.1
+poe dev-html               # report preview with mock data on 127.0.0.1
 ```
 
 | Path | Content |

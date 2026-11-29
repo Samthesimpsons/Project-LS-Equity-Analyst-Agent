@@ -32,4 +32,4 @@ markers = ["live: downloads from SEC EDGAR and Yahoo Finance"]
 
 [tool.poe.tasks.dev-html]
 cmd = "python scripts/dev_html.py"
-help = "Serve a live preview of the report of the latest run on 127.0.0.1"
+help = "Serve a live report preview on 127.0.0.1: mock data, or a real run with --run"
