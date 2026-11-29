@@ -62,9 +62,12 @@ class Concept(StrEnum):
     FINANCE_LEASES = "finance_leases"  # finance lease liabilities, current + noncurrent
     LONG_TERM_INVESTMENTS = "long_term_investments"  # marketable debt securities, noncurrent
     PREFERRED_STOCK = "preferred_stock"  # carrying value of preferred stock in equity
+    GROSS_PROFIT = "gross_profit"  # for the Piotroski F-Score; many services firms and banks report none
 
 
-OPTIONAL = frozenset({Concept.FINANCE_LEASES, Concept.LONG_TERM_INVESTMENTS, Concept.PREFERRED_STOCK})
+OPTIONAL = frozenset({
+    Concept.FINANCE_LEASES, Concept.LONG_TERM_INVESTMENTS, Concept.PREFERRED_STOCK, Concept.GROSS_PROFIT,
+})
 
 
 # Ordered candidates per concept and taxonomy. The order comes from the 10 test tickers (P3 live check).
@@ -146,6 +149,7 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
             "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
             "PreferredStockValue",
         ],
+        Concept.GROSS_PROFIT: ["GrossProfit"],
     },
     "ifrs-full": {
         Concept.REVENUE: ["Revenue", "RevenueFromContractsWithCustomers"],

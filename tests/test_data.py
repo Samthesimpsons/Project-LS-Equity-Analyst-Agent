@@ -227,6 +227,11 @@ def test_leases_long_term_securities_and_preferred_stock_parse_from_their_tags()
     assert values(history, Concept.PREFERRED_STOCK)[2026][0] == 20045
 
 
+def test_gross_profit_parses_from_its_tag_for_the_piotroski_score():
+    history = parse({"GrossProfit": [fact(195201, "2025-09-27", "2025-10-31")]})  # Apple FY2025 ($ millions)
+    assert values(history, Concept.GROSS_PROFIT) == {2025: (195201, "us-gaap:GrossProfit")}
+
+
 def test_the_fiscal_year_is_the_year_of_the_period_end():
     history = parse({"Revenues": [
         fact(1, "2026-01-25", "2026-02-25"),  # NVIDIA calls this fiscal 2026
@@ -342,7 +347,7 @@ def test_book_value_and_pb_history_leave_out_preferred_stock():
 
 def test_optional_concepts_are_not_flagged_as_missing():
     flags = " ".join(to_fundamentals(history(SPLIT_COMPANY), prices()).flags)
-    assert not any(c in flags for c in ("finance_leases", "long_term_investments", "preferred_stock"))
+    assert not any(c in flags for c in ("finance_leases", "long_term_investments", "preferred_stock", "gross_profit"))
 
 
 def test_missing_concepts_and_values_are_flagged_not_hidden():
