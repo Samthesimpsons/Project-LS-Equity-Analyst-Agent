@@ -303,6 +303,13 @@ SPLIT_COMPANY = {
 }
 
 
+def test_no_share_count_and_no_eps_gives_a_clear_refusal():
+    """BKR, ARES, ERIE, and BRK-B report EPS and shares per share class only, which companyfacts leaves out."""
+    company = {c: v for c, v in SPLIT_COMPANY.items() if c not in (Concept.DILUTED_SHARES, Concept.EPS_DILUTED)}
+    with pytest.raises(DataError, match="no diluted share count and no diluted EPS for FY2025.*per share class"):
+        to_fundamentals(history(company), prices())
+
+
 def test_eps_growth_is_the_5_year_growth_rate_of_diluted_eps_on_the_split_basis():
     # FY2020 EPS is 1.0 after the split. FY2025 EPS is 1.1 ** 5: a growth of 10% a year.
     eps = SPLIT_COMPANY[Concept.EPS_DILUTED] | {2025: 1.1**5}
@@ -620,3 +627,13 @@ def test_the_resolve_command_prints_one_result_per_query(sec, capsys):
         ("mastercard", "ok"), ("MA", "ok"), ("nothing here", "not_found"),
     ]
     assert out[0]["matches"] == [{"ticker": "MA", "name": "Mastercard Inc", "cik": MA_CIK}]
+
+
+def test_a_new_filer_without_10k_facts_gives_a_clear_refusal(sec):
+    """XOM on 2026-11-29: the ticker maps to a new holding company (CIK 2115436) that has filed only 10-Qs."""
+    quarter = fact(100, "2026-09-30", "2026-11-01", form="10-Q", days=90)
+    sec.docs[FACTS_URL.format(cik=MA_CIK)] = {
+        "cik": MA_CIK, "entityName": "New Holdings Corp", "facts": {"us-gaap": {"Revenues": {"units": {"USD": [quarter]}}}},
+    }
+    with pytest.raises(DataError, match="MA: no 10-K facts in SEC companyfacts for New Holdings Corp .*spin-off"):
+        load_history("MA")

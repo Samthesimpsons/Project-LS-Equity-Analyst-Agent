@@ -121,7 +121,11 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
 
     count = shares(latest)
     if not count:
-        raise DataError(f"{history.ticker}: no diluted share count for FY{latest}")
+        raise DataError(
+            f"{history.ticker}: no diluted share count and no diluted EPS for FY{latest} in SEC companyfacts. "
+            "A company with more than one share class often reports them per share class, which companyfacts "
+            "leaves out."
+        )
 
     def balance(concept: Concept) -> float:
         value = millions(concept, latest)

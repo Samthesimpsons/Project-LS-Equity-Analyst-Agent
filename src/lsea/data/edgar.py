@@ -282,7 +282,13 @@ def load_history(ticker: str, refresh: bool = False) -> FinancialHistory:
         raise DataError(f"{ticker} is not in the SEC ticker list ({TICKERS_URL})")
     url = FACTS_URL.format(cik=cik)
     data, fetched = cached(f"sec/CIK{cik:010d}.json.gz", FACTS_TTL, refresh, lambda: _get_json(url))
-    return parse_companyfacts(data, ticker.upper(), url, fetched.date())
+    history = parse_companyfacts(data, ticker.upper(), url, fetched.date())
+    if not any(history.series.values()):
+        raise DataError(
+            f"{history.ticker}: no 10-K facts in SEC companyfacts for {history.name} (CIK {cik}). A new filer, "
+            "for example after a spin-off or a holding-company change, has no annual history yet."
+        )
+    return history
 
 
 class Industry(Strict):
