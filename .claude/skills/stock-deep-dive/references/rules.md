@@ -83,7 +83,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 - Default: **8%**.
 - 7% for a wide-moat company with High predictability and High financial strength.
 - 9–10% for lower quality, high debt, or cyclical cash flows.
-- Methods that do not discount (mean P/E, mean P/S, mean P/B) and `outside_method` take `"discount_rate": null`. The validator enforces this. Do not name a rate for them in the text.
+- Methods that do not discount (mean P/E, mean P/S, mean P/B, normalized P/E) and `outside_method` take `"discount_rate": null`. The validator enforces this. Do not name a rate for them in the text.
 - For a discounted method, give the reason for the rate in `method_reason`.
 - `analysis.json` → `sensitivity`: `values[i][j]` is the value at `discount_rates[i]` (the rate −1 to +1 point, in 0.5-point steps) and `growth_shifts[j]` (−3 to +3 points, added to `stage1` and `stage2`).
 
