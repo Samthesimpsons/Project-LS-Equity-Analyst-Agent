@@ -36,10 +36,10 @@ This is a stock analysis, not portfolio management (plan decision 14). The holdi
 7. **Red team.** In one message, start one `bear-analyst` agent per stock. Prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` Wait for all of them.
 8. **Provenance.** For each stock, run `uv run lsea provenance F`. If it prints UNMATCHED lines, start the agent that owns the file once more (`equity-analyst` for `inputs.json`, `bear-analyst` for `bear.json`). Give it the folder and the UNMATCHED lines, and ask it to fix only those numbers. Run the check again. If it still fails, go on: the report shows the warning.
 9. **Report.** Find the latest earlier run folder in `runs/` that has a `report.html`. Run `uv run lsea report R` (add `--previous <that folder>` when one exists). It writes `R/report.html`, updates `runs/journal.csv`, and prints a text summary.
-10. **Answer.** Show the text summary as it is. Then give 2 to 4 sentences: each EXIT, REVIEW, or ADD action and its reason. Copy each number from the summary. Do not calculate new numbers.
+10. **Answer.** Show the text summary as it is. Then give 2 to 4 sentences: each EXIT or ADD action and each fired review trigger, with its reason. Copy each number from the summary. Do not calculate new numbers.
 11. **Publish on request.** The report is a local file. Publish it as a private claude.ai page only when the user asks (plan decision 2).
 
 ## Notes
 
 - One stock: use `/stock-deep-dive T --cost <cost>` instead.
-- Actions: EXIT (a thesis-exit trigger fired, the red team finds the thesis broken, or the price is at or above the value exit), REVIEW (a review trigger fired: run a new deep dive, it is not a sell signal), TRADE MODE (cyclical or outside the method: a stop and a target), ADD (the price is in an add zone), HOLD.
+- Actions: EXIT (a thesis-exit trigger fired, the red team finds the thesis broken, or the price is at or above the value exit), TRADE MODE (cyclical or outside the method: a stop and a target), ADD (the price is in an add zone), HOLD. A fired review trigger (−20% from cost, −15% against SPY, or a close below the last trade stop) is a note on the action: the deep dive in the run is the review, and it is not a sell signal.

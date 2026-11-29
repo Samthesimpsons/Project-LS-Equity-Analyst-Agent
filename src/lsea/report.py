@@ -123,11 +123,26 @@ def _stop_break(card: Card) -> str:
 
 
 def action(card: Card) -> tuple[str, str]:
-    """The action label and its reason. Order: thesis exit, value exit, review, trade mode, add, hold.
+    """The action label and its reason. Order: thesis exit, value exit, trade mode, add, hold.
 
     A thesis-exit trigger or a broken thesis is an exit at any price (plan decision 13).
     A new idea is never an exit: it is "wait" until the price is in an add zone.
+    A review trigger forces a new deep dive. Each card in a run is a fresh deep dive, so a fired review trigger
+    is a note on the action, not an action of its own (plan decision 12: a review is not a sell signal).
     """
+    label, reason = _action(card)
+    review = []
+    if card.levels and not card.problem:
+        review = [t.name for t in card.levels.review if t.status is TriggerStatus.TRIGGERED]
+        if stop := _stop_break(card):
+            review.append(stop)
+    if review and label != "EXIT":
+        reason += (f" Review trigger: {', '.join(review)}. It is not a sell signal. "
+                   "The deep dive in this run is the review.")
+    return label, reason
+
+
+def _action(card: Card) -> tuple[str, str]:
     if card.problem or card.levels is None:
         return "NOT ANALYZED", card.problem or "No levels file."
     lv, holding = card.levels, card.role == "holding"
@@ -140,11 +155,6 @@ def action(card: Card) -> tuple[str, str]:
         return ("EXIT" if holding else "WAIT"), "The red team finds the thesis broken."
     if lv.value_exit and lv.value_exit.reached:
         return ("EXIT" if holding else "WAIT"), f"The price is at or above the value exit {money(lv.value_exit.price)}."
-    review = [t.name for t in lv.review if t.status is TriggerStatus.TRIGGERED]
-    if stop := _stop_break(card):
-        review.append(stop)
-    if review:
-        return "REVIEW", "Review trigger: " + ", ".join(review) + ". Run a new deep dive. It is not a sell signal."
     if lv.mode is Mode.TRADE:
         if lv.trade is None:
             return "TRADE MODE", "No intact zone below the price, so no stop."

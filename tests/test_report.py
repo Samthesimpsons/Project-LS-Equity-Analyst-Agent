@@ -131,7 +131,11 @@ def test_actions_follow_the_exit_rule_order(tmp_path):
     assert action(with_levels(thesis_exit=fired, value_exit=reached))[0] == "EXIT"  # thesis first
     assert "debt_to_ebitda" in action(with_levels(thesis_exit=fired, value_exit=reached))[1]
     assert action(with_levels(value_exit=reached))[0] == "EXIT"
-    assert action(with_levels(review=review))[0] == "REVIEW"
+    # A review trigger forces a deep dive. Each card in a run is a fresh deep dive, so the trigger is a note on
+    # the next action, not an action of its own.
+    label, reason = action(with_levels(review=review))
+    assert label in {"HOLD", "ADD"} and "Review trigger: drawdown_from_cost" in reason
+    assert "The deep dive in this run is the review" in reason
     assert action(ma)[0] in {"HOLD", "ADD"}
     idea = Card(**(vars(with_levels(value_exit=reached)) | {"role": "idea"}))
     assert action(idea)[0] == "WAIT"  # a new idea is never an exit
@@ -205,7 +209,7 @@ def test_a_moat_downgrade_since_the_last_run_is_a_thesis_exit(tmp_path):
     assert "moat_downgrade" not in action(upgraded[0])[1]
 
 
-def test_a_close_below_the_last_trade_stop_forces_a_review(tmp_path):
+def test_a_close_below_the_last_trade_stop_is_a_review_note_not_a_sell(tmp_path):
     _, cards = load_run(make_run(tmp_path))
     lv = cards[0].levels.model_dump()
     trade = {"entry": 640.0, "stop": 600.0, "risk": 40.0, "risk_atr": 1.5, "target": 720.0,
@@ -213,7 +217,8 @@ def test_a_close_below_the_last_trade_stop_forces_a_review(tmp_path):
     last = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(lv | {"trade": trade})}))
     now = Card(**(vars(cards[0]) | {"previous": last}))  # close 573.85 < last stop 600
     label, reason = action(now)
-    assert label == "REVIEW" and "600.00" in reason and "not a sell signal" in reason
+    assert label in {"HOLD", "ADD"} and "600.00" in reason and "not a sell signal" in reason
+    assert "The deep dive in this run is the review" in reason
 
 
 def test_changes_list_new_and_gone_stocks_iv_and_verdict(tmp_path):
