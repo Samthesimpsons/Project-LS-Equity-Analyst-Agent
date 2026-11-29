@@ -243,12 +243,21 @@ Known limits:
 - Claude Code loads new agent types only at session start. The evaluation ran general-purpose agents that followed the agent files.
 - Many news sites return HTTP 403 to WebFetch. The agents then used secondary sources and said so.
 
+After the user decisions (2026-11-29):
+- Data: debt includes finance lease liabilities, cash includes noncurrent marketable debt securities, and book value leaves out preferred stock, each with a flag. MU debt is now 5,179, which matches the 10-K; MU cash rises by 30,019. JPM book value per share is now 123.10.
+- Levels: cyclicals get trade mode (decision 11). Trade mode keeps the thesis-exit triggers, and a stop break means review (decision 12).
+- `lsea analyze --discount-rate` and `/stock-deep-dive T --rate` let the user set the rate (decision 10).
+- 245 offline tests pass; 10 more deliberate breaks fail the tests.
+- On copies of the evaluation folders, MU moves to trade mode, and the JPM base moves from 234.37 to 240.30. Provenance then flags one stale bear number in each, as it should. A new deep dive writes new text.
+
 Open points:
-- Engine data: bank book value includes preferred stock (JPM about 2.6% high; this mostly cancels in mean P/B). Cash leaves out short-term and long-term investments (MA; MU has $30.0 billion of long-term investments). Debt leaves out finance leases (MU). Values are FY, not TTM. Not changed yet; the user decides.
-- Levels (for P7): a cyclical gets investment-mode levels, but the notes say "trade only" (`part-1-notes.md:230`). A held stock that moves to `outside_method` gets a trade stop and no thesis-exit triggers. The revenue-and-OCF exit means little for a bank.
+- JPM book value per share uses diluted average shares, so it is about 3% below the company figure (126.99, year-end shares). The P/B history uses the same basis.
+- The Debt/EBITDA gate and the thesis exit use SEC debt without finance leases.
+- MA has only a generic `Investments` tag (332) for short-term investments. The engine leaves it out, with a flag.
+- In a sharp fall, the nearest intact zone can be far below the price (MU: stop 187.86 at a close of 646.95). The report then skips the trade.
+- The revenue-and-OCF exit means little for a bank.
 - No field for pending share issues (META plans equity sales). The dilution flag uses history only.
 - The `moat_downgrade` baseline is the analyst's moat until P11 gives a run-to-run diff.
-
 ---
 
 ## Part 5 — Decisions for the user
@@ -264,7 +273,9 @@ Open points:
 | 7 | ETFs (more than half of the account) | **Decided:** index ETFs get a "core" card: look-through overlap with the single stocks, index valuation against its own history, and price levels. Thematic and country ETFs get price levels and trend only, marked "outside the method". No DCF for any ETF. |
 | 8 | Singapore stocks | **Decided:** no analysis card. They count in the portfolio totals (weights, P&L, margin) only. No non-EDGAR fundamentals path is needed. |
 | 9 | ADRs and other 20-F filers | **Decided (by the workflow, 2026-11-29):** v1 analyzes only 10-K filers that report in the price currency. For an ADR, the price (USD per ADR) and the per-share values (local currency per ordinary share) have different bases, and no free source gives the ADR ratio. No holding is an ADR, and the S&P 500 universe files 10-K. |
-| 10 | Discount rate default | **Open (2026-11-29).** `rules.md` §4 uses 8%, 7% for a wide moat with High predictability and High financial strength, and 9–10% for weak or cyclical companies `[inferred]`. Option: about 6%, to compare directly with StockOracle (5.79% for MA). In the MA run (2026-11-29), the base value is 497.07 at 6%, 449.36 at 7%, and 407.64 at 8%; the price is 666.96. |
+| 10 | Discount rate default | **Decided (2026-11-29):** the defaults in `rules.md` §4 (8%; 7% for a wide moat with High predictability and High financial strength; 9–10% for weak or cyclical companies), and the user can set another rate: `/stock-deep-dive T --rate 6` for a new deep dive, or `lsea analyze ... --discount-rate 0.06` for new values from an existing one. |
+| 11 | Cyclical companies | **Decided (2026-11-29):** trade mode, as the notes say ("trade only", `part-1-notes.md:230`): a stop and a target, no value-based add zones. The value range stays in the analysis for context. |
+| 12 | Stop of a held trade-mode stock | **Decided (2026-11-29):** a close below the stop forces a new deep dive. It is not a sell signal. Trade mode keeps the SEC-based thesis-exit triggers. The engine sets the stop below the current close, so P11 compares the close with the stop of the last run. |
 
 ## Risks
 
