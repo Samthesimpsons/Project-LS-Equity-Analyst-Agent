@@ -1,6 +1,6 @@
 # Portfolio Review Workflow — Plan and Review
 
-> **Status.** In progress: P0–P6 are done (2026-11-29). The phase notes in Part 4 give the results.
+> **Status.** P0–P11 are done (2026-11-29); P5b and P12 are dropped. The P11 check needs a second real run. The phase notes in Part 4 give the results and the open points.
 > **Scope change (2026-11-29, decision 14).** The workflow is a stock analysis, not a portfolio manager. The IBKR holdings give the list of US stocks to analyze and their cost basis. Each stock gets an intrinsic value range, an exit rule (the value exit at the bull value, and thesis-exit triggers), and add levels from support zones. Position sizing, caps, exposures, funding, ETF cards, Singapore stocks, and the regime overlay are out of scope.
 > Part 1 is plan v1. Parts 2 and 3 review v1 as a portfolio manager (PM) and as a long/short (L/S) equity analyst. Part 4 is plan v2, with the review findings in it. Part 5 lists the decisions that only the user can make.
 
@@ -259,6 +259,57 @@ Open points:
 - The revenue-and-OCF exit means little for a bank.
 - No field for pending share issues (META plans equity sales). The dilution flag uses history only.
 - The `moat_downgrade` baseline is the analyst's moat until P11 gives a run-to-run diff.
+
+Correction (2026-11-29): the provenance check had a bug. `analysis.json` embeds the analyst inputs, so each number in the analyst text counted as an engine number. Since `c462367`, the check skips the text under the `inputs` key. After the fix, the JPM evaluation folder shows 1 unmatched number ("9%" in `method_reason`). The cause is a hand edit: the discount rate was set to null after the contract change, but the text still names the rate.
+
+**P8 status (2026-11-29): done.** `src/lsea/report.py` and `lsea report RUN [--previous OLD]`. One offline HTML file with no external resources: a summary table, one card per stock (intrinsic value, when to exit, where to add, thesis, red team, quality, sources with the provenance status), a "New ideas" section, and the method notes. One action per stock, in this order: NOT ANALYZED, EXIT (a fired thesis-exit trigger, a broken thesis, or the value exit reached), TRADE MODE, ADD, HOLD. A fired review trigger is a note on the action, because the deep dive in the run is the review (changed after the P9 run). A new idea is never an exit: it gets WAIT. `runs/journal.csv` gets one row per stock per run; a second report of the same run replaces its rows. The command also prints a plain-text summary, which the skills show as it is. D9: Playwright screenshots at 1280 px and 390 px show 4 cards, 0 external resources, and no horizontal scroll at 390 px (wide tables scroll inside their card).
+
+**P7 status (2026-11-29): done.** `.claude/skills/portfolio-review/SKILL.md`: IBKR snapshot (read tools only) → `lsea check-snapshot` → `lsea us-stocks` → data → one `equity-analyst` agent per stock in parallel → validation and levels with the cost basis → one `bear-analyst` agent per stock in parallel → provenance (one fix round) → `lsea report`. The answer copies the text summary of `lsea report`. The P9 run checks it.
+
+**P9 status (2026-11-29): done, with 2 stated gaps.** The real account had 11 positions; 5 are US stocks. The evaluation folders moved to `runs/eval-2026-11-29/` first.
+
+| Stock | Type and method | Bear / base / bull | Price | Action | Red team |
+|---|---|---|---|---|---|
+| AAPL | consistent_earnings, mean P/E | 221.09 / 291.38 / 341.07 | 358.54 | EXIT: the value exit 341.07 is reached | thesis_at_risk |
+| GOOG | outside_method: CapEx rises for 2 years | none | 272.44 | TRADE MODE: stop 265.88, target 285.56; review note (relative return) | thesis_at_risk |
+| IBKR | consistent_earnings, mean P/E (DNI-20 refused: the net income includes non-controlling interests, the share count is Class A only) | 32.40 / 50.13 / 64.31 | 78.23 | EXIT: the value exit 64.31 is reached | thesis_at_risk |
+| MSFT | outside_method: CapEx rises in FY2027 | none | 492.85 | TRADE MODE: stop 461.25, target 556.06 | thesis_at_risk |
+| NVDA | cyclical, mean P/S | 166.73 / 200.55 / 238.79 | 150.49 | TRADE MODE: no stop (no intact zone below the close); review note (relative return) | thesis_at_risk |
+
+Checks: D1 (5 of 5 cards), D4 (0 unmatched numbers in 10 agent files), D7, D8, D9 (Playwright at 1280 px and 390 px), and D10 (the engine gives identical `analysis.json` and `levels.json` files on a second run) pass. D5 and D6 are unit tests and pass. Gaps: D2 has no value range for GOOG and MSFT, because no method fits (the reason is in the card). D3 has no stop and no target for NVDA, because no support zone lies below the close.
+
+Cost: 10 agents, 1,056,258 subagent tokens (analysts 466,947; red team 589,311). Wall time: about 6 minutes for the analysts and about 9 minutes for the red team, each set in parallel.
+
+Change after the run: a fired review trigger was an action of its own ("REVIEW: run a new deep dive"). Each card in a run is a fresh deep dive, so that text was circular, and it hid the trade levels of GOOG and NVDA. The trigger is now a note on the action.
+
+**P10 status (2026-11-29): done, with a thin result.** `src/lsea/screen.py`, `lsea screen RUN [--watchlist FILE] [--top N]`, and the `/idea-screen` skill. The universe is the S&P 500 list of the `datasets/s-and-p-500-companies` CSV (503 tickers), plus an optional watchlist. The filters follow §3.5. The data loaders are the same as in a deep dive. The screen value is `[inferred]`: the method of the suggested business type, and for discounted methods the 10-year OCF growth (capped at 15%) for years 1–5, 0.75 times that for years 6–10, 4% after, at 8%. Cyclicals and `outside_method` stocks get no screen value. The Piotroski F-Score uses 9 tests; a missing input gives no point. 13 of 13 deliberate breaks fail the tests. Company facts and price bars are now gzip cache files: 226 MB for all 503 companies.
+
+The first full run found 2 bugs in P3 and P4 code: a company with fewer than 10 fiscal years crashed `lsea fundamentals` (ABNB), and a diluted share count of 0 crashed the dilution flag (CEG). Both have regression tests. A diagnostic pass over all 503 stocks then found no other crash.
+
+Result: 503 screened, 2 passed. A stock can fail more than one rule.
+
+| Rule | Stocks that fail it |
+|---|---|
+| No screen value (251 cyclical, 138 `outside_method`, 4 other) | 393 |
+| Debt gates (153 of them on unknown gates only) | 387 |
+| ROE | 209 |
+| Piotroski | 87 |
+| Price not below the screen value | 61 |
+| No data | 14 |
+| Average volume | 1 |
+
+Deep dives of the 2 ideas:
+- INTU: `consistent_fcf`, DFCF-20 at 8%: 400.59 / 526.38 / 994.57. Price 271.94; add zone 249.26–265.90. Action WAIT. Red team: thesis_at_risk (the FY2026 FCF includes a one-time tax benefit and Mailchimp, which Intuit is selling).
+- META: the screen used `temporary_capex`; the analyst chose `outside_method` (CapEx does not level off). Trade mode: stop 564.34, target 758.19. Red team: thesis_broken (a kill criterion is met: Family of Apps operating income fell in 2 quarters in a row). Action WAIT.
+
+Cost: the screen takes 45 s with a warm cache. A cold cache takes about 2 s per stock (measured on 5 stocks), so about 17 minutes for 503 `[inferred]`. The 2 deep dives used 4 agents, 467,669 subagent tokens, and about 17 minutes.
+
+Open points (decisions for the user):
+- The business-type suggestion calls 251 of 503 stocks cyclical. Often a one-off GAAP swing in net income causes this (P4 open point 2). Cyclicals get no screen value (decision 11).
+- An unknown debt gate fails the screen. 12 stocks fail only on unknown gates and pass every other rule: ACN, ALL, AMP, APO, CB, CINF, GL, HIG, NOW, PGR, TRV, and IBKR (held). Most are insurers. The notes say that the gates are for industrial companies.
+- 14 stocks have no data: no FY2025 diluted share count (for example ARES, BKR, BRK-B, ERIE), or no annual facts (HONA, with the unclear message "max() iterable argument is empty").
+
+**P11 status (2026-11-29): done, check open.** `lsea report RUN --previous OLD` adds "What changed since the last run": the action, the base value (a change of 0.5% or more), the business type and method, the moat, the red-team verdict, the add zones, and new or removed stocks. A lower moat than in the last run fires `moat_downgrade` (EXIT). For a held stock, a close below the last trade-mode stop adds a review note, not a sell (decision 12). 6 of 6 deliberate breaks fail the tests. The plan check (two runs a week apart) needs a second real run.
 ---
 
 ## Part 5 — Decisions for the user
