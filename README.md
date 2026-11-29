@@ -70,7 +70,14 @@ runs/journal.csv       one row per stock per run
 | `bear.json` | red team | Verdict, summary, and points with severity and sources |
 | `refused.txt` | skill | The reason that the engine cannot analyze the stock |
 
-`report.html` works offline. It has a summary table, the changes since the last run, one card per stock (holdings, then added stocks), and the method notes. The claude.ai page is published only on request.
+`report.html` is one offline file with no external resources. It contains:
+
+- A grid of stock tiles, holdings first, then added stocks. Each tile has a value ruler. The ruler shows the price, the IV range, the base value, the add zones, and the trade levels.
+- A toolbar that filters the tiles by action, role, and text, and sorts them by action, ticker, or price ÷ IV.
+- A detail view per stock, with tabs: Value, Exit, Add, Thesis, Red team, and Data. The arrow keys go to the next or previous stock. Esc closes the view.
+- The changes since the last run, and the method notes.
+
+Without JavaScript, the report shows all the details in one column. The claude.ai page is published only on request.
 
 ## Actions
 

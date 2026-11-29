@@ -5,6 +5,7 @@ The run folder uses the Mastercard fixtures and made-up positions. Real holdings
 
 import csv
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import assess
-from lsea.report import Card, action, changes, load_run, render, write_journal
+from lsea.report import Card, action, changes, load_run, render, ruler_marks, write_journal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
@@ -109,7 +110,8 @@ def test_stock_folders_that_are_not_holdings_are_added_stocks(tmp_path):
         ("MA", "holding"), ("ZZZ", "holding"), ("YYY", "holding"), ("ADDA", "added"), ("NOPE", "added"),
     ]
     page = render(run, snap, cards)
-    assert "Added stocks: summary" in page and page.count('class="card"') == 5
+    assert "<h2>Added stocks" in page and page.count('class="card"') == 5
+    assert page.count('data-role="added"') == 2 and page.count('class="tile"') == 5
     assert action(cards[4]) == ("NOT ANALYZED", "Not analyzed: NOPE: not in the SEC ticker list")
 
 
@@ -137,10 +139,43 @@ def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
     assert "<p><b>Engine note:</b> The mean P/E &lt;expanded&gt;.</p>" in render(run, snap, cards)
 
 
+def test_the_page_is_one_offline_file_with_no_external_resource(tmp_path):
+    page = render(*(lambda r: (r, *load_run(r)))(make_run(tmp_path)))
+    assert not re.search(r"<script[^>]+src=|<link[^>]+stylesheet|@import|url\(", page)
+
+
+def test_each_stock_has_one_tile_that_links_to_its_detail(tmp_path):
+    run = make_run(tmp_path)
+    snap, cards = load_run(run)
+    page = render(run, snap, cards)
+    assert page.count('class="tile"') == len(cards) == 3
+    for c in cards:
+        label = action(c)[0]
+        assert re.search(rf'<a href="#{c.ticker}" class="tile" data-ticker="{c.ticker}" data-role="holding" '
+                         rf'data-action="{label}"', page)
+        assert f'<section class="card" id="{c.ticker}">' in page
+    # The filter chips count the actions: MA has one action, ZZZ and YYY are not analyzed.
+    assert re.search(r'data-filter-action="NOT ANALYZED"[^>]*>.*?<b>2</b>', page)
+
+
+def test_the_value_ruler_shows_the_price_the_iv_range_and_the_add_zones(tmp_path):
+    _, cards = load_run(make_run(tmp_path))
+    ma = cards[0]
+    marks = {m.kind: m for m in ruler_marks(ma)}
+    a, lv = ma.analysis, ma.levels
+    assert (marks["band"].low, marks["band"].high, marks["base"].low) == (a.bear, a.bull, a.base)
+    assert marks["price"].low == lv.close and marks["zone"].low == lv.add_zones[0].zone.bottom
+    page = render(Path("run"), None, cards)
+    ruler = re.search(r'<div class="ruler" role="img" aria-label="([^"]+)">(.*?)</div>', page)
+    assert f"Price {lv.close:,.2f}" in ruler[1] and "IV (base) 607.17" in ruler[1]
+    lefts = [float(x) for x in re.findall(r"left:([\d.]+)%", ruler[2])]
+    assert lefts and all(0 <= x <= 100 for x in lefts)
+
+
 def test_agent_text_is_escaped(tmp_path):
     run = make_run(tmp_path, MA_INPUTS | {"variant_view": "Cheap <script>alert(1)</script> at 13.3% growth."})
     page = render(run, *load_run(run))
-    assert "<script>" not in page and "&lt;script&gt;" in page
+    assert "<script>alert(1)" not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page
 
 
 def test_actions_follow_the_exit_rule_order(tmp_path):
