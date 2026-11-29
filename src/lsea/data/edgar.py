@@ -18,6 +18,7 @@ Rules:
 import gzip
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -62,12 +63,9 @@ class Concept(StrEnum):
     FINANCE_LEASES = "finance_leases"  # finance lease liabilities, current + noncurrent
     LONG_TERM_INVESTMENTS = "long_term_investments"  # marketable debt securities, noncurrent
     PREFERRED_STOCK = "preferred_stock"  # carrying value of preferred stock in equity
-    GROSS_PROFIT = "gross_profit"  # for the Piotroski F-Score; many services firms and banks report none
 
 
-OPTIONAL = frozenset({
-    Concept.FINANCE_LEASES, Concept.LONG_TERM_INVESTMENTS, Concept.PREFERRED_STOCK, Concept.GROSS_PROFIT,
-})
+OPTIONAL = frozenset({Concept.FINANCE_LEASES, Concept.LONG_TERM_INVESTMENTS, Concept.PREFERRED_STOCK})
 
 
 # Ordered candidates per concept and taxonomy. The order comes from the 10 test tickers (P3 live check).
@@ -149,7 +147,6 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
             "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
             "PreferredStockValue",
         ],
-        Concept.GROSS_PROFIT: ["GrossProfit"],
     },
     "ifrs-full": {
         Concept.REVENUE: ["Revenue", "RevenueFromContractsWithCustomers"],
@@ -229,10 +226,58 @@ class FinancialHistory(Strict):
     series: dict[Concept, list[Fact]]
 
 
+def ticker_rows(refresh: bool = False) -> list[dict]:
+    """The SEC ticker list: {"cik_str", "ticker", "title"} rows. Use the cache for 7 days."""
+    tickers, _ = cached("sec/company_tickers.json", FACTS_TTL, refresh, lambda: _get_json(TICKERS_URL))
+    return list(tickers.values())
+
+
+# A preferred stock series in the SEC list, for example ALL-PH. A name search leaves these out.
+PREFERRED_TICKER = re.compile(r"-P[A-Z]?$")
+# Words that do not name a company. resolve() leaves them out of a company name.
+NAME_NOISE = frozenset({"inc", "corp", "corporation", "co", "company", "ltd", "plc", "the", "holdings", "group"})
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in NAME_NOISE]
+
+
+def _starts_with(title: list[str], words: list[str]) -> bool:
+    """True when the name starts with the words. The last word can be the start of a word: "apple hosp"."""
+    n = len(words)
+    return len(title) >= n and title[: n - 1] == words[:-1] and title[n - 1].startswith(words[-1])
+
+
+def resolve(query: str, rows: list[dict]) -> dict:
+    """Find the ticker for a ticker or a company name in the SEC ticker list.
+
+    Order: an exact ticker ("brk.b" is BRK-B); an exact company name without words such as "Inc."; the start
+    of a company name; all the words of the query in a company name. status: "ok" (1 match), "ambiguous"
+    (more matches, for example 2 share classes), or "not_found". The matches keep the order of the SEC list.
+    """
+    ticker = query.strip().upper().replace(".", "-")
+    words = _words(query)
+    tests = [
+        lambda r: r["ticker"] == ticker,
+        lambda r: _words(r["title"]) == words,
+        lambda r: _starts_with(_words(r["title"]), words),
+        lambda r: set(words) <= set(_words(r["title"])),
+    ]
+    matches = []
+    for i, test in enumerate(tests if words else tests[:1]):
+        matches = [r for r in rows if test(r) and (i == 0 or not PREFERRED_TICKER.search(r["ticker"]))]
+        if matches:
+            break
+    status = "not_found" if not matches else "ok" if len(matches) == 1 else "ambiguous"
+    return {
+        "query": query, "status": status,
+        "matches": [{"ticker": r["ticker"], "name": r["title"], "cik": r["cik_str"]} for r in matches[:8]],
+    }
+
+
 def load_history(ticker: str, refresh: bool = False) -> FinancialHistory:
     """Load the annual facts of a company from SEC EDGAR. Use the cache for 7 days."""
-    tickers, _ = cached("sec/company_tickers.json", FACTS_TTL, refresh, lambda: _get_json(TICKERS_URL))
-    cik = next((row["cik_str"] for row in tickers.values() if row["ticker"] == ticker.upper()), None)
+    cik = next((row["cik_str"] for row in ticker_rows(refresh) if row["ticker"] == ticker.upper()), None)
     if cik is None:
         raise DataError(f"{ticker} is not in the SEC ticker list ({TICKERS_URL})")
     url = FACTS_URL.format(cik=cik)

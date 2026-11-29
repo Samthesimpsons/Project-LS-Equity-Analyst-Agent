@@ -95,6 +95,24 @@ def test_the_report_has_one_card_per_us_stock_and_no_etf_card(tmp_path):
     assert [action(c)[0] for c in cards[1:]] == ["NOT ANALYZED", "NOT ANALYZED"]
 
 
+def test_stock_folders_that_are_not_holdings_are_added_stocks(tmp_path):
+    """The user adds stocks by name (plan decision 16). Each stock folder that is not a holding is an added stock."""
+    import shutil
+
+    run = make_run(tmp_path)
+    shutil.copytree(run / "MA", run / "ADDA")  # a complete deep dive
+    (run / "NOPE").mkdir()
+    (run / "NOPE" / "refused.txt").write_text("NOPE: not in the SEC ticker list")
+    (run / "EMPTY").mkdir()  # no engine file: not a stock folder
+    snap, cards = load_run(run)
+    assert [(c.ticker, c.role) for c in cards] == [
+        ("MA", "holding"), ("ZZZ", "holding"), ("YYY", "holding"), ("ADDA", "added"), ("NOPE", "added"),
+    ]
+    page = render(run, snap, cards)
+    assert "Added stocks: summary" in page and page.count('class="card"') == 5
+    assert action(cards[4]) == ("NOT ANALYZED", "Not analyzed: NOPE: not in the SEC ticker list")
+
+
 def test_the_report_shows_the_engine_iv_exit_and_add_levels(tmp_path):
     run = make_run(tmp_path)
     snap, cards = load_run(run)
@@ -137,8 +155,8 @@ def test_actions_follow_the_exit_rule_order(tmp_path):
     assert label in {"HOLD", "ADD"} and "Review trigger: drawdown_from_cost" in reason
     assert "The deep dive in this run is the review" in reason
     assert action(ma)[0] in {"HOLD", "ADD"}
-    idea = Card(**(vars(with_levels(value_exit=reached)) | {"role": "idea"}))
-    assert action(idea)[0] == "WAIT"  # a new idea is never an exit
+    added = Card(**(vars(with_levels(value_exit=reached)) | {"role": "added"}))
+    assert action(added)[0] == "WAIT"  # a stock that is not held is never an exit
 
 
 def test_trade_mode_action_shows_the_stop(tmp_path):

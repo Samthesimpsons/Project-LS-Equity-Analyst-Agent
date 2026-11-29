@@ -30,6 +30,7 @@ from lsea.data.edgar import (
     load_history,
     load_industry,
     parse_companyfacts,
+    resolve,
 )
 from lsea.data.fundamentals import to_fundamentals
 from lsea.data.prices import Bar, PriceHistory, load_prices
@@ -227,10 +228,6 @@ def test_leases_long_term_securities_and_preferred_stock_parse_from_their_tags()
     assert values(history, Concept.PREFERRED_STOCK)[2026][0] == 20045
 
 
-def test_gross_profit_parses_from_its_tag_for_the_piotroski_score():
-    history = parse({"GrossProfit": [fact(195201, "2025-09-27", "2025-10-31")]})  # Apple FY2025 ($ millions)
-    assert values(history, Concept.GROSS_PROFIT) == {2025: (195201, "us-gaap:GrossProfit")}
-
 
 def test_the_fiscal_year_is_the_year_of_the_period_end():
     history = parse({"Revenues": [
@@ -355,7 +352,7 @@ def test_book_value_and_pb_history_leave_out_preferred_stock():
 
 def test_optional_concepts_are_not_flagged_as_missing():
     flags = " ".join(to_fundamentals(history(SPLIT_COMPANY), prices()).flags)
-    assert not any(c in flags for c in ("finance_leases", "long_term_investments", "preferred_stock", "gross_profit"))
+    assert not any(c in flags for c in ("finance_leases", "long_term_investments", "preferred_stock"))
 
 
 def test_missing_concepts_and_values_are_flagged_not_hidden():
@@ -485,7 +482,7 @@ def test_a_cache_entry_without_bars_is_downloaded_again(yahoo):
 
 
 def test_the_large_entries_are_gzip_files(sec, yahoo):
-    """Company facts (about 5 MB) and price bars (about 1.5 MB) are gzip files: the screen caches 500 of each."""
+    """Company facts (about 5 MB) and price bars (about 1.5 MB) are gzip files."""
     load_history("MA")
     load_prices("TEST")
     for name in (f"sec/CIK{MA_CIK:010d}.json.gz", "prices/TEST.json.gz"):
@@ -567,3 +564,44 @@ def test_cli_quality_prints_quality_json(sec, yahoo, capsys):
 def test_cli_fundamentals_reports_a_data_error_with_exit_code_1(sec, capsys):
     assert main(["fundamentals", "NOPE"]) == 1
     assert "not in the SEC ticker list" in capsys.readouterr().err
+
+
+# --- resolve: a ticker or a company name to a ticker (plan decision 16) ---------------------
+
+ROWS = [  # the SEC ticker list, in its own order
+    {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."},
+    {"cik_str": 1652044, "ticker": "GOOGL", "title": "Alphabet Inc."},
+    {"cik_str": 1067983, "ticker": "BRK-B", "title": "BERKSHIRE HATHAWAY INC"},
+    {"cik_str": 896878, "ticker": "INTU", "title": "INTUIT INC."},
+    {"cik_str": 1652044, "ticker": "GOOG", "title": "Alphabet Inc."},
+    {"cik_str": 1067983, "ticker": "BRK-A", "title": "BERKSHIRE HATHAWAY INC"},
+    {"cik_str": 1418121, "ticker": "APLE", "title": "Apple Hospitality REIT, Inc."},
+    {"cik_str": 899051, "ticker": "ALL", "title": "ALLSTATE CORP"},
+    {"cik_str": 899051, "ticker": "ALL-PH", "title": "ALLSTATE CORP"},  # a preferred stock series
+]
+
+
+@pytest.mark.parametrize("query, status, tickers", [
+    ("intu", "ok", ["INTU"]),  # a ticker, any case
+    ("brk.b", "ok", ["BRK-B"]),  # the dot form of a class ticker
+    ("Intuit", "ok", ["INTU"]),  # a company name without "Inc."
+    ("allstate corp", "ok", ["ALL"]),  # not the preferred stock ALL-PH
+    ("ALL-PH", "ok", ["ALL-PH"]),  # a preferred ticker given as a ticker is kept
+    ("Apple", "ok", ["AAPL"]),  # the exact name wins over "Apple Hospitality REIT"
+    ("Alphabet", "ambiguous", ["GOOGL", "GOOG"]),  # two share classes: the user chooses
+    ("berkshire", "ambiguous", ["BRK-B", "BRK-A"]),
+    ("apple hosp", "ok", ["APLE"]),  # the start of a name
+    ("Nonexistent Widgets", "not_found", []),
+])
+def test_resolve_a_ticker_or_a_company_name(query, status, tickers):
+    result = resolve(query, ROWS)
+    assert (result["status"], [m["ticker"] for m in result["matches"]]) == (status, tickers)
+
+
+def test_the_resolve_command_prints_one_result_per_query(sec, capsys):
+    assert main(["resolve", "mastercard", "MA", "nothing here"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [(r["query"], r["status"]) for r in out] == [
+        ("mastercard", "ok"), ("MA", "ok"), ("nothing here", "not_found"),
+    ]
+    assert out[0]["matches"] == [{"ticker": "MA", "name": "Mastercard Inc", "cik": MA_CIK}]

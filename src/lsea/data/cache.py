@@ -2,7 +2,7 @@
 
 Each entry is one JSON file: {"fetched": <ISO time>, "data": <the downloaded data>}.
 An entry keeps only the response data. It never keeps request headers.
-A name that ends in ".gz" gives a gzip file. Use it for large entries: the screen caches 500 companies.
+A name that ends in ".gz" gives a gzip file. Use it for large entries (company facts are about 5 MB).
 """
 
 import gzip

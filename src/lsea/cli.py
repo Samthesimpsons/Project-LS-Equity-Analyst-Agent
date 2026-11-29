@@ -11,13 +11,12 @@ from lsea.analysis import analyze
 from lsea.report import changes, load_run, render, summary_text, write_journal
 from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, StockAnalysis
 from lsea.data.cache import DataError
-from lsea.data.edgar import load_history, load_industry
+from lsea.data.edgar import load_history, load_industry, resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
 from lsea.data.prices import load_prices
 from lsea.levels import plan_levels
 from lsea.provenance import check
 from lsea.quality import assess
-from lsea.screen import run as run_screen
 from lsea.valuation import ValuationInputError
 
 # The benchmark of the trend context and the relative review trigger (plan LS-6, PM-3).
@@ -52,10 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("report", help="Write report.html for a run folder and update the journal (plan P8).")
     rp.add_argument("run", type=Path, help="A run folder, for example runs/2026-11-29.")
     rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
-    sc = sub.add_parser("screen", help="Screen the S&P 500 and a watchlist; write RUN/screen.json (plan P10).")
-    sc.add_argument("run", type=Path, help="A run folder. Its holdings.json US stocks get no idea deep dive.")
-    sc.add_argument("--watchlist", type=Path, help="A text file: one ticker per line, '#' starts a comment.")
-    sc.add_argument("--top", type=int, default=5, help="The number of new ideas for a deep dive (default 5).")
+    rs = sub.add_parser("resolve", help="Find the ticker for each ticker or company name (SEC ticker list, JSON).")
+    rs.add_argument("queries", nargs="+", help='Tickers or company names, for example INTU "Allstate".')
     pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
     pv.add_argument("folder", type=Path, help="A stock folder with the engine files and the agent files.")
     args = parser.parse_args(argv)
@@ -109,15 +106,9 @@ def main(argv: list[str] | None = None) -> int:
             if diff is not None:
                 print("WHAT CHANGED SINCE " + args.previous.name)
                 print("\n".join(diff) or "No change.")
-        elif args.command == "screen":
-            result = run_screen(args.run, args.watchlist, args.top)
-            print(f"OK: {args.run / 'screen.json'}: {result.screened} screened, {result.passed} passed, "
-                  f"{result.seconds:.0f} s; deep dive: {', '.join(result.deep_dive) or 'none'}")
-            print("FAILED BY RULE: " + ", ".join(f"{k} {v}" for k, v in sorted(result.failed_by_rule().items())))
-            print(f"{'STOCK':<7}{'PRICE/VALUE':>12}{'ROE':>8}{'F-SCORE':>9}  METHOD")
-            for c in result.candidates[:result.passed]:
-                held = "  (held)" if c.held else ""
-                print(f"{c.ticker:<7}{c.price_to_value:>12.2f}{c.roe:>8.1%}{c.piotroski:>9}  {c.method}{held}")
+        elif args.command == "resolve":
+            rows = ticker_rows()
+            print(json.dumps([resolve(q, rows) for q in args.queries], indent=2))
         elif args.command == "us-stocks":
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             print(json.dumps([

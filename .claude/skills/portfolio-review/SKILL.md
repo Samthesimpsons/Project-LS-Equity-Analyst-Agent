@@ -1,14 +1,14 @@
 ---
 name: portfolio-review
-description: Analyze each US stock in the user's IBKR account - read the positions (read-only), run a full long-only deep dive per US stock with the analyst and red-team agents in parallel, and write one HTML report with the intrinsic value range, when to exit, and where to add. Use for "/portfolio-review", "review my holdings", or "analyze my stocks".
-argument-hint: "[--rate PERCENT] [--only TICKER,TICKER]"
+description: Analyze each US stock in the user's IBKR account plus the stocks that the user adds by ticker or company name - read the positions (read-only), run a full long-only deep dive per stock with the analyst and red-team agents in parallel, and write one HTML report with the intrinsic value range, when to exit, and where to add. Use for "/portfolio-review", "review my holdings", or "analyze my stocks".
+argument-hint: "[TICKERS OR COMPANY NAMES, COMMA-SEPARATED] [--rate PERCENT] [--only TICKER,TICKER]"
 ---
 
 # Portfolio review
 
-Arguments: `$ARGUMENTS`. `--rate` replaces the default discount rate (see `/stock-deep-dive`). `--only` limits the run to some of the US stocks.
+Arguments: `$ARGUMENTS`. Text that is not an option names the added stocks: tickers or company names, separated by commas. `--rate` replaces the default discount rate (see `/stock-deep-dive`). `--only` limits the run to some of the US stock holdings.
 
-This is a stock analysis, not portfolio management (plan decision 14). The holdings give the list of US stocks and their cost. ETFs and non-US stocks are not analyzed. The `lsea` engine computes every number; the agents write judgment only.
+This is a stock analysis, not portfolio management (plan decision 14). The holdings give the US stocks and their cost. The user adds other stocks by name; there is no screen (plan decision 16). ETFs and non-US stocks are not analyzed. The `lsea` engine computes every number; the agents write judgment only.
 
 ## Safety
 
@@ -25,21 +25,27 @@ This is a stock analysis, not portfolio management (plan decision 14). The holdi
    - `kind`: `us_stock` for a common stock that trades in USD on a US exchange; `index_etf` or `thematic_etf` for an ETF; `sg_stock` for an SGX stock; `other` for the rest. If you are not sure that a USD security is a stock, not an ETF, call `search_contracts` for it.
 
    Run `uv run lsea check-snapshot R/holdings.json`. It catches copy errors. Fix the file until it prints OK.
-3. **Stocks.** Run `uv run lsea us-stocks R/holdings.json`. It prints the US stocks with `ticker` and `cost`. Apply `--only` if given.
-4. **Data.** For each ticker `T`, set `F=R/T`, run `mkdir -p F`, then:
+3. **Holdings.** Run `uv run lsea us-stocks R/holdings.json`. It prints the US stocks with `ticker` and `cost`. Apply `--only` if given.
+4. **Added stocks.**
+   - If the arguments name stocks, use them. Otherwise ask the user with AskUserQuestion: "Which other stocks do you want to include? Type tickers or company names, separated by commas, in Other." Options: "None: only my US stocks", and, when the latest earlier run in `runs/` has added stocks, "The same as the last run: <their tickers>".
+   - Run `uv run lsea resolve "<name 1>" "<name 2>" ...` (one argument per stock). It prints one result per name: `ok`, `ambiguous`, or `not_found`.
+   - `ambiguous`: ask the user to choose with AskUserQuestion; the options are the matches (at most 4), with the ticker and the company name. `not_found`: tell the user, and skip the name.
+   - Skip a ticker that is already a holding. Tell the user the final list of added stocks before step 5.
+5. **Data.** For each ticker `T` (holdings and added stocks), set `F=R/T`, run `mkdir -p F`, then:
    - `uv run lsea fundamentals T > F/fundamentals.json`
    - `uv run lsea quality T > F/quality.json`
 
    If `lsea fundamentals` fails, write its error message to `F/refused.txt`, delete the empty JSON files, and skip `T` in the next steps. The report shows the reason.
-5. **Analysts.** In one message, start one `equity-analyst` agent per stock, so that they run in parallel. Prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` With `--rate`, add `Discount rate: <rate as a decimal> (set by the user).` Wait for all of them.
-6. **Check and levels.** For each stock: run `uv run lsea validate inputs F/inputs.json`, and check that `F/analysis.json` exists. Then run `uv run lsea levels T --analysis F/analysis.json --cost <cost> > F/levels.json`.
-7. **Red team.** In one message, start one `bear-analyst` agent per stock. Prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` Wait for all of them.
-8. **Provenance.** For each stock, run `uv run lsea provenance F`. If it prints UNMATCHED lines, start the agent that owns the file once more (`equity-analyst` for `inputs.json`, `bear-analyst` for `bear.json`). Give it the folder and the UNMATCHED lines, and ask it to fix only those numbers. Run the check again. If it still fails, go on: the report shows the warning.
-9. **Report.** Find the latest earlier run folder in `runs/` that has a `report.html`. Run `uv run lsea report R` (add `--previous <that folder>` when one exists). It writes `R/report.html`, updates `runs/journal.csv`, and prints a text summary.
-10. **Answer.** Show the text summary as it is. Then give 2 to 4 sentences: each EXIT or ADD action and each fired review trigger, with its reason. Copy each number from the summary. Do not calculate new numbers.
-11. **Publish on request.** The report is a local file. Publish it as a private claude.ai page only when the user asks (plan decision 2).
+6. **Analysts.** In one message, start one `equity-analyst` agent per stock, so that they run in parallel. Prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` With `--rate`, add `Discount rate: <rate as a decimal> (set by the user).` Wait for all of them.
+7. **Check and levels.** For each stock: run `uv run lsea validate inputs F/inputs.json`, and check that `F/analysis.json` exists. Then run `uv run lsea levels T --analysis F/analysis.json --cost <cost> > F/levels.json`. An added stock has no cost: leave out `--cost`.
+8. **Red team.** In one message, start one `bear-analyst` agent per stock. Prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` Wait for all of them.
+9. **Provenance.** For each stock, run `uv run lsea provenance F`. If it prints UNMATCHED lines, start the agent that owns the file once more (`equity-analyst` for `inputs.json`, `bear-analyst` for `bear.json`). Give it the folder and the UNMATCHED lines, and ask it to fix only those numbers. Run the check again. If it still fails, go on: the report shows the warning.
+10. **Report.** Find the latest earlier run folder in `runs/` that has a `report.html`. Run `uv run lsea report R` (add `--previous <that folder>` when one exists). It writes `R/report.html`, updates `runs/journal.csv`, and prints a text summary. Each stock folder that is not a holding shows in the "Added stocks" section.
+11. **Answer.** Show the text summary as it is. Then give 2 to 4 sentences: each EXIT or ADD action and each fired review trigger, with its reason. For an added stock, ADD means that the price is in a buy zone. Copy each number from the summary. Do not calculate new numbers.
+12. **Publish on request.** The report is a local file. Publish it as a private claude.ai page only when the user asks (plan decision 2).
 
 ## Notes
 
 - One stock: use `/stock-deep-dive T --cost <cost>` instead.
+- An added stock is never an EXIT: it gets WAIT until the price is in an add zone.
 - Actions: EXIT (a thesis-exit trigger fired, the red team finds the thesis broken, or the price is at or above the value exit), TRADE MODE (cyclical or outside the method: a stop and a target), ADD (the price is in an add zone), HOLD. A fired review trigger (−20% from cost, −15% against SPY, or a close below the last trade stop) is a note on the action: the deep dive in the run is the review, and it is not a sell signal.

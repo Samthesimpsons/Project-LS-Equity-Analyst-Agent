@@ -1,7 +1,8 @@
 """HTML report and journal for one run folder (plan P8).
 
-A run folder `runs/<date>/` holds `holdings.json` (the IBKR snapshot), an optional `screen.json` (new ideas,
-plan P10), and one stock folder per ticker with the engine files and the agent files.
+A run folder `runs/<date>/` holds `holdings.json` (the IBKR snapshot) and one stock folder per ticker with the
+engine files and the agent files. A stock folder that is not a US stock holding is a stock that the user added
+(plan decision 16).
 For each stock, the report shows the intrinsic value (IV) range, the exit rule (the value exit and the
 thesis-exit triggers), and the add zones. The code computes each number and each action.
 Agent text and source text go in as written, HTML-escaped.
@@ -9,7 +10,6 @@ Agent text and source text go in as written, HTML-escaped.
 
 import csv
 import html
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,7 +39,7 @@ class Card:
     """Everything the report knows about one stock."""
 
     ticker: str
-    role: str  # "holding", "idea", or "stock" (a run folder without holdings.json)
+    role: str  # "holding", "added" (a stock that the user added), or "stock" (a run without holdings.json)
     cost: float | None = None
     fundamentals: Fundamentals | None = None
     quality: QualityReport | None = None
@@ -57,7 +57,9 @@ class Card:
 
 
 def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSnapshot | None, list[Card]]:
-    """The holdings snapshot (if any) and one card per US stock holding and per screened idea.
+    """The holdings snapshot (if any), one card per US stock holding, and one card per added stock.
+
+    A stock folder is a folder with fundamentals.json or refused.txt.
 
     previous: the cards of the last run. Each card then knows its stock in the last run (plan P11).
     """
@@ -67,11 +69,9 @@ def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSna
         snap = HoldingsSnapshot.model_validate_json((run / "holdings.json").read_text())
         entries += [(p.ticker, "holding", p.average_price) for p in snap.positions if p.kind is Kind.US_STOCK]
     held = {t for t, _, _ in entries}
-    if (run / "screen.json").exists():
-        screen = json.loads((run / "screen.json").read_text())
-        entries += [(t, "idea", None) for t in screen.get("deep_dive", []) if t not in held]
-    if snap is None and not entries:
-        entries = [(d.name, "stock", None) for d in sorted(run.iterdir()) if (d / "fundamentals.json").exists()]
+    folders = [d.name for d in sorted(run.iterdir()) if (d / "fundamentals.json").exists() or (d / REFUSED).exists()]
+    role = "added" if snap else "stock"
+    entries += [(t, role, None) for t in folders if t not in held]
     cards = [_load(run / t, t, role, cost) for t, role, cost in entries]
     by_ticker = {c.ticker: c for c in previous or []}
     for c in cards:
@@ -126,7 +126,7 @@ def action(card: Card) -> tuple[str, str]:
     """The action label and its reason. Order: thesis exit, value exit, trade mode, add, hold.
 
     A thesis-exit trigger or a broken thesis is an exit at any price (plan decision 13).
-    A new idea is never an exit: it is "wait" until the price is in an add zone.
+    A stock that is not held is never an exit: it is "wait" until the price is in an add zone.
     A review trigger forces a new deep dive. Each card in a run is a fresh deep dive, so a fired review trigger
     is a note on the action, not an action of its own (plan decision 12: a review is not a sell signal).
     """
@@ -207,15 +207,15 @@ def badge(label: str) -> str:
 
 def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes: list[str] | None = None) -> str:
     """The report as one offline HTML file."""
-    holdings = [c for c in cards if c.role != "idea"]
-    ideas = [c for c in cards if c.role == "idea"]
+    holdings = [c for c in cards if c.role != "added"]
+    added = [c for c in cards if c.role == "added"]
     parts = [_header(run, snap, holdings), _summary(holdings, "Holdings: summary" if snap else "Stocks: summary")]
     if changes is not None:
         items = "".join(f"<li>{e(c)}</li>" for c in changes) or "<li>No change.</li>"
         parts.append(f'<section><h2>What changed since the last run</h2><ul>{items}</ul></section>')
     parts += [_card(c) for c in holdings]
-    if ideas:
-        parts += [_summary(ideas, "New ideas: summary")] + [_card(c) for c in ideas]
+    if added:
+        parts += [_summary(added, "Added stocks: summary")] + [_card(c) for c in added]
     parts.append(_method())
     body = "\n".join(parts)
     return (

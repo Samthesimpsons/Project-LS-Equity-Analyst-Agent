@@ -1,6 +1,6 @@
 # Portfolio Review Workflow — Plan and Review
 
-> **Status.** P0–P11 are done (2026-11-29); P5b and P12 are dropped. The P11 check needs a second real run. The phase notes in Part 4 give the results and the open points.
+> **Status.** P0–P11 are done (2026-11-29); P5b and P12 are dropped. Decision 16 replaces the P10 screen: the user adds stocks by ticker or company name. The P11 check needs a second real run. The phase notes in Part 4 give the results and the open points.
 > **Scope change (2026-11-29, decision 14).** The workflow is a stock analysis, not a portfolio manager. The IBKR holdings give the list of US stocks to analyze and their cost basis. Each stock gets an intrinsic value range, an exit rule (the value exit at the bull value, and thesis-exit triggers), and add levels from support zones. Position sizing, caps, exposures, funding, ETF cards, Singapore stocks, and the regime overlay are out of scope.
 > Part 1 is plan v1. Parts 2 and 3 review v1 as a portfolio manager (PM) and as a long/short (L/S) equity analyst. Part 4 is plan v2, with the review findings in it. Part 5 lists the decisions that only the user can make.
 
@@ -16,7 +16,7 @@
 **Goal.** One command, `/portfolio-review`, does these steps:
 1. It reads the stock positions from the user's IBKR account through an MCP server, in read-only mode, and selects the US stocks.
 2. It analyzes each US stock: quality, intrinsic value range, add levels from support zones, the value exit, and thesis-exit triggers.
-3. It screens for new stocks that pass the same tests (later, decision 14).
+3. It also analyzes the stocks that the user adds by ticker or company name (decision 16; this replaces the screen).
 4. It writes a detailed webpage report.
 
 **Definition of done.** Each item is a check that can fail.
@@ -132,13 +132,15 @@ runs/                           # GITIGNORED: <date>/holdings.json, analysis/*.j
 
 ### 3.5 Screen v1
 
+Replaced by decision 16 (2026-11-29): the user adds stocks by ticker or company name. The code was removed; this section stays as the record.
+
 - Universe: S&P 500 plus a user watchlist.
 - Hard filters: ROE ≥ 12%, Piotroski F-Score ≥ 5, average volume ≥ 0.1 million, all debt gates passed, and price below base value `[source: StockOracle "High Quality Compounders" preset]`. The debt-gate filter is dropped (decision 15).
 - The code ranks the result. The top 5 get a full deep dive. The limit controls the cost of each run.
 
 ### 3.6 Report v1
 
-The report has these sections: action summary, portfolio dashboard, one card for each holding, new ideas, method and assumptions, and a disclaimer. The output is `runs/<date>/report.html`. When you ask on a run, the workflow publishes it as a private claude.ai page.
+The report has these sections: action summary, portfolio dashboard, one card for each holding, added stocks (decision 16), method and assumptions, and a disclaimer. The output is `runs/<date>/report.html`. When you ask on a run, the workflow publishes it as a private claude.ai page.
 
 ---
 
@@ -206,7 +208,7 @@ Each phase ends with a check. The riskiest unknowns come first.
 | P7 | `/portfolio-review`: read the IBKR positions (read-only), select the US stocks, and run `/stock-deep-dive` for each one with its cost basis. Replaces the portfolio layer and the PM reviewer (decision 14). | Each US stock in a real snapshot gets a stock folder that passes D2–D4. | Medium |
 | P8 | HTML report and journal: a summary table (price, IV range, price ÷ IV, value exit, add zones, thesis-exit status, red-team verdict) and one card per stock. A private claude.ai page on request. | Playwright screenshot (D9). One journal row per stock per run. | Low |
 | P9 | `/portfolio-review` from start to end on the real account. | D1–D10 all pass. | High |
-| P10 | `/idea-screen` (after P9, decision 14). | Run time and cost recorded. The top 5 have full deep dives. | Low |
+| P10 | `/idea-screen` (after P9, decision 14). Replaced by decision 16: `/portfolio-review` asks for added stocks. | Run time and cost recorded. The top 5 have full deep dives. | Low |
 | P11 | "What changed" diff against the last run, including a close below the last trade-mode stop (decision 12). | Two runs a week apart show the correct changes. | Low |
 | P12 | Dropped (decision 14): the regime overlay. A saved workflow only if the skill fan-out is too slow. | — | — |
 
@@ -309,6 +311,8 @@ Open points (decisions for the user):
 - Resolved by decision 15: an unknown debt gate failed the screen. 12 stocks failed only on unknown gates, most of them insurers.
 - 14 stocks have no data: no FY2025 diluted share count (for example ARES, BKR, BRK-B, ERIE), or no annual facts (HONA, with the unclear message "max() iterable argument is empty").
 
+Decision 16 (2026-11-29) replaces the screen. `/portfolio-review` asks which other stocks to include. The user types tickers or company names. `lsea resolve` finds each ticker in the SEC ticker list: an exact ticker, an exact company name, the start of a name, or all its words. Two share classes (GOOGL, GOOG) give "ambiguous", and the skill asks the user to choose. A name search leaves out preferred stock series (ALL-PH). The report shows each stock folder that is not a holding in an "Added stocks" section. `screen.py`, its tests, the `/idea-screen` skill, and the gross profit concept are removed. The gzip cache and the 2 crash fixes stay.
+
 Decision 15 (2026-11-29): the screen no longer filters on the debt gates. Rerun with the same data: 503 screened, 24 passed. The top 5 that are not held: ALL, INTU, GDDY, ADBE, HIG. META falls to rank 18. Deep dives of ALL, GDDY, ADBE, and HIG are not run yet.
 
 **P11 status (2026-11-29): done, check open.** `lsea report RUN --previous OLD` adds "What changed since the last run": the action, the base value (a change of 0.5% or more), the business type and method, the moat, the red-team verdict, the add zones, and new or removed stocks. A lower moat than in the last run fires `moat_downgrade` (EXIT). For a held stock, a close below the last trade-mode stop adds a review note, not a sell (decision 12). 6 of 6 deliberate breaks fail the tests. The plan check (two runs a week apart) needs a second real run.
@@ -333,6 +337,7 @@ Decision 15 (2026-11-29): the screen no longer filters on the debt gates. Rerun 
 | 13 | Exit rule | **Decided (2026-11-29):** sell the whole position at or above the bull value (`levels.json` → `value_exit`), when the price is way above the IV (`part-1-notes.md:121, 209`; `part-2-notes.md:63`). Do not sell only because the price reaches the base value (`part-1-notes.md:233`). A thesis-exit trigger is an exit at any price. This replaces the trim of 25–33% at the bull value. |
 | 14 | Scope | **Decided (2026-11-29):** a stock analysis, not a portfolio manager. The holdings give the US stocks to analyze. Dropped: position sizing, caps, exposures, funding from margin, the PM reviewer, ETF cards (P5b), Singapore stocks, and the regime overlay (P12). `/idea-screen` stays, after the holdings review and the report. |
 | 15 | Debt gates in the screen | **Decided (2026-11-29):** drop the debt-gate filter from the screen. An unknown gate (for example no interest expense, or an insurer without current assets) failed the screen, and the notes say the gates are for industrial companies. The deep dive still shows the gates, and Debt/EBITDA above 3 stays a thesis-exit trigger. |
+| 16 | New stocks | **Decided (2026-11-29):** no screen. `/portfolio-review` analyzes the US stock holdings, then asks which other stocks to include. The user gives a list of tickers or company names. This replaces `/idea-screen` (P10) and decision 15. |
 
 ## Risks
 
