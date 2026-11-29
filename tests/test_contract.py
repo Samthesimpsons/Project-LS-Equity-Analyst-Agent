@@ -86,7 +86,8 @@ def test_a_cyclical_gets_the_normalized_pe_range_and_a_note():
     result = analyze(Fundamentals.model_validate(MA_FUND | CYCLE), inputs(**CYCLICAL))
     assert (result.bear, result.base, result.bull) == pytest.approx((146.25, 247.5, 348.75))
     assert result.implied_growth is None and result.sensitivity is None
-    assert any("median net margin 27.5% of 10 years" in n and "median P/E 18.0" in n for n in result.notes)
+    assert any("median net margin 27.5% of 10 years" in n and "median P/E 18.0" in n
+               and "latest net margin is 50.0%" in n for n in result.notes)
     assert Method.NORMALIZED_PE not in {v.method for v in result.secondary}
 
 

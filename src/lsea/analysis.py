@@ -99,7 +99,8 @@ def _normalized(fund: Fundamentals) -> tuple[ValueRange, str]:
     return rng, (
         f"Normalized P/E: median net margin {x['margin']:.1%} of {x['years']:.0f} years x sales per share x "
         f"median P/E {x['pe']:.1f} of {x['pe_years']:.0f} years with a profit. Bear and bull use the lower and "
-        "upper quartile of the margins."
+        f"upper quartile of the margins. The latest net margin is {fund.margin_history[-1]:.1%}: a margin far "
+        "above the median means that the price assumes peak earnings last, or that the margin rose for good."
     )
 
 
