@@ -27,6 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("analyze", help="Compute a StockAnalysis from fundamentals and analyst inputs.")
     a.add_argument("--fundamentals", type=Path, required=True)
     a.add_argument("--inputs", type=Path, required=True)
+    a.add_argument("--discount-rate", type=float, help="Use this rate instead of the analyst rate, e.g. 0.06.")
     c = sub.add_parser("check-snapshot", help="Validate a holdings snapshot against the broker totals.")
     c.add_argument("path", type=Path)
     f = sub.add_parser("fundamentals", help="Load Fundamentals for a ticker from SEC EDGAR and Yahoo Finance.")
@@ -51,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "analyze":
             fund = Fundamentals.model_validate_json(args.fundamentals.read_text())
             inputs = AnalystInputs.model_validate_json(args.inputs.read_text())
+            if args.discount_rate is not None:  # validate again: a method that does not discount refuses a rate
+                inputs = AnalystInputs.model_validate(inputs.model_dump() | {"discount_rate": args.discount_rate})
             print(analyze(fund, inputs).model_dump_json(indent=2))
         elif args.command == "fundamentals":
             print(load_fundamentals(args.ticker, refresh=args.refresh).model_dump_json(indent=2))

@@ -178,6 +178,21 @@ def test_cli_analyze_prints_a_valid_stock_analysis(capsys):
     assert round(result.base, 2) == 607.17
 
 
+def test_cli_analyze_discount_rate_override_changes_only_the_rate(tmp_path, capsys):
+    # Plan decision 10: the rules give a default rate; the user can set another one.
+    args = ["analyze", "--fundamentals", str(FIXTURES / "ma_fundamentals.json"),
+            "--inputs", str(FIXTURES / "ma_inputs.json")]
+    assert main([*args, "--discount-rate", "0.0679"]) == 0
+    result = StockAnalysis.model_validate_json(capsys.readouterr().out)
+    assert result.inputs.discount_rate == 0.0679 and round(result.bull, 2) == 644.65  # fixture rate + 1 point
+    assert result.inputs.base == AnalystInputs.model_validate(MA_INPUTS).base
+    bank = tmp_path / "bank.json"
+    bank.write_text(json.dumps(MA_INPUTS | {"business_type": "bank", "primary_method": "Mean P/B",
+                                            "discount_rate": None, "bear": None, "base": None, "bull": None}))
+    assert main(["analyze", "--fundamentals", args[2], "--inputs", str(bank), "--discount-rate", "0.08"]) == 1
+    assert "uses no discount rate" in capsys.readouterr().err
+
+
 def test_cli_check_snapshot_fails_with_exit_code_1(tmp_path, capsys):
     bad = tmp_path / "holdings.json"
     bad.write_text(json.dumps(snapshot(gross_position_value=5000.0)))
