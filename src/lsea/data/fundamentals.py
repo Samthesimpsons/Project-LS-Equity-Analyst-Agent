@@ -102,6 +102,10 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
             return None
         return (equity - (millions(Concept.PREFERRED_STOCK, fy) or 0.0)) / count
 
+    def margin(fy: int) -> float | None:
+        income, revenue = millions(Concept.NET_INCOME, fy), millions(Concept.REVENUE, fy)
+        return income / revenue if income is not None and revenue else None
+
     dates = [day for day, _ in prices.closes]
 
     def multiple(per_share_value: float | None, fy: int) -> float | None:
@@ -151,6 +155,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     pe = history_of("pe_history", lambda fy: multiple(eps(fy), fy))
     ps = history_of("ps_history", lambda fy: multiple(per_share(Concept.REVENUE, fy), fy))
     pb = history_of("pb_history", lambda fy: multiple(book_per_share(fy), fy))
+    margins = history_of("margin_history", margin)
     if eps(latest) is not None:
         flags.append("eps_without_nri is GAAP diluted EPS: it includes non-recurring items")
     eps_start, eps_end = eps(latest - EPS_GROWTH_YEARS), eps(latest)
@@ -206,6 +211,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         pe_history=pe,
         ps_history=ps,
         pb_history=pb,
+        margin_history=margins,
         sources=sources,
         flags=flags,
     )

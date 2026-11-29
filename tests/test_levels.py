@@ -86,7 +86,7 @@ def analysis(
         data |= {"business_type": "outside_method", "primary_method": None, "discount_rate": None,
                  "bear": None, "base": None, "bull": None}
     if cyclical:
-        data |= {"business_type": "cyclical", "primary_method": "Mean P/S", "discount_rate": None,
+        data |= {"business_type": "cyclical", "primary_method": "Normalized P/E", "discount_rate": None,
                  "bear": None, "base": None, "bull": None}
     return StockAnalysis(
         ticker="TEST", as_of=date(2026, 11, 27), price=95.0, inputs=AnalystInputs.model_validate(data),

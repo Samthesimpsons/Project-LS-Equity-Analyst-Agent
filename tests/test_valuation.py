@@ -18,6 +18,7 @@ from lsea.valuation import (
     mean_pe,
     mean_ps,
     normalized_fcf,
+    normalized_pe,
     peg_value,
     psg_value,
     reverse_dcf,
@@ -128,6 +129,39 @@ def test_mean_ps_uses_all_years_when_fewer_than_5():
     assert mean_ps([4.0, 5.0, 6.0], 10.0).value == pytest.approx(50.0)
 
 
+# Net margins and P/E of 10 years. Median margin 27.5%; quartiles (inclusive) 16.25% and 38.75%.
+MARGINS = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
+PE = [10, 12, -5, 14, 16, 18, 20, 22, 24, 100]  # a loss year has no P/E; the median of the 9 others is 18
+
+
+def test_normalized_pe_uses_the_median_margin_and_the_median_positive_pe():
+    rng = normalized_pe(MARGINS, PE, 50.0)
+    assert rng.base.method is Method.NORMALIZED_PE
+    assert rng.base.value == pytest.approx(0.275 * 50 * 18)  # 247.5
+    assert rng.bear.value == pytest.approx(0.1625 * 50 * 18)  # lower-quartile margin
+    assert rng.bull.value == pytest.approx(0.3875 * 50 * 18)  # upper-quartile margin
+    assert rng.base.inputs == {"margin": pytest.approx(0.275), "pe": 18, "years": 10, "pe_years": 9,
+                               "sales_per_share": 50.0}
+
+
+def test_normalized_pe_uses_the_last_10_years_only():
+    assert normalized_pe([0.9, 0.9, *MARGINS], [1, 1, *PE], 50.0).base.value == pytest.approx(247.5)
+
+
+@pytest.mark.parametrize(
+    "margins, pe, message",
+    [
+        pytest.param(MARGINS[:6], PE, "7 years", id="six-margin-years"),
+        pytest.param(MARGINS, [10, 12, 14, 16, -1, -1, -1, -1, -1, -1], "5 positive", id="four-positive-pe"),
+        pytest.param([-0.2, -0.1, -0.05, 0.01, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], PE, "mean P/B",
+                     id="three-loss-years"),
+    ],
+)
+def test_normalized_pe_needs_a_cycle_of_data_and_profits(margins, pe, message):
+    with pytest.raises(ValuationInputError, match=message):
+        normalized_pe(margins, pe, 50.0)
+
+
 def test_mean_pb():
     # Mean of 1.2, 1.3, 1.4, 1.3, 1.3 = 1.3. 1.3 x 50.00 = 65.
     assert mean_pb([1.2, 1.3, 1.4, 1.3, 1.3], 50.0).value == pytest.approx(65.0)
@@ -171,6 +205,7 @@ NEGATIVE_SHARES = Balance(debt=100, cash=50, shares=-5)
         pytest.param(lambda: mean_pe([], 5.0), id="mean-pe-empty-history"),
         pytest.param(lambda: mean_ps([5] * 5, -1), id="mean-ps-negative-sales"),
         pytest.param(lambda: mean_pb([1.3] * 5, -10), id="mean-pb-negative-book"),
+        pytest.param(lambda: normalized_pe(MARGINS, PE, 0.0), id="normalized-pe-zero-sales"),
         pytest.param(lambda: peg_value(-2.0, 0.12), id="peg-negative-eps"),
         pytest.param(lambda: peg_value(5.0, 0.0), id="peg-zero-growth"),
         pytest.param(lambda: psg_value(0.0, 0.10), id="psg-zero-sales"),

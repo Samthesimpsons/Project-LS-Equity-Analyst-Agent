@@ -59,8 +59,40 @@ def test_mastercard_analysis_has_grid_reverse_dcf_and_missing_secondary_data():
     result = analyze(Fundamentals.model_validate(MA_FUND), inputs())
     assert round(result.sensitivity["values"][2][2], 2) == 607.17
     assert result.implied_growth == pytest.approx(0.1329, abs=0.0001)
-    assert {v.method for v in result.secondary} == {Method.MEAN_PE, Method.MEAN_PS, Method.MEAN_PB, Method.PEG}
+    assert {v.method for v in result.secondary} == {
+        Method.MEAN_PE, Method.MEAN_PS, Method.MEAN_PB, Method.NORMALIZED_PE, Method.PEG}
     assert all(v.value is None and "missing" in v.note for v in result.secondary)
+
+
+# Net margins and P/E of 10 years: the same case as the normalized P/E tests in test_valuation.py.
+CYCLE = {"margin_history": [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50],
+         "pe_history": [10, 12, -5, 14, 16, 18, 20, 22, 24, 100], "sales_per_share": 50.0}
+CYCLICAL = {"business_type": "cyclical", "primary_method": "Normalized P/E", "discount_rate": None}
+
+
+@pytest.mark.parametrize("method", ["Normalized P/E", "Mean P/B"])
+def test_a_cyclical_uses_normalized_pe_or_mean_pb(method):
+    assert inputs(**CYCLICAL | {"primary_method": method}).primary_method.value == method
+
+
+@pytest.mark.parametrize("method", ["Mean P/E without NRI", "Mean P/S"])
+def test_a_cyclical_cannot_use_a_multiple_of_current_earnings_or_sales(method):
+    # Plan decision 17: a multiple of peak-cycle earnings or sales overstates the value.
+    with pytest.raises(ValidationError, match="cyclical allows"):
+        inputs(**CYCLICAL | {"primary_method": method})
+
+
+def test_a_cyclical_gets_the_normalized_pe_range_and_a_note():
+    result = analyze(Fundamentals.model_validate(MA_FUND | CYCLE), inputs(**CYCLICAL))
+    assert (result.bear, result.base, result.bull) == pytest.approx((146.25, 247.5, 348.75))
+    assert result.implied_growth is None and result.sensitivity is None
+    assert any("median net margin 27.5% of 10 years" in n and "median P/E 18.0" in n for n in result.notes)
+    assert Method.NORMALIZED_PE not in {v.method for v in result.secondary}
+
+
+def test_normalized_pe_is_a_cross_check_for_other_methods():
+    result = analyze(Fundamentals.model_validate(MA_FUND | CYCLE), inputs())
+    assert secondary(result, Method.NORMALIZED_PE).value == pytest.approx(247.5)
 
 
 def secondary(result: StockAnalysis, method: Method):

@@ -14,6 +14,7 @@ A non-positive base amount or a non-positive share count gives no value.
 `[inferred]` marks a formula that the notes in docs/ do not give.
 """
 
+import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -29,6 +30,7 @@ class Method(StrEnum):
     MEAN_PE = "Mean P/E without NRI"
     MEAN_PS = "Mean P/S"
     MEAN_PB = "Mean P/B"
+    NORMALIZED_PE = "Normalized P/E"
     PEG = "PEG without NRI"
     PSG = "PSG"
 
@@ -91,6 +93,11 @@ type DiscountModel = Callable[[float, Growth, float, Balance], Valuation]
 MEAN_YEARS = 5
 # Source: docs/cheap-or-expensive/part-2-notes.md:91.
 FAIR_PEG = 1.0
+# [inferred] Normalized P/E (plan decision 17): a cycle needs 7 to 10 years of earnings, as in the average
+# earnings of Graham and Dodd, Security Analysis. The P/E median needs 5 years with a profit.
+CYCLE_YEARS = 10
+MIN_CYCLE_YEARS = 7
+MIN_PE_YEARS = 5
 # [inferred]: the notes give no fair PSG. This value copies FAIR_PEG.
 FAIR_PSG = 1.0
 # Sensitivity steps. Source: docs/plans/portfolio-review-workflow-plan.md, finding LS-2.
@@ -263,6 +270,38 @@ def mean_pb(pb_history: Sequence[float], book_per_share: float) -> Valuation:
         mean * book_per_share,
         {"mean_pb": mean, "years": years, "book_per_share": book_per_share},
     )
+
+
+def normalized_pe(margin_history: Sequence[float], pe_history: Sequence[float], sales_per_share: float) -> ValueRange:
+    """Normalized P/E for a cyclical company: mid-cycle EPS x the median historical P/E (plan decision 17).
+
+    Formula: value = net margin x current sales per share x median P/E of the last 10 years.
+    Base uses the median net margin of the last 10 years. Bear and bull use the lower and the upper quartile.
+    The P/E median uses the positive P/E values only: a loss year has no P/E.
+    The margins must be positive at the lower quartile. A company with more loss years uses mean P/B.
+    [inferred]: the margin quartiles for bear and bull, and the median P/E as the mid-cycle multiple.
+    """
+    _require_positive(sales_per_share=sales_per_share)
+    margins = list(margin_history[-CYCLE_YEARS:])
+    if len(margins) < MIN_CYCLE_YEARS:
+        raise ValuationInputError(f"normalized P/E needs {MIN_CYCLE_YEARS} years of net margins, got {len(margins)}")
+    pe = [m for m in pe_history[-CYCLE_YEARS:] if m > 0]
+    if len(pe) < MIN_PE_YEARS:
+        raise ValuationInputError(f"normalized P/E needs {MIN_PE_YEARS} positive P/E values, got {len(pe)}")
+    low, mid, high = statistics.quantiles(margins, n=4, method="inclusive")
+    if low <= 0:
+        raise ValuationInputError(
+            f"the lower-quartile net margin is {low:.1%}: too many loss years for normalized P/E; use mean P/B"
+        )
+    multiple = statistics.median(pe)
+
+    def value(margin: float) -> Valuation:
+        return Valuation(Method.NORMALIZED_PE, margin * sales_per_share * multiple, {
+            "margin": margin, "pe": multiple, "years": len(margins), "pe_years": len(pe),
+            "sales_per_share": sales_per_share,
+        })
+
+    return ValueRange(bear=value(low), base=value(mid), bull=value(high))
 
 
 def peg_value(eps_without_nri: float, eps_growth: float) -> Valuation:

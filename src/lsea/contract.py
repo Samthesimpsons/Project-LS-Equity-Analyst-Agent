@@ -128,7 +128,9 @@ PRIMARY_METHODS: dict[BusinessType, frozenset[Method]] = {
     BusinessType.TEMPORARY_CAPEX: frozenset({Method.DFCF_20}),
     BusinessType.CONSISTENT_OCF: frozenset({Method.DCF_20}),
     BusinessType.CONSISTENT_EARNINGS: frozenset({Method.MEAN_PE}),
-    BusinessType.CYCLICAL: frozenset({Method.MEAN_PE, Method.MEAN_PS}),
+    # Plan decision 17: mid-cycle earnings, or book value when the cycle has losses. A multiple of current
+    # earnings or sales overstates the value at the peak of the cycle.
+    BusinessType.CYCLICAL: frozenset({Method.NORMALIZED_PE, Method.MEAN_PB}),
     BusinessType.FINANCIAL: frozenset({Method.DNI_20}),
     BusinessType.BANK: frozenset({Method.MEAN_PB}),
     BusinessType.UNPROFITABLE_GROWTH: frozenset({Method.MEAN_PS}),
@@ -200,6 +202,7 @@ class Fundamentals(Strict):
     flags: data-quality notes from the data layer, for example "FY values, not TTM".
     eps_growth: the yearly growth rate of diluted EPS over the last 5 fiscal years. It is history, not a
     forecast. The PEG cross-check uses it.
+    margin_history: net income / revenue for each of the last 10 fiscal years. Normalized P/E uses it.
     """
 
     ticker: str
@@ -220,6 +223,7 @@ class Fundamentals(Strict):
     pe_history: list[float] = []
     ps_history: list[float] = []
     pb_history: list[float] = []
+    margin_history: list[float] = []
     sources: list[Source] = Field(min_length=1)
     flags: list[str] = []
 

@@ -18,6 +18,7 @@ from lsea.valuation import (
     Balance,
     Method,
     ValuationInputError,
+    ValueRange,
     dcf20,
     dfcf20,
     dni20,
@@ -25,6 +26,7 @@ from lsea.valuation import (
     mean_pe,
     mean_ps,
     normalized_fcf,
+    normalized_pe,
     peg_value,
     reverse_dcf,
     sensitivity_grid,
@@ -90,8 +92,19 @@ def _expansion(fund: Fundamentals, method: Method) -> str:
     )
 
 
+def _normalized(fund: Fundamentals) -> tuple[ValueRange, str]:
+    """The normalized P/E range and a note that names its inputs."""
+    rng = normalized_pe(fund.margin_history, fund.pe_history, _require(fund.sales_per_share, "sales_per_share"))
+    x = rng.base.inputs
+    return rng, (
+        f"Normalized P/E: median net margin {x['margin']:.1%} of {x['years']:.0f} years x sales per share x "
+        f"median P/E {x['pe']:.1f} of {x['pe_years']:.0f} years with a profit. Bear and bull use the lower and "
+        "upper quartile of the margins."
+    )
+
+
 def _secondary(fund: Fundamentals, primary: Method | None) -> list[MethodValue]:
-    """Mean-multiple values and the PEG value, for comparison with the primary value."""
+    """Mean-multiple values, the normalized P/E value, and the PEG value, for comparison with the primary value."""
     out = []
     for method in RELATIVE:
         if method is primary:
@@ -102,6 +115,12 @@ def _secondary(fund: Fundamentals, primary: Method | None) -> list[MethodValue]:
             out.append(MethodValue(method=method, value=value, note=_expansion(fund, method)))
         except ValuationInputError as e:
             out.append(MethodValue(method=method, value=None, note=str(e)))
+    if primary is not Method.NORMALIZED_PE:
+        try:
+            rng, note = _normalized(fund)
+            out.append(MethodValue(method=Method.NORMALIZED_PE, value=rng.base.value, note=note))
+        except ValuationInputError as e:
+            out.append(MethodValue(method=Method.NORMALIZED_PE, value=None, note=str(e)))
     try:
         growth = _require(fund.eps_growth, "eps_growth")
         value = peg_value(_require(fund.eps_without_nri, "eps_without_nri"), min(growth, PEG_GROWTH_CAP)).value
@@ -133,6 +152,10 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
         bear, base, bull = _relative_range(fund, method)
         if note := _expansion(fund, method):
             notes.append(note)
+    elif method is Method.NORMALIZED_PE:
+        rng, note = _normalized(fund)
+        bear, base, bull = rng.bear.value, rng.base.value, rng.bull.value
+        notes.append(note)
 
     return StockAnalysis(
         ticker=fund.ticker,

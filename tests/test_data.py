@@ -347,6 +347,12 @@ def test_multiples_use_the_last_close_on_or_before_each_fiscal_year_end_on_the_s
     assert (fund.price, fund.as_of) == (300.0, date(2026, 11, 27))
 
 
+def test_margin_history_is_net_income_over_revenue_for_the_last_10_years():
+    income = {fy: (fy - 2010) * 10e6 for fy in range(2014, 2026)}  # 40 to 150 on revenue of 1000
+    fund = to_fundamentals(history(SPLIT_COMPANY | {Concept.NET_INCOME: income}), prices())
+    assert fund.margin_history == pytest.approx([(fy - 2010) / 100 for fy in range(2016, 2026)])
+
+
 def test_capex_is_positive_spend_and_fcf_is_ocf_minus_capex():
     fund = to_fundamentals(history(SPLIT_COMPANY), prices())
     assert fund.capex_history == [200.0, 300.0]  # FY2025 has a negative tag value
