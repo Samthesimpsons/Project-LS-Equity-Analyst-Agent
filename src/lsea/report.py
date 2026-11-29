@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, Source, StockAnalysis, Verdict
-from lsea.levels import HEURISTIC, LevelPlan, Mode, TriggerStatus
+from lsea.levels import HEURISTIC, MAX_RISK_ATR, VOLATILITY_STOP_ATR, LevelPlan, Mode, TriggerStatus
 from lsea.provenance import Finding, check
 from lsea.quality import QualityReport, Status
 
@@ -156,9 +156,7 @@ def _action(card: Card) -> tuple[str, str]:
     if lv.value_exit and lv.value_exit.reached:
         return ("EXIT" if holding else "WAIT"), f"The price is at or above the value exit {money(lv.value_exit.price)}."
     if lv.mode is Mode.TRADE:
-        if lv.trade is None:
-            return "TRADE MODE", "No intact zone below the price, so no stop."
-        return "TRADE MODE", f"Stop {money(lv.trade.stop)}, target {money(lv.trade.target)}."
+        return "TRADE MODE", _trade_text(lv)
     if any(z.zone.bottom <= lv.close <= z.zone.top for z in lv.add_zones):
         return "ADD", "The price is in an add zone."
     if lv.add_zones:
@@ -293,6 +291,21 @@ def _card(c: Card) -> str:
         out.append(_quality(c))
     out.append(_sources(c))
     return f'<section class="card">{"".join(out)}</section>'
+
+
+def _trade_text(lv: LevelPlan) -> str:
+    t = lv.trade
+    if t is None:  # a levels.json file from before the volatility stop
+        return "No intact zone below the price, so no stop."
+    if t.zone is None:
+        text = (f"No support zone below the price. Volatility stop {money(t.stop)} ({VOLATILITY_STOP_ATR:g} × ATR), "
+                f"target {money(t.target)}.")
+    else:
+        text = f"Stop {money(t.stop)}, target {money(t.target)}."
+    if not t.new_entry:
+        text += " No new entry: " + ("no support below the price." if t.zone is None else
+                                     f"the risk is {t.risk_atr:.2f} × ATR, above {MAX_RISK_ATR:g} × ATR.")
+    return text
 
 
 def _value(a: StockAnalysis, inp: AnalystInputs) -> str:

@@ -168,15 +168,21 @@ def test_actions_follow_the_exit_rule_order(tmp_path):
     assert action(added)[0] == "WAIT"  # a stock that is not held is never an exit
 
 
-def test_trade_mode_action_shows_the_stop(tmp_path):
+@pytest.mark.parametrize("risk_atr, zone, text", [
+    (2.0, True, "Stop 520.00, target 681.55."),
+    (3.0, True, "Stop 520.00, target 681.55. No new entry: the risk is 3.00 × ATR, above 2 × ATR."),
+    (2.0, False, "No support zone below the price. Volatility stop 520.00 (2 × ATR), target 681.55. "
+                 "No new entry: no support below the price."),
+])
+def test_trade_mode_action_shows_the_stop_and_whether_a_new_entry_is_valid(tmp_path, risk_atr, zone, text):
     _, cards = load_run(make_run(tmp_path))
     lv = cards[0].levels.model_dump()
-    trade = {"entry": 573.85, "stop": 520.0, "risk": 53.85, "risk_atr": 3.0, "target": 681.55,
-             "zone": lv["zones"][0], "note": "test"}
+    trade = {"entry": 573.85, "stop": 520.0, "risk": 53.85, "risk_atr": risk_atr, "target": 681.55,
+             "zone": lv["zones"][0] if zone else None, "note": "test"}
     card = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(
         lv | {"mode": Mode.TRADE, "value": None, "value_exit": None, "add_zones": [], "trade": trade,
               "no_add_reason": "trade mode: cyclical"})}))
-    assert action(card) == ("TRADE MODE", "Stop 520.00, target 681.55.")
+    assert action(card) == ("TRADE MODE", text)
 
 
 def test_the_journal_replaces_the_rows_of_the_same_run(tmp_path):

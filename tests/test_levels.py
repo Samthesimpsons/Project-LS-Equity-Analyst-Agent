@@ -210,7 +210,8 @@ def test_a_broken_zone_is_not_an_add_zone_or_a_trade_stop():
     b, _ = break_series(77.4)
     result = plan(b, analysis=analysis(base=200.0))
     assert result.add_zones == [] and "no intact support zone" in result.no_add_reason
-    assert plan(b, analysis=analysis(base=None, outside=True)).trade is None
+    trade = plan(b, analysis=analysis(base=None, outside=True)).trade
+    assert trade.zone is None and not trade.new_entry  # the volatility stop, not a stop under the broken zone
 
 
 # --- trend context ------------------------------------------------------------------------
@@ -383,9 +384,20 @@ def test_trade_mode_keeps_the_thesis_exit_triggers_and_a_stop_break_means_review
         assert "not a sell signal" in result.trade.note
 
 
-def test_trade_mode_without_a_zone_below_the_close_has_no_trade_plan():
-    result = plan(bars([95.0] * 60), analysis=analysis(base=None, outside=True))
-    assert result.trade is None and any("no stop" in n for n in result.notes)
+def test_trade_mode_without_a_zone_below_the_close_gets_a_volatility_stop_and_no_new_entry():
+    """NVDA on 2026-11-29: no intact zone below the close gave a held trade-mode position no stop."""
+    trade = plan(bars([95.0] * 60), analysis=analysis(base=None, outside=True)).trade
+    # ATR 2.0: stop = 95 - 2 x 2.0 = 91, target = 95 + 2R = 103.
+    assert trade.zone is None and (trade.stop, trade.risk_atr, trade.target) == (91.0, 2.0, 103.0)
+    assert trade.new_entry is False and "2 x ATR below the close" in trade.note
+
+
+@pytest.mark.parametrize("last, new_entry", [(82, True), (83, False)])
+def test_a_trade_is_a_new_entry_only_with_support_below_and_a_risk_of_at_most_2_atr(last, new_entry):
+    # Zone 78.5-79.5, stop 78.0, ATR 2.0: the risk is 4.0 (2.0 x ATR) at 82 and 5.0 (2.5 x ATR) at 83.
+    trade = plan(series(100, 80, 95, 80, 95, 80, last), analysis=analysis(base=None, outside=True)).trade
+    assert trade.zone is not None and trade.stop == 78.0
+    assert trade.risk_atr == pytest.approx((last - 78.0) / 2.0) and trade.new_entry is new_entry
 
 
 def test_a_price_only_plan_has_zones_and_trend_only():

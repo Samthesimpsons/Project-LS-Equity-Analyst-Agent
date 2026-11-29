@@ -112,3 +112,4 @@ Source: plan §3.4, PM-3, LS-6. `levels.json` holds the results.
 - The report also compares the moat with the last run (plan P11). A lower moat than in the last run fires the trigger, and the action becomes EXIT.
 - Review triggers: −20% from cost, or −15% against SPY. A review trigger forces a new deep dive. It is not a sell signal.
 - Trade mode (`outside_method` and `cyclical`): a stop and a target, plus the thesis-exit triggers. For a held position, a close below the stop forces a new deep dive. It is not a sell signal (plan decision 12).
+- With no intact zone below the close, the stop is the volatility stop: 2 × ATR below the close. A trade is a new entry only when a support zone lies below the close and the risk is at most 2 × ATR (`levels.json` → `trade.zone`, `trade.risk_atr`).

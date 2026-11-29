@@ -45,6 +45,8 @@ STOP_ATR = 0.25  # stop = zone low - max(0.25 x ATR, 0.5% of the price)
 STOP_PRICE = 0.005
 TARGET_R = 2.0  # target at least 2R: report line 42 (Khoo, "at least double") and line 193
 MAX_RISK_ATR = 2.0  # report line 193: skip the trade when entry - stop is more than 2 x ATR
+# [inferred] With no intact zone below the close, the stop is the widest stop that the trade rules allow.
+VOLATILITY_STOP_ATR = MAX_RISK_ATR
 
 # Trend context: plan LS-6 (plan line 174).
 YEAR_DAYS = 252  # [inferred] trading days in 52 weeks and in 12 months
@@ -81,9 +83,14 @@ VALUE_EXIT = (
 TRADE = (
     "Trade mode, not investment mode: the business is outside the method or cyclical, so no value sets the levels. "
     "Khoo trades such stocks with a stop and a target of at least 2R (part-1-notes.md:210; report lines 42, 65-67). "
-    f"The entry is the close at as_of, for reference. The report skips a trade above {MAX_RISK_ATR} x ATR of risk "
+    f"The entry is the close at as_of, for reference. A risk above {MAX_RISK_ATR} x ATR is no new entry "
     "(line 193). For a held position, a close below the stop forces a new deep dive. "
     "It is not a sell signal (plan decision 12)."
+)
+NO_ZONE = (
+    f"No intact support zone lies below the close, so the stop is {VOLATILITY_STOP_ATR:g} x ATR below the close: "
+    "the widest stop that the trade rules allow (report line 193). It is no new entry: Khoo does not buy "
+    "without support, because \"cheap can get cheaper\" (report line 48)."
 )
 
 
@@ -196,15 +203,24 @@ class Trigger(Strict):
 
 
 class TradePlan(Strict):
-    """A trade-mode plan (plan line 129). risk = entry - stop (1R). risk_atr = risk / ATR. target = entry + 2R."""
+    """A trade-mode plan (plan line 129). risk = entry - stop (1R). risk_atr = risk / ATR. target = entry + 2R.
+
+    zone: the support zone under the stop, or None when no intact zone lies below the close. Then the stop is
+    the volatility stop, VOLATILITY_STOP_ATR x ATR below the close.
+    """
 
     entry: float
     stop: float
     risk: float
     risk_atr: float
     target: float
-    zone: Zone
+    zone: Zone | None
     note: str
+
+    @property
+    def new_entry(self) -> bool:
+        """True when a support zone lies below the close and the risk is at most MAX_RISK_ATR x ATR."""
+        return self.zone is not None and self.risk_atr <= MAX_RISK_ATR
 
 
 class LevelPlan(Strict):
@@ -454,8 +470,6 @@ def plan_levels(
             reason = "trade mode: cyclical companies are trade only (part-1-notes.md:230, plan decision 11)"
         mode = Mode.TRADE
         trade = _trade(close, atr, zones)
-        if trade is None:
-            notes.append("trade mode: no intact zone at or below the close, so no stop and no trade plan")
         thesis = _thesis_exit(history, analysis.inputs.moat)
     else:
         if analysis.base is None:
@@ -598,14 +612,18 @@ def _review(cut: list[Bar], bench: list[Bar] | None, cost: float, held_since: da
     return [drawdown, relative]
 
 
-def _trade(close: float, atr: float, zones: list[Zone]) -> TradePlan | None:
-    """Stop below the nearest intact zone at or below the close, minus the buffer of report line 193."""
+def _trade(close: float, atr: float, zones: list[Zone]) -> TradePlan:
+    """Stop below the nearest intact zone at or below the close, minus the buffer of report line 193.
+
+    With no such zone, the stop is the volatility stop: VOLATILITY_STOP_ATR x ATR below the close.
+    """
     below = [z for z in zones if z.broken_on is None and z.bottom < close]
-    if not below:
-        return None
-    zone = max(below, key=lambda z: z.top)
-    stop = zone.bottom - max(STOP_ATR * atr, STOP_PRICE * close)
+    zone = max(below, key=lambda z: z.top) if below else None
+    if zone:
+        stop, note = zone.bottom - max(STOP_ATR * atr, STOP_PRICE * close), TRADE
+    else:
+        stop, note = close - VOLATILITY_STOP_ATR * atr, f"{TRADE} {NO_ZONE}"
     risk = close - stop
     return TradePlan(
-        entry=close, stop=stop, risk=risk, risk_atr=risk / atr, target=close + TARGET_R * risk, zone=zone, note=TRADE
+        entry=close, stop=stop, risk=risk, risk_atr=risk / atr, target=close + TARGET_R * risk, zone=zone, note=note
     )
