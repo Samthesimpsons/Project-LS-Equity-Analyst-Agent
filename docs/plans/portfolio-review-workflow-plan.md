@@ -1,6 +1,7 @@
 # Portfolio Review Workflow — Plan and Review
 
 > **Status.** In progress: P0–P6 are done (2026-11-29). The phase notes in Part 4 give the results.
+> **Scope change (2026-11-29, decision 14).** The workflow is a stock analysis, not a portfolio manager. The IBKR holdings give the list of US stocks to analyze and their cost basis. Each stock gets an intrinsic value range, an exit rule (the value exit at the bull value, and thesis-exit triggers), and add levels from support zones. Position sizing, caps, exposures, funding, ETF cards, Singapore stocks, and the regime overlay are out of scope.
 > Part 1 is plan v1. Parts 2 and 3 review v1 as a portfolio manager (PM) and as a long/short (L/S) equity analyst. Part 4 is plan v2, with the review findings in it. Part 5 lists the decisions that only the user can make.
 
 **Conventions**
@@ -13,18 +14,18 @@
 ## 0. Goal and definition of done
 
 **Goal.** One command, `/portfolio-review`, does these steps:
-1. It reads the stock positions from the user's IBKR account through an MCP server, in read-only mode.
-2. It analyzes each holding: quality, intrinsic value range, add levels, trim levels, and exit rules.
-3. It screens for new stocks that pass the same tests.
+1. It reads the stock positions from the user's IBKR account through an MCP server, in read-only mode, and selects the US stocks.
+2. It analyzes each US stock: quality, intrinsic value range, add levels from support zones, the value exit, and thesis-exit triggers.
+3. It screens for new stocks that pass the same tests (later, decision 14).
 4. It writes a detailed webpage report.
 
 **Definition of done.** Each item is a check that can fail.
 
 | # | Check | How to check |
 |---|---|---|
-| D1 | The report lists every stock position in the IBKR snapshot. | Count of positions in `holdings.json` = count of holding cards in the report. |
+| D1 | The report lists every US stock position in the IBKR snapshot. | Count of `us_stock` positions in `holdings.json` = count of stock cards in the report. |
 | D2 | Each holding has an intrinsic value range (bear, base, bull), the method, and the reason for the method. | Schema validation of each `analysis/<ticker>.json`. |
-| D3 | Each holding has at least one add zone, or a stated reason for "no add". It also has trim levels and thesis-exit triggers. | Schema validation. |
+| D3 | Each holding has at least one add zone, or a stated reason for "no add". It also has the value exit and thesis-exit triggers, or in trade mode a stop and a target. | Schema validation. |
 | D4 | Every number in the report comes from the code layer, with a source and a date. | Provenance script: each number in the narrative must match a value in the engine JSON. |
 | D5 | The valuation code reproduces the StockOracle DFCF-20 values for Mastercard: 719.28, 559.91, 607.17. | Unit test. The formula is `[verified]`: a recompute from the inputs in `docs/cheap-or-expensive/part-2-notes.md:158-171` matches all three values to the cent. |
 | D6 | The support detector finds known zones in synthetic price series. It uses only data that existed on each date. | Unit tests, including a point-in-time test. |
@@ -200,14 +201,14 @@ Each phase ends with a check. The riskiest unknowns come first.
 | P3 | Data layer: EDGAR, prices, cache, provenance, data-quality flags. | 10 test tickers, including an ADR, a bank, and a cyclical, load without a manual fix. | Medium |
 | P4 | Quality, gates, earnings-quality flags, and the method-selection table. | Known cases from the notes: ORCL fails the Debt/EBITDA gate; MU is cyclical. | Medium |
 | P5 | Levels engine: zones, add, trim, exit, and review triggers. | Synthetic tests and the point-in-time test (D6). | Medium |
-| P5b | ETF cards (decision 7): look-through of index ETF holdings onto the single stocks, index valuation against its own history, price levels. Thematic and country ETFs: price levels and trend only. | The look-through sums match the ETF weights within 1%. | Medium |
+| P5b | Dropped (decision 14): ETFs are outside the stock-analysis scope. | — | — |
 | P6 | Agents and `/stock-deep-dive`: equity analyst, bear analyst, provenance script. | Deep dives on MA, MU, META, and JPM pass D2–D4. | Medium |
-| P7 | Portfolio layer and PM reviewer: sizing, caps, exposures, action list. | A synthetic portfolio produces the expected cap breaches. | Medium |
-| P8 | HTML report and journal. | Playwright screenshot (D9). One journal row per call. | Low |
+| P7 | `/portfolio-review`: read the IBKR positions (read-only), select the US stocks, and run `/stock-deep-dive` for each one with its cost basis. Replaces the portfolio layer and the PM reviewer (decision 14). | Each US stock in a real snapshot gets a stock folder that passes D2–D4. | Medium |
+| P8 | HTML report and journal: a summary table (price, IV range, price ÷ IV, value exit, add zones, thesis-exit status, red-team verdict) and one card per stock. A private claude.ai page on request. | Playwright screenshot (D9). One journal row per stock per run. | Low |
 | P9 | `/portfolio-review` from start to end on the real account. | D1–D10 all pass. | High |
-| P10 | `/idea-screen`. | Run time and cost recorded. The top 5 have full deep dives. | Low |
-| P11 | "What changed" diff against the last run. | Two runs a week apart show the correct changes. | Low |
-| P12 | Saved workflow for the fan-out, and the regime overlay. | The same output as the skill path. | Medium |
+| P10 | `/idea-screen` (after P9, decision 14). | Run time and cost recorded. The top 5 have full deep dives. | Low |
+| P11 | "What changed" diff against the last run, including a close below the last trade-mode stop (decision 12). | Two runs a week apart show the correct changes. | Low |
+| P12 | Dropped (decision 14): the regime overlay. A saved workflow only if the skill fan-out is too slow. | — | — |
 
 Effort: about 4–6 working sessions for P0–P9 `[inferred: a guess]`.
 
@@ -270,12 +271,14 @@ Open points:
 | 4 | Short side | **Decided:** none. The portfolio is long-only, always. |
 | 5 | SEC User-Agent | **Decided:** the user supplied a name and an email. They are in `.env`, which git ignores. |
 | 6 | Currency and tax | **Decided:** out of scope. |
-| 7 | ETFs (more than half of the account) | **Decided:** index ETFs get a "core" card: look-through overlap with the single stocks, index valuation against its own history, and price levels. Thematic and country ETFs get price levels and trend only, marked "outside the method". No DCF for any ETF. |
-| 8 | Singapore stocks | **Decided:** no analysis card. They count in the portfolio totals (weights, P&L, margin) only. No non-EDGAR fundamentals path is needed. |
+| 7 | ETFs (more than half of the account) | **Replaced by decision 14 (2026-11-29):** ETFs are out of scope. Earlier decision: index ETFs get a "core" card: look-through overlap with the single stocks, index valuation against its own history, and price levels. Thematic and country ETFs get price levels and trend only, marked "outside the method". No DCF for any ETF. |
+| 8 | Singapore stocks | **Replaced by decision 14 (2026-11-29):** Singapore stocks are out of scope. Earlier decision: no analysis card. They count in the portfolio totals (weights, P&L, margin) only. No non-EDGAR fundamentals path is needed. |
 | 9 | ADRs and other 20-F filers | **Decided (by the workflow, 2026-11-29):** v1 analyzes only 10-K filers that report in the price currency. For an ADR, the price (USD per ADR) and the per-share values (local currency per ordinary share) have different bases, and no free source gives the ADR ratio. No holding is an ADR, and the S&P 500 universe files 10-K. |
 | 10 | Discount rate default | **Decided (2026-11-29):** the defaults in `rules.md` §4 (8%; 7% for a wide moat with High predictability and High financial strength; 9–10% for weak or cyclical companies), and the user can set another rate: `/stock-deep-dive T --rate 6` for a new deep dive, or `lsea analyze ... --discount-rate 0.06` for new values from an existing one. |
 | 11 | Cyclical companies | **Decided (2026-11-29):** trade mode, as the notes say ("trade only", `part-1-notes.md:230`): a stop and a target, no value-based add zones. The value range stays in the analysis for context. |
 | 12 | Stop of a held trade-mode stock | **Decided (2026-11-29):** a close below the stop forces a new deep dive. It is not a sell signal. Trade mode keeps the SEC-based thesis-exit triggers. The engine sets the stop below the current close, so P11 compares the close with the stop of the last run. |
+| 13 | Exit rule | **Decided (2026-11-29):** sell the whole position at or above the bull value (`levels.json` → `value_exit`), when the price is way above the IV (`part-1-notes.md:121, 209`; `part-2-notes.md:63`). Do not sell only because the price reaches the base value (`part-1-notes.md:233`). A thesis-exit trigger is an exit at any price. This replaces the trim of 25–33% at the bull value. |
+| 14 | Scope | **Decided (2026-11-29):** a stock analysis, not a portfolio manager. The holdings give the US stocks to analyze. Dropped: position sizing, caps, exposures, funding from margin, the PM reviewer, ETF cards (P5b), Singapore stocks, and the regime overlay (P12). `/idea-screen` stays, after the holdings review and the report. |
 
 ## Risks
 
