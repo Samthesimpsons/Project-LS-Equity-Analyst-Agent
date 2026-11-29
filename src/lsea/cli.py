@@ -2,13 +2,13 @@
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from lsea.analysis import analyze
+from lsea.report import load_run, render, write_journal
 from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, StockAnalysis
 from lsea.data.cache import DataError
 from lsea.data.edgar import load_history, load_industry
@@ -48,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("validate", help="Validate an agent file: analyst inputs or a bear case.")
     v.add_argument("kind", choices=["inputs", "bear"])
     v.add_argument("path", type=Path)
+    rp = sub.add_parser("report", help="Write report.html for a run folder and update the journal (plan P8).")
+    rp.add_argument("run", type=Path, help="A run folder, for example runs/2026-11-29.")
     pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
     pv.add_argument("folder", type=Path, help="A stock folder with the engine files and the agent files.")
     args = parser.parse_args(argv)
@@ -90,10 +92,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(findings)} numbers: {len(findings) - len(unmatched)} matched or cited, {len(unmatched)} unmatched")
             if unmatched:
                 return 1
+        elif args.command == "report":
+            snap, cards = load_run(args.run)
+            (args.run / "report.html").write_text(render(args.run, snap, cards))
+            write_journal(args.run.parent / "journal.csv", args.run, cards)
+            print(f"OK: {args.run / 'report.html'}: {len(cards)} stock cards; journal {args.run.parent / 'journal.csv'}")
         elif args.command == "us-stocks":
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             print(json.dumps([
-                {"symbol": p.symbol, "ticker": re.sub(r"[ .]", "-", p.symbol), "cost": p.average_price}
+                {"symbol": p.symbol, "ticker": p.ticker, "cost": p.average_price}
                 for p in snap.positions if p.kind is Kind.US_STOCK
             ], indent=2))
         else:

@@ -1,0 +1,187 @@
+"""Tests for lsea.report and the lsea report command (plan P8: D1, D9 input, D10).
+
+The run folder uses the Mastercard fixtures and made-up positions. Real holdings never go into tests.
+"""
+
+import csv
+import json
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+from lsea.analysis import analyze
+from lsea.cli import main
+from lsea.contract import AnalystInputs, Fundamentals
+from lsea.data.edgar import parse_companyfacts
+from lsea.data.prices import Bar
+from lsea.levels import LevelPlan, Mode, TriggerStatus, plan_levels
+from lsea.quality import assess
+from lsea.report import Card, action, load_run, render, write_journal
+
+FIXTURES = Path(__file__).parent / "fixtures"
+MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
+MA_INPUTS = json.loads((FIXTURES / "ma_inputs.json").read_text())
+
+
+def bars() -> list[Bar]:
+    """Weekday bars on straight lines: swing lows near 505 (below the MoS price 516.09) and 545; close 573.85."""
+    points = [600.0, 505.0, 590.0, 545.0, 595.0, 504.0, 600.0, 573.85]
+    mids = [points[0]]
+    for a, b in zip(points, points[1:]):
+        n = 30
+        mids += [a + (b - a) * k / n for k in range(1, n + 1)]
+    out, d = [], date(2025, 1, 6)
+    for m in mids:
+        while d.weekday() > 4:
+            d += timedelta(days=1)
+        out.append(Bar(d, m, m + 2, m - 2, m, 1000.0))
+        d += timedelta(days=1)
+    return out
+
+
+def bear() -> dict:
+    return {
+        "ticker": "MA", "as_of": "2026-11-29", "verdict": "thesis_at_risk",
+        "summary": "The price already implies strong growth.",
+        "points": [
+            {"claim": "The implied growth leaves little room for error.", "severity": "high"},
+            {"claim": "Regulation can cut interchange fees.", "severity": "medium"},
+            {"claim": "Stablecoins can take payment volume.", "severity": "low"},
+        ],
+    }
+
+
+def position(cid: int, symbol: str, kind: str, price: float, cost: float) -> dict:
+    return {"contract_id": cid, "symbol": symbol, "kind": kind, "quantity": 1, "currency": "USD",
+            "market_price": price, "market_value": price, "average_price": cost, "unrealized_pnl": price - cost}
+
+
+def make_run(tmp_path: Path, inputs: dict | None = None) -> Path:
+    """A run with MA (complete), ZZZ (refused by lsea fundamentals), YYY (no folder), and one ETF."""
+    run = tmp_path / "2026-11-29"
+    positions = [position(1, "MA", "us_stock", 573.85, 500.0), position(2, "ZZZ", "us_stock", 100.0, 90.0),
+                 position(3, "YYY", "us_stock", 50.0, 60.0), position(4, "QQQM", "index_etf", 200.0, 150.0)]
+    snap = {"as_of": "2026-11-29T09:00:00+08:00", "base_currency": "USD", "net_liquidation": 923.85,
+            "total_cash": 0.0, "gross_position_value": 923.85, "fx_to_base": {}, "positions": positions}
+    (run / "MA").mkdir(parents=True)
+    (run / "ZZZ").mkdir()
+    (run / "holdings.json").write_text(json.dumps(snap))
+    (run / "ZZZ" / "refused.txt").write_text("ZZZ: FY2025 forms ['20-F']. v1 analyzes only 10-K filers.")
+    ma = run / "MA"
+    inp = AnalystInputs.model_validate(inputs or MA_INPUTS)
+    analysis = analyze(MA_FUND, inp)
+    history = parse_companyfacts(json.loads((FIXTURES / "companyfacts_ma.json").read_text()), "MA",
+                                 "https://data.sec.gov/test", date(2026, 11, 29))
+    b = bars()
+    levels = plan_levels("MA", b, b[-1].day, analysis=analysis, history=history, cost=500.0)
+    (ma / "fundamentals.json").write_text(MA_FUND.model_dump_json())
+    (ma / "quality.json").write_text(assess(history).model_dump_json())
+    (ma / "inputs.json").write_text(inp.model_dump_json())
+    (ma / "analysis.json").write_text(analysis.model_dump_json())
+    (ma / "levels.json").write_text(levels.model_dump_json())
+    (ma / "bear.json").write_text(json.dumps(bear()))
+    return run
+
+
+def test_the_report_has_one_card_per_us_stock_and_no_etf_card(tmp_path):
+    # D1: count of us_stock positions = count of stock cards.
+    run = make_run(tmp_path)
+    snap, cards = load_run(run)
+    page = render(run, snap, cards)
+    assert [c.ticker for c in cards] == ["MA", "ZZZ", "YYY"]
+    assert page.count('class="card"') == 3 and "QQQM" not in page
+    assert "20-F" in page and "no stock folder" in page
+    assert [action(c)[0] for c in cards[1:]] == ["NOT ANALYZED", "NOT ANALYZED"]
+
+
+def test_the_report_shows_the_engine_iv_exit_and_add_levels(tmp_path):
+    run = make_run(tmp_path)
+    snap, cards = load_run(run)
+    page = render(run, snap, cards)
+    ma = cards[0]
+    assert ma.problem == "" and ma.unmatched == []
+    # The golden MA values (plan D5) and the levels of the synthetic bars.
+    assert "559.91 / <b>607.17</b> / 719.28" in page
+    assert "Value exit: 719.28" in page
+    assert f"Margin-of-safety price {ma.levels.value.mos_price:,.2f}" in page
+    assert ma.levels.add_zones, "the synthetic swing lows give add zones below the MoS price"
+    zone = ma.levels.add_zones[0].zone
+    assert f"{zone.bottom:,.2f}–{zone.top:,.2f}" in page
+
+
+def test_agent_text_is_escaped(tmp_path):
+    run = make_run(tmp_path, MA_INPUTS | {"variant_view": "Cheap <script>alert(1)</script> at 13.3% growth."})
+    page = render(run, *load_run(run))
+    assert "<script>" not in page and "&lt;script&gt;" in page
+
+
+def test_actions_follow_the_exit_rule_order(tmp_path):
+    _, cards = load_run(make_run(tmp_path))
+    ma = cards[0]
+    lv = ma.levels
+
+    def with_levels(**changes) -> Card:
+        return Card(**(vars(ma) | {"levels": LevelPlan.model_validate(lv.model_dump() | changes)}))
+
+    exits = lv.model_dump()["thesis_exit"]
+    fired = [t | {"status": TriggerStatus.TRIGGERED} if t["name"] == "debt_to_ebitda" else t for t in exits]
+    reached = lv.model_dump()["value_exit"] | {"reached": True}
+    review = [t | {"status": TriggerStatus.TRIGGERED} for t in lv.model_dump()["review"]]
+    assert action(with_levels(thesis_exit=fired, value_exit=reached))[0] == "EXIT"  # thesis first
+    assert "debt_to_ebitda" in action(with_levels(thesis_exit=fired, value_exit=reached))[1]
+    assert action(with_levels(value_exit=reached))[0] == "EXIT"
+    assert action(with_levels(review=review))[0] == "REVIEW"
+    assert action(ma)[0] in {"HOLD", "ADD"}
+    idea = Card(**(vars(with_levels(value_exit=reached)) | {"role": "idea"}))
+    assert action(idea)[0] == "WAIT"  # a new idea is never an exit
+
+
+def test_trade_mode_action_shows_the_stop(tmp_path):
+    _, cards = load_run(make_run(tmp_path))
+    lv = cards[0].levels.model_dump()
+    trade = {"entry": 573.85, "stop": 520.0, "risk": 53.85, "risk_atr": 3.0, "target": 681.55,
+             "zone": lv["zones"][0], "note": "test"}
+    card = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(
+        lv | {"mode": Mode.TRADE, "value": None, "value_exit": None, "add_zones": [], "trade": trade,
+              "no_add_reason": "trade mode: cyclical"})}))
+    assert action(card) == ("TRADE MODE", "Stop 520.00, target 681.55.")
+
+
+def test_the_journal_replaces_the_rows_of_the_same_run(tmp_path):
+    run = make_run(tmp_path)
+    journal = tmp_path / "journal.csv"
+    journal.write_text("run,ticker\n2026-11-22,MA\n")
+    _, cards = load_run(run)
+    write_journal(journal, run, cards)
+    write_journal(journal, run, cards)
+    rows = list(csv.DictReader(journal.open()))
+    assert [(r["run"], r["ticker"]) for r in rows] == [
+        ("2026-11-22", "MA"), ("2026-11-29", "MA"), ("2026-11-29", "YYY"), ("2026-11-29", "ZZZ")]
+    ma = cards[0]
+    assert rows[1]["base"] == f"{ma.analysis.base:.4f}" and rows[1]["value_exit"] == f"{ma.analysis.bull:.4f}"
+
+
+def test_cli_report_writes_the_same_file_twice(tmp_path, capsys):
+    # D10 for the code layer: the same files give the same report and journal.
+    run = make_run(tmp_path)
+    assert main(["report", str(run)]) == 0
+    first = (run / "report.html").read_text(), (tmp_path / "journal.csv").read_text()
+    assert main(["report", str(run)]) == 0
+    assert ((run / "report.html").read_text(), (tmp_path / "journal.csv").read_text()) == first
+    assert "3 stock cards" in capsys.readouterr().out
+
+
+def test_a_card_with_an_unmatched_number_shows_a_warning(tmp_path):
+    run = make_run(tmp_path, MA_INPUTS | {"variant_view": "Management guides 18% growth."})
+    _, cards = load_run(run)
+    assert [f.text for f in cards[0].unmatched] == ["18%"]
+    assert "1 of" in render(run, None, cards) and "have no source" in render(run, None, cards)
+
+
+@pytest.mark.parametrize("missing", ["bear.json", "levels.json"])
+def test_an_incomplete_folder_is_named(tmp_path, missing):
+    run = make_run(tmp_path)
+    (run / "MA" / missing).unlink()
+    _, cards = load_run(run)
+    assert f"missing {missing}" in cards[0].problem

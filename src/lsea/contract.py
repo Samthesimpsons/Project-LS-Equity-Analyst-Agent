@@ -9,6 +9,7 @@ Each field has one owner:
 All models reject unknown fields, so a typo in agent output fails validation.
 """
 
+import re
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Self
@@ -50,6 +51,11 @@ class Position(Strict):
     market_value: float
     average_price: float = Field(gt=0)
     unrealized_pnl: float
+
+    @property
+    def ticker(self) -> str:
+        """The SEC and Yahoo form of the symbol: "BRK B" gives "BRK-B"."""
+        return re.sub(r"[ .]", "-", self.symbol)
 
     @model_validator(mode="after")
     def _value_matches_quantity_times_price(self) -> Self:
