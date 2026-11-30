@@ -23,6 +23,26 @@ The workflow never trades. It is decision support, not advice.
 - `--only` limits the run to some holdings.
 - `/stock-deep-dive` analyzes one stock.
 
+## Daily refresh
+
+`uv run lsea refresh` updates the latest run with new data. It uses no agent, no IBKR access, and no Claude tokens.
+
+- It makes `runs/<today>-refresh/` from the latest run folder that has `holdings.json` and `report.html`.
+- It copies the holdings snapshot and the agent files (`inputs.json`, `bear.json`).
+- It downloads new prices and SEC data, computes the engine files, and writes the report and the journal.
+- The report header shows the date of the analyst view. The agent text keeps the numbers of that day.
+- If a run of today exists, it does nothing.
+
+On WSL, a Windows Task Scheduler task runs the refresh from Tuesday to Saturday at 07:00, after each US close:
+
+```
+bash scripts/refresh_task.sh install   # register the task
+bash scripts/refresh_task.sh status    # last run and next run
+bash scripts/refresh_task.sh remove    # delete the task
+```
+
+The output goes to `runs/refresh.log`. The task wakes the PC from sleep, and it runs a missed refresh when the PC is on again. After you buy or sell, run `/portfolio-review`: the refresh does not read IBKR.
+
 ## Roles
 
 | Part | Job |
@@ -120,6 +140,7 @@ A review trigger adds a note, not a sell signal. The review triggers are −20% 
 uv run pytest              # offline tests
 uv run pytest -m live -s   # tests that download from SEC EDGAR and Yahoo Finance
 uv run lsea --help         # engine commands
+uv run lsea refresh        # daily refresh of the latest run, no agent
 poe dev-html               # report preview with mock data on 127.0.0.1
 ```
 
@@ -131,5 +152,7 @@ poe dev-html               # report preview with mock data on 127.0.0.1
 | `src/lsea/levels.py` | Support zones, add zones, exits, triggers, stop-managed plans |
 | `src/lsea/report.py` | Report, actions, and journal |
 | `src/lsea/provenance.py` | Number-source check for the agent text |
+| `src/lsea/pipeline.py` | Engine steps that the CLI and the daily refresh share |
+| `scripts/refresh_task.sh` | Windows Task Scheduler task for the daily refresh |
 | `docs/plans/portfolio-review-workflow-plan.md` | Plan, decisions, and phase results |
 | `docs/` (other folders) | Method notes and source transcripts |
