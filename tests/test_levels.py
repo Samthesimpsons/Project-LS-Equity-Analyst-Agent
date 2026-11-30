@@ -520,7 +520,7 @@ class FakeTicker:
 def offline(tmp_path, monkeypatch):
     monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr("yfinance.Ticker", FakeTicker)
-    monkeypatch.setattr("lsea.cli.load_history", lambda ticker, refresh=False: history(FALLING))
+    monkeypatch.setattr("lsea.pipeline.load_history", lambda ticker, refresh=False: history(FALLING))
 
 
 def test_cli_levels_prints_a_price_only_plan(offline, capsys):

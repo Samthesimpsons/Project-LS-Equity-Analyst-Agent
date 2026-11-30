@@ -3,24 +3,20 @@
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from lsea.analysis import analyze
-from lsea.report import changes, load_run, render, summary_text, write_journal
+from lsea.report import summary_text
 from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, StockAnalysis
 from lsea.data.cache import DataError
-from lsea.data.edgar import load_history, load_industry, resolve, ticker_rows
+from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
-from lsea.data.prices import load_prices
-from lsea.levels import plan_levels
+from lsea.pipeline import level_plan, quality_report, refresh_run, write_report
 from lsea.provenance import check
-from lsea.quality import assess
 from lsea.valuation import ValuationInputError
-
-# The benchmark of the trend context and the relative review trigger (plan LS-6, PM-3).
-BENCHMARK = "SPY"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("report", help="Write report.html for a run folder and update the journal (plan P8).")
     rp.add_argument("run", type=Path, help="A run folder, for example runs/2026-11-29.")
     rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
+    sub.add_parser("refresh", help="Make runs/<today>-refresh from the latest run: new data, the same agent files, no agent.")
     rs = sub.add_parser("resolve", help="Find the ticker for each ticker or company name (SEC ticker list, JSON).")
     rs.add_argument("queries", nargs="+", help='Tickers or company names, for example INTU "Allstate".')
     pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
@@ -67,22 +64,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "fundamentals":
             print(load_fundamentals(args.ticker, refresh=args.refresh).model_dump_json(indent=2))
         elif args.command == "quality":
-            history = load_history(args.ticker, refresh=args.refresh)
-            industry = load_industry(history.cik, refresh=args.refresh)
-            splits = load_prices(history.ticker, refresh=args.refresh).splits  # for the dilution flag
-            print(assess(history, industry, splits).model_dump_json(indent=2))
+            print(quality_report(args.ticker, refresh=args.refresh).model_dump_json(indent=2))
         elif args.command == "levels":
-            prices = load_prices(args.ticker, refresh=args.refresh)
-            benchmark = load_prices(BENCHMARK, refresh=args.refresh)
-            analysis = history = None
-            if args.analysis:
-                analysis = StockAnalysis.model_validate_json(args.analysis.read_text())
-                history = load_history(prices.symbol, refresh=args.refresh)  # for the thesis-exit triggers
-            plan = plan_levels(
-                prices.symbol, prices.bars, prices.bars[-1].day, benchmark=benchmark.bars,
-                analysis=analysis, history=history, cost=args.cost,
-            )
-            print(plan.model_dump_json(indent=2))
+            analysis = StockAnalysis.model_validate_json(args.analysis.read_text()) if args.analysis else None
+            print(level_plan(args.ticker, analysis, args.cost, refresh=args.refresh).model_dump_json(indent=2))
         elif args.command == "validate":
             model = AnalystInputs if args.kind == "inputs" else BearCase
             model.model_validate_json(args.path.read_text())
@@ -95,16 +80,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(findings)} numbers: {len(findings) - len(unmatched)} matched or cited, {len(unmatched)} unmatched")
             if unmatched:
                 return 1
-        elif args.command == "report":
-            old = load_run(args.previous)[1] if args.previous else None
-            snap, cards = load_run(args.run, previous=old)
-            diff = changes(cards, old) if old is not None else None
-            (args.run / "report.html").write_text(render(args.run, snap, cards, diff))
-            write_journal(args.run.parent / "journal.csv", args.run, cards)
-            print(f"OK: {args.run / 'report.html'}: {len(cards)} stock cards; journal {args.run.parent / 'journal.csv'}")
+        elif args.command in ("report", "refresh"):
+            if args.command == "refresh":
+                made = refresh_run(Path("runs"), date.today())
+                if made is None:
+                    print(f"Up to date: runs/ has a run of {date.today()}.")
+                    return 0
+                run, previous = made
+            else:
+                run, previous = args.run, args.previous
+            cards, diff = write_report(run, previous)
+            print(f"OK: {run / 'report.html'}: {len(cards)} stock cards; journal {run.parent / 'journal.csv'}")
             print(summary_text(cards))
             if diff is not None:
-                print("WHAT CHANGED SINCE " + args.previous.name)
+                print("WHAT CHANGED SINCE " + previous.name)
                 print("\n".join(diff) or "No change.")
         elif args.command == "resolve":
             rows = ticker_rows()

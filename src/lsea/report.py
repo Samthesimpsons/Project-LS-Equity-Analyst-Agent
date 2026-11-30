@@ -12,6 +12,7 @@ import csv
 import html
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -305,7 +306,7 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
     holdings = [r for r in rows if r[0].role != "added"]
     added = [r for r in rows if r[0].role == "added"]
     parts = [
-        _top(run, snap, len(holdings), len(added)),
+        _top(run, snap, len(holdings), len(added), min((c.inputs.as_of for c in cards if c.inputs), default=None)),
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
         LEGEND,
@@ -330,8 +331,10 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
     )
 
 
-def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int) -> str:
+def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, analyst: date | None) -> str:
     facts = [f"Run {e(run.name)}"]
+    if analyst:  # a refresh keeps the agent files of an earlier run: say how old the agent text is
+        facts.append(f"Analyst view {e(analyst)}")
     if snap:
         facts.append(f"IBKR snapshot {e(snap.as_of.date())}")
         facts.append(f"{holdings} US stock holdings")
