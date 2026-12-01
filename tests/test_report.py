@@ -286,6 +286,14 @@ def test_an_incomplete_folder_is_named(tmp_path, missing):
     assert f"missing {missing}" in cards[0].problem
 
 
+def test_a_folder_without_agent_files_is_incomplete(tmp_path):
+    run = make_run(tmp_path)
+    for name in ("inputs.json", "bear.json"):
+        (run / "MA" / name).unlink()
+    _, cards = load_run(run)
+    assert "inputs.json" in cards[0].problem and "bear.json" in cards[0].problem
+
+
 def test_a_moat_downgrade_since_the_last_run_is_a_thesis_exit(tmp_path):
     _, old = load_run(make_run(tmp_path / "old"))
     _, cards = load_run(make_run(tmp_path / "new", MA_INPUTS | {"moat": "narrow"}), previous=old)

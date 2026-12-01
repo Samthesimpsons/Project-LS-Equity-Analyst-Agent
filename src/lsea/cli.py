@@ -15,7 +15,7 @@ from lsea.data.cache import DataError
 from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
 from lsea.pipeline import level_plan, quality_report, refresh_run, write_report
-from lsea.provenance import check
+from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
 from lsea.valuation import ValuationInputError
 
 
@@ -73,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
             model.model_validate_json(args.path.read_text())
             print(f"OK: {args.path} is a valid {model.__name__}")
         elif args.command == "provenance":
+            if not any((args.folder / name).exists() for name in (INPUTS_FILE, BEAR_FILE)):
+                raise FileNotFoundError(f"{args.folder} has no {INPUTS_FILE} or {BEAR_FILE}")
             findings = check(args.folder)
             unmatched = [f for f in findings if f.status == "unmatched"]
             for f in unmatched:
@@ -108,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             kinds = sorted({p.kind.value for p in snap.positions})
             print(f"OK: {len(snap.positions)} positions; kinds: {', '.join(kinds)}")
-    except (ValidationError, ValuationInputError, ValueError, DataError) as e:
+    except (ValidationError, ValuationInputError, ValueError, DataError, OSError) as e:
         print(f"lsea {args.command}: {e}", file=sys.stderr)
         return 1
     return 0

@@ -160,3 +160,23 @@ def test_cli_validate_and_provenance_exit_codes(tmp_path, capsys):
     dirty = folder(tmp_path / "dirty", MA_INPUTS | {"variant_view": "Management guides 18% growth."})
     assert main(["provenance", str(dirty)]) == 1
     assert "UNMATCHED inputs.json variant_view: 18%" in capsys.readouterr().out
+
+
+def test_provenance_fails_on_a_folder_without_agent_files(tmp_path, capsys):
+    (tmp_path / "engine_only").mkdir()
+    (tmp_path / "engine_only" / "analysis.json").write_text("{}")
+    assert main(["provenance", str(tmp_path / "engine_only")]) == 1
+    assert main(["provenance", str(tmp_path / "missing")]) == 1
+    assert "inputs.json" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv", [
+    ["report", "{x}"], ["report", "{run}", "--previous", "{x}"], ["validate", "inputs", "{x}"],
+    ["check-snapshot", "{x}"], ["us-stocks", "{x}"], ["analyze", "--fundamentals", "{x}", "--inputs", "{x}"],
+])
+def test_a_missing_path_is_a_clear_error_not_a_traceback(tmp_path, capsys, argv):
+    run = tmp_path / "run"
+    run.mkdir()
+    args = [a.format(x=tmp_path / "missing", run=run) for a in argv]
+    assert main(args) == 1
+    assert "No such file or directory" in capsys.readouterr().err
