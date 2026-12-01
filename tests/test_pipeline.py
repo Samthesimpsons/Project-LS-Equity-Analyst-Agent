@@ -72,7 +72,7 @@ def test_refresh_copies_the_snapshot_and_agent_files_and_computes_the_engine_fil
     assert ("fundamentals", "MA", True) in fake_data and ("prices", "SPY", True) in fake_data
     assert "ZZZ" not in {ticker for _, ticker, _ in fake_data}
     page = (new / "report.html").read_text()
-    assert f"Run {TODAY}-refresh · Analyst view 2026-08-21 · IBKR snapshot 2026-11-29" in page
+    assert f"<td>{TODAY}-refresh</td><td>2026-08-21</td><td>2026-11-29</td>" in page
     assert f"{TODAY}-refresh,MA," in (runs / "journal.csv").read_text()
     out = capsys.readouterr().out
     assert f"OK: runs/{TODAY}-refresh/report.html: 3 stock cards" in out

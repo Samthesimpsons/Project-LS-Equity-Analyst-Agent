@@ -315,22 +315,22 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
 
 
 def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, analyst: date | None) -> str:
-    facts = [f"Run {e(run.name)}"]
+    facts = {"Run": e(run.name)}
     if analyst:
-        facts.append(f"Analyst view {e(analyst)}")
+        facts["Analyst view"] = e(analyst)
     if snap:
-        facts.append(f"IBKR snapshot {e(snap.as_of.date())}")
-        facts.append(f"{holdings} US stock holdings")
+        facts["IBKR snapshot"] = e(snap.as_of.date())
+        facts["US stock holdings"] = str(holdings)
     else:
-        facts.append(f"{holdings} stocks")
+        facts["Stocks"] = str(holdings)
     if added:
-        facts.append(f"{added} added stocks")
+        facts["Added stocks"] = str(added)
     return (
         '<header class="top"><div class="wrap top-in"><div>'
         f'<p class="crumb">runs/{e(run.name)}/report.html</p><h1>{TITLE}</h1>'
-        f'<p class="meta">{" · ".join(facts)}. ETFs and non-US stocks are not analyzed. '
-        "Decision support only: the workflow never trades.</p></div>"
-        '<button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
+        + table(list(facts), [list(facts.values())], "facts")
+        + '<p class="meta">ETFs and non-US stocks are not analyzed. Decision support only: the workflow never trades.</p>'
+        '</div><button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
         "</div></header>"
     )
 
@@ -595,6 +595,8 @@ p{margin:6px 0}ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
 .top{background:var(--surface);border-bottom:1px solid var(--line)}
 .top-in{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-top:18px;padding-bottom:14px}
 .crumb{margin:0 0 4px;font:12px var(--mono);color:var(--ink2)}.meta{margin:4px 0 0;color:var(--ink2);font-size:13px}
+.top-in>div{min-width:0}.top .scroll{display:inline-block;max-width:100%;margin:10px 0 0}
+.scroll table.facts{min-width:0}table.facts th,table.facts td{white-space:nowrap}table.facts td{font:13px var(--mono)}
 .icon-btn{flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
 color:var(--ink);font-size:15px;cursor:pointer}
 .toolbar{position:sticky;top:0;z-index:10;background:var(--page);border-bottom:1px solid var(--line)}

@@ -133,6 +133,17 @@ def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
     assert "<p><b>Engine note:</b> The mean P/E &lt;expanded&gt;.</p>" in render(run, snap, cards)
 
 
+def test_the_run_facts_are_a_table_at_the_top(tmp_path):
+    run = make_run(tmp_path)
+    page = render(run, *load_run(run))
+    top = page[page.index('<header class="top">'):page.index("</header>")]
+    head = ["Run", "Analyst view", "IBKR snapshot", "US stock holdings"]
+    assert "<thead><tr>" + "".join(f"<th>{h}</th>" for h in head) + "</tr></thead>" in top
+    assert "<td>2026-11-29</td><td>2026-08-21</td><td>2026-11-29</td><td>3</td>" in top
+    assert "Added stocks" not in top
+    assert "Decision support only: the workflow never trades." in top
+
+
 def test_the_page_is_one_offline_file_with_no_external_resource(tmp_path):
     page = render(*(lambda r: (r, *load_run(r)))(make_run(tmp_path)))
     assert not re.search(r"<script[^>]+src=|<link[^>]+stylesheet|@import|url\(", page)
