@@ -65,15 +65,17 @@ OPTIONAL = frozenset({Concept.FINANCE_LEASES, Concept.LONG_TERM_INVESTMENTS, Con
 
 TAGS: dict[str, dict[Concept, list[str]]] = {
     "us-gaap": {
+        # Net of interest expense first: it is the top line of a bank or broker. Revenues can be gross of it.
         Concept.REVENUE: [
+            "RevenuesNetOfInterestExpense",
             "Revenues",
             "RevenueFromContractWithCustomerExcludingAssessedTax",
             "RevenueFromContractWithCustomerIncludingAssessedTax",
             "SalesRevenueNet",
-            "RevenuesNetOfInterestExpense",
         ],
         Concept.OPERATING_INCOME: ["OperatingIncomeLoss"],
-        Concept.NET_INCOME: ["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"],
+        # ProfitLoss last: it includes the share of the minority holders.
+        Concept.NET_INCOME: ["NetIncomeLoss", "NetIncomeLossAvailableToCommonStockholdersBasic", "ProfitLoss"],
         Concept.EPS_DILUTED: ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"],
         Concept.OCF: [
             "NetCashProvidedByUsedInOperatingActivities",

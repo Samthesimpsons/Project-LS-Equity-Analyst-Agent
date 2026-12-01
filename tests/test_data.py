@@ -166,6 +166,26 @@ def test_mastercard_net_income_changes_tag_after_2013():
     assert income[2025][0] == 14_968_000_000
 
 
+def test_net_income_is_the_share_of_the_common_holders_not_the_consolidated_profit():
+    history = parse({
+        "ProfitLoss": [fact(4357, "2025-12-31", "2026-02-20")],
+        "NetIncomeLossAvailableToCommonStockholdersBasic": [fact(984, "2025-12-31", "2026-02-20")],
+    })
+    assert values(history, Concept.NET_INCOME) == {
+        2025: (984, "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic"),
+    }
+
+
+def test_revenue_of_a_financial_firm_is_net_of_interest_expense():
+    history = parse({
+        "Revenues": [fact(2580, "2019-12-31", "2020-02-20")],
+        "RevenuesNetOfInterestExpense": [fact(1937, "2019-12-31", "2020-02-20"), fact(6205, "2025-12-31", "2026-02-20")],
+        "RevenueFromContractWithCustomerExcludingAssessedTax": [fact(2440, "2025-12-31", "2026-02-20")],
+    })
+    net = "us-gaap:RevenuesNetOfInterestExpense"
+    assert values(history, Concept.REVENUE) == {2019: (1937, net), 2025: (6205, net)}
+
+
 def test_a_restated_value_from_a_later_filing_wins():
     history = parse({"Revenues": [
         fact(100, "2020-12-31", "2021-02-10", accn="0000000001-21-000005"),
