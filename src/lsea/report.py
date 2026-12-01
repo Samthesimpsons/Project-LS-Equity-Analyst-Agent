@@ -166,7 +166,7 @@ def _action(card: Card) -> tuple[str, str]:
         return "ADD", "The price is in an add zone."
     if lv.add_zones:
         return ("HOLD" if holding else "WAIT"), "Add zones wait below the price: " + zones_text(lv) + "."
-    return ("HOLD" if holding else "WAIT"), lv.no_add_reason
+    return ("HOLD" if holding else "WAIT"), f"No add zone: {lv.no_add_reason}."
 
 
 def money(v: float | None) -> str:

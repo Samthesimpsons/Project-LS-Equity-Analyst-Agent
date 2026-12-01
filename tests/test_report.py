@@ -216,6 +216,17 @@ def test_actions_follow_the_exit_rule_order(tmp_path):
     assert action(added)[0] == "WAIT"  # a stock that is not held is never an exit
 
 
+def test_a_review_note_after_a_hold_without_add_zones_starts_a_new_sentence(tmp_path):
+    _, cards = load_run(make_run(tmp_path))
+    lv = cards[0].levels.model_dump()
+    review = [t | {"status": TriggerStatus.TRIGGERED} if t["name"] == "relative_return" else t for t in lv["review"]]
+    card = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(
+        lv | {"add_zones": [], "no_add_reason": "no intact support zone", "review": review})}))
+    label, reason = action(card)
+    assert label == "HOLD"
+    assert reason.startswith("No add zone: no intact support zone. Review trigger: relative_return.")
+
+
 @pytest.mark.parametrize("risk_atr, zone, text", [
     (2.0, True, "Stop 520.00, target 681.55."),
     (3.0, True, "Stop 520.00, target 681.55. No new entry: the risk is 3.00 × ATR, above 2 × ATR."),
