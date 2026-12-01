@@ -4,6 +4,7 @@
       "Bash(uv run lsea *)"
     ],
     "deny": [
+      "mcp__claude_ai_Interactive_Brokers_IBKR__*",
       "mcp__ibkr__create_*",
       "mcp__ibkr__delete_*",
       "mcp__ibkr__edit_*",
@@ -16,6 +17,20 @@
       "mcp__ibkr__*place*",
       "mcp__ibkr__*cancel*",
       "mcp__ibkr__*modify*"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ibkr_read_only.py\"",
+            "onFailure": "block"
+          }
+        ]
+      }
     ]
   }
 }

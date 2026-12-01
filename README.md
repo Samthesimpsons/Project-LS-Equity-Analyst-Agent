@@ -130,7 +130,11 @@ A review trigger adds a note, not a sell signal. The review triggers are −20% 
 
 ## Safety
 
-- IBKR access is read-only. `.claude/settings.json` denies the IBKR order and account-change tools.
+- IBKR access is read-only. Three layers make sure of it, and none depends on Claude's judgment:
+  1. The project `ibkr` server (`.mcp.json`) signs in with the scope `mcp.read`, which gives only read tools.
+  2. The hook `.claude/hooks/ibkr_read_only.py` runs before each MCP tool call. It allows only a fixed list of read tools of the project `ibkr` server. It blocks every other IBKR tool, also tools that IBKR adds later. If the hook cannot run, the call is blocked.
+  3. `.claude/settings.json` denies every tool of the claude.ai IBKR connector, which has order tools, and the IBKR order and account-change tools. Deny rules block in every permission mode.
+- The IBKR sign-in has no refresh token. When it expires, run `/mcp` and sign in to `ibkr` again.
 - `runs/`, `.env`, and `.cache/` stay out of git.
 - The workflow never prints or writes the IBKR account ID.
 
