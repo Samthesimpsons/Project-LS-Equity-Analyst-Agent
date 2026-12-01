@@ -27,7 +27,7 @@ Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs`
 | `outside_method` | No method fits, or the data cannot support one | none |
 
 - `quality.json` → `suggestion` gives a data-based suggestion with reasons. It is advice, not a decision. If you choose a different type, say why in `method_reason`.
-- DFCF-Terminal, PSG, and PEG are never primary. DFCF-Terminal and PSG are not validated.
+- PEG is never primary. It is a quick check only.
 - Read `fundamentals.json` → `flags`. A flag can block a method (for example, CapEx is missing for recent years). Then choose another method or `outside_method`, and name the flag in `method_reason`.
 - **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then mean P/E does not fit.
 - **A mean multiple needs a stable history** (`part-2-notes.md:90`). `analysis.json` → `notes` (and the note of a secondary value) says when the mean multiple of the last 5 years is 1.3 times or more the mean of the 5 years before. Then the base value assumes that the higher multiple lasts. Say in `method_reason` why it lasts, or lower the moat and the confidence of the thesis. The bear analyst checks this point.

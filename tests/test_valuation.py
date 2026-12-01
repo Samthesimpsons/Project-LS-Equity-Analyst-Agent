@@ -12,7 +12,6 @@ from lsea.valuation import (
     ValuationInputError,
     dcf20,
     dfcf20,
-    dfcf_terminal,
     dni20,
     mean_pb,
     mean_pe,
@@ -20,7 +19,6 @@ from lsea.valuation import (
     normalized_fcf,
     normalized_pe,
     peg_value,
-    psg_value,
     reverse_dcf,
     sensitivity_grid,
     value_range,
@@ -56,21 +54,6 @@ def test_dcf20_and_dni20_use_the_dfcf20_engine_with_their_own_names():
     assert round(dni20(MA_FCF, growth, MA_R, MA_BALANCE).value, 2) == 719.28
     assert dcf20(MA_FCF, growth, MA_R, MA_BALANCE).method == Method.DCF_20
     assert dni20(MA_FCF, growth, MA_R, MA_BALANCE).method == Method.DNI_20
-
-
-def test_dfcf_terminal_adds_a_gordon_terminal_value_after_year_10():
-    # Flat FCF of 100 for 10 years at r = 10%, then 2% growth forever.
-    annuity = 100 * (1 - 1.1**-10) / 0.1
-    terminal = 100 * 1.02 / (0.10 - 0.02) / 1.1**10
-    expected = (annuity + terminal - 200 + 50) / 10
-    result = dfcf_terminal(100, Growth(0.0, 0.0, 0.02), 0.10, Balance(debt=200, cash=50, shares=10))
-    assert result.value == pytest.approx(expected)
-    assert result.method == Method.DFCF_TERMINAL
-
-
-def test_dfcf_terminal_rejects_terminal_growth_at_or_above_the_discount_rate():
-    with pytest.raises(ValuationInputError):
-        dfcf_terminal(100, Growth(0.05, 0.05, 0.08), 0.08, Balance(0, 0, 10))
 
 
 def test_reverse_dcf_finds_the_growth_that_gives_the_price():
@@ -172,11 +155,6 @@ def test_peg_value_is_the_price_at_peg_1():
     assert peg_value(5.0, 0.12).value == pytest.approx(60.0)
 
 
-def test_psg_value_is_the_price_at_psg_1():
-    # Fair P/S = 10 (growth of 10%). 10 x 20.00 = 200.
-    assert psg_value(20.0, 0.10).value == pytest.approx(200.0)
-
-
 def test_normalized_fcf_subtracts_the_mean_capex_of_the_last_5_years():
     # The last 5 CapEx values: 100, 100, 100, 100, 600. Mean = 200. 1000 - 200 = 800.
     assert normalized_fcf(1000, [50, 300, 100, 100, 100, 100, 600]) == pytest.approx(800.0)
@@ -194,11 +172,9 @@ NEGATIVE_SHARES = Balance(debt=100, cash=50, shares=-5)
         pytest.param(lambda: dcf20(0, GROWTH, 0.08, BALANCE), id="dcf20-zero-ocf"),
         pytest.param(lambda: dfcf20(-1, GROWTH, 0.08, BALANCE), id="dfcf20-negative-fcf"),
         pytest.param(lambda: dni20(-1, GROWTH, 0.08, BALANCE), id="dni20-negative-net-income"),
-        pytest.param(lambda: dfcf_terminal(0, GROWTH, 0.08, BALANCE), id="terminal-zero-fcf"),
         pytest.param(lambda: dcf20(100, GROWTH, 0.08, NO_SHARES), id="dcf20-zero-shares"),
         pytest.param(lambda: dfcf20(100, GROWTH, 0.08, NO_SHARES), id="dfcf20-zero-shares"),
         pytest.param(lambda: dni20(100, GROWTH, 0.08, NEGATIVE_SHARES), id="dni20-negative-shares"),
-        pytest.param(lambda: dfcf_terminal(100, GROWTH, 0.08, NO_SHARES), id="terminal-zero-shares"),
         pytest.param(lambda: dfcf20(100, GROWTH, 0.0, BALANCE), id="dfcf20-zero-rate"),
         pytest.param(lambda: mean_pe([20] * 5, 0), id="mean-pe-zero-eps"),
         pytest.param(lambda: mean_pe([20, -15, 20, 20, 20], 5.0), id="mean-pe-loss-year"),
@@ -208,8 +184,6 @@ NEGATIVE_SHARES = Balance(debt=100, cash=50, shares=-5)
         pytest.param(lambda: normalized_pe(MARGINS, PE, 0.0), id="normalized-pe-zero-sales"),
         pytest.param(lambda: peg_value(-2.0, 0.12), id="peg-negative-eps"),
         pytest.param(lambda: peg_value(5.0, 0.0), id="peg-zero-growth"),
-        pytest.param(lambda: psg_value(0.0, 0.10), id="psg-zero-sales"),
-        pytest.param(lambda: psg_value(20.0, -0.05), id="psg-negative-growth"),
         pytest.param(lambda: normalized_fcf(1000, []), id="normalized-empty-capex"),
         pytest.param(lambda: normalized_fcf(1000, [-100] * 5), id="normalized-negative-capex"),
         pytest.param(lambda: reverse_dcf(500, -1, 0.08, 0.03, BALANCE), id="reverse-negative-fcf"),

@@ -180,8 +180,6 @@ def test_analysis_rejects_a_ticker_mismatch():
     "changes",
     [
         pytest.param({"business_type": "bank"}, id="bank-cannot-use-dfcf"),
-        pytest.param({"primary_method": "DFCF-Terminal"}, id="terminal-is-not-primary"),
-        pytest.param({"primary_method": "PSG", "business_type": "unprofitable_growth"}, id="psg-is-not-primary"),
         pytest.param({"business_type": "outside_method"}, id="outside-method-needs-null-method"),
         pytest.param({"bear": None}, id="discounted-method-needs-scenarios"),
         pytest.param(

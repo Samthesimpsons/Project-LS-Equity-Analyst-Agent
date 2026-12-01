@@ -122,7 +122,7 @@ class BusinessType(StrEnum):
 
 
 # Primary methods that each business type allows. Source: docs/cheap-or-expensive/part-2-notes.md:88-108.
-# DFCF-Terminal and PSG are not validated, and PEG is a quick check only, so none of them is primary.
+# PEG is a quick check only, so it is never primary.
 PRIMARY_METHODS: dict[BusinessType, frozenset[Method]] = {
     BusinessType.CONSISTENT_FCF: frozenset({Method.DFCF_20}),
     BusinessType.TEMPORARY_CAPEX: frozenset({Method.DFCF_20}),

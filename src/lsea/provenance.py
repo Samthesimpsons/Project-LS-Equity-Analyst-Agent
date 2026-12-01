@@ -33,7 +33,6 @@ SPAN = re.compile(r"[\s-]?(?:years?|months?|weeks?|days?|quarters?|bars?|tranche
 YEARS = range(1990, 2101)
 SMALL_COUNT = 12  # [inferred] a plain integer up to 12 is a count ("2 years in a row"), not a value
 BILLION_UNITS = {"bn", "billion", "B"}
-MILLION_UNITS = {"m", "million", "M"}
 # The engine stores amounts in millions and percentages as fractions. This scale converts a written unit to that base.
 SCALE = {"%": 0.01} | dict.fromkeys(BILLION_UNITS, 1000.0)
 

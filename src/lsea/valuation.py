@@ -26,13 +26,11 @@ class Method(StrEnum):
     DCF_20 = "DCF-20"
     DFCF_20 = "DFCF-20"
     DNI_20 = "DNI-20"
-    DFCF_TERMINAL = "DFCF-Terminal"
     MEAN_PE = "Mean P/E without NRI"
     MEAN_PS = "Mean P/S"
     MEAN_PB = "Mean P/B"
     NORMALIZED_PE = "Normalized P/E"
     PEG = "PEG without NRI"
-    PSG = "PSG"
 
 
 @dataclass(frozen=True)
@@ -41,7 +39,6 @@ class Growth:
 
     stage1 applies to years 1-5. stage2 applies to years 6-10.
     stage3 applies to years 11-20 in the 20-year models.
-    In DFCF-Terminal, stage3 applies to all years after year 10.
     """
 
     stage1: float
@@ -98,8 +95,6 @@ FAIR_PEG = 1.0
 CYCLE_YEARS = 10
 MIN_CYCLE_YEARS = 7
 MIN_PE_YEARS = 5
-# [inferred]: the notes give no fair PSG. This value copies FAIR_PEG.
-FAIR_PSG = 1.0
 # Sensitivity steps. Source: docs/plans/portfolio-review-workflow-plan.md, finding LS-2.
 RATE_STEPS = (-0.01, -0.005, 0.0, 0.005, 0.01)
 GROWTH_STEPS = (-0.03, -0.015, 0.0, 0.015, 0.03)
@@ -114,16 +109,13 @@ def _require_positive(**values: float) -> None:
             raise ValuationInputError(f"{name} must be positive, got {value}")
 
 
-def _discount(flow: float, growth: Growth, r: float, years: int) -> tuple[float, float]:
-    """Grow the flow each year, discount each year, and add the years.
-
-    Return the present value of years 1 to `years`, and the flow in the last year.
-    """
+def _discount(flow: float, growth: Growth, r: float) -> float:
+    """Present value of 20 years of the flow, grown by stage and discounted at r."""
     pv, cf = 0.0, flow
-    for t in range(1, years + 1):
+    for t in range(1, 21):
         cf *= 1 + (growth.stage1 if t <= 5 else growth.stage2 if t <= 10 else growth.stage3)
         pv += cf / (1 + r) ** t
-    return pv, cf
+    return pv
 
 
 def _per_share(
@@ -150,8 +142,7 @@ def _discounted_20(
     method: Method, flow: float, growth: Growth, r: float, balance: Balance
 ) -> Valuation:
     _require_positive(flow=flow, discount_rate=r, shares=balance.shares)
-    pv, _ = _discount(flow, growth, r, 20)
-    return _per_share(method, pv, flow, growth, r, balance)
+    return _per_share(method, _discount(flow, growth, r), flow, growth, r, balance)
 
 
 def dfcf20(fcf: float, growth: Growth, r: float, balance: Balance) -> Valuation:
@@ -187,26 +178,6 @@ def dni20(net_income: float, growth: Growth, r: float, balance: Balance) -> Valu
     [inferred]: the debt and cash step. The notes show this step for DFCF-20 only.
     """
     return _discounted_20(Method.DNI_20, net_income, growth, r, balance)
-
-
-def dfcf_terminal(fcf: float, growth: Growth, r: float, balance: Balance) -> Valuation:
-    """DFCF-Terminal: discounted free cash flow over 10 years, plus a terminal value.
-
-    [inferred]: the notes give only the name (docs/stockoracle/stockoracle-notes.md:170).
-    This function uses a standard Gordon terminal value.
-    Formula: PV10 = sum of FCF_t / (1 + r)^t for t = 1 to 10, as in dfcf20.
-    TV = FCF_10 x (1 + stage3) / (r - stage3). TV is the value at the end of year 10.
-    Value per share = (PV10 + TV / (1 + r)^10 - debt + cash) / shares.
-    The discount rate must be more than stage3.
-    """
-    _require_positive(flow=fcf, discount_rate=r, shares=balance.shares)
-    if not r > growth.stage3:
-        raise ValuationInputError(
-            f"discount rate {r} must be more than terminal growth {growth.stage3}"
-        )
-    pv10, fcf10 = _discount(fcf, growth, r, 10)
-    terminal = fcf10 * (1 + growth.stage3) / (r - growth.stage3)
-    return _per_share(Method.DFCF_TERMINAL, pv10 + terminal / (1 + r) ** 10, fcf, growth, r, balance)
 
 
 def _mean_multiple(history: Sequence[float], name: str) -> tuple[float, int]:
@@ -318,22 +289,6 @@ def peg_value(eps_without_nri: float, eps_growth: float) -> Valuation:
         Method.PEG,
         FAIR_PEG * eps_growth * 100 * eps_without_nri,
         {"fair_peg": FAIR_PEG, "eps_growth": eps_growth, "eps_without_nri": eps_without_nri},
-    )
-
-
-def psg_value(sales_per_share: float, sales_growth: float) -> Valuation:
-    """PSG: the price at which the price-to-sales-growth ratio equals the fair PSG.
-
-    PSG = P/S / sales growth rate in percent points.
-    Formula: value = FAIR_PSG x (sales_growth x 100) x sales per share.
-    Source: docs/cheap-or-expensive/part-2-notes.md:94 calls PSG the "sales cousin" of PEG.
-    [inferred]: the formula and FAIR_PSG = 1. They copy peg_value. The notes give neither.
-    """
-    _require_positive(sales_per_share=sales_per_share, sales_growth=sales_growth)
-    return Valuation(
-        Method.PSG,
-        FAIR_PSG * sales_growth * 100 * sales_per_share,
-        {"fair_psg": FAIR_PSG, "sales_growth": sales_growth, "sales_per_share": sales_per_share},
     )
 
 

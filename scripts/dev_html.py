@@ -20,7 +20,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNS = ROOT / "runs"
 WATCH = [ROOT / "src" / "lsea", ROOT / "scripts", ROOT / "tests" / "fixtures"]
 DATED = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PORTS = 20  # a busy port moves to the next one, up to 20 ports

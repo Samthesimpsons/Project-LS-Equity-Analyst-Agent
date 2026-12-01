@@ -150,7 +150,7 @@ poe dev-html               # report preview with mock data on 127.0.0.1
 
 | Path | Content |
 |---|---|
-| `src/lsea/valuation.py` | Valuation methods: DFCF-20, DCF-20, DNI-20, mean P/E, P/S, P/B, normalized P/E, and PEG. DFCF-Terminal and PSG are not validated. |
+| `src/lsea/valuation.py` | Valuation methods: DFCF-20, DCF-20, DNI-20, mean P/E, P/S, P/B, normalized P/E, and PEG. |
 | `src/lsea/data/` | SEC EDGAR, Yahoo Finance, and the cache |
 | `src/lsea/quality.py` | Debt checks, ranks, earnings flags, business-type suggestion |
 | `src/lsea/levels.py` | Support zones, add zones, exits, triggers, stop-managed plans |
