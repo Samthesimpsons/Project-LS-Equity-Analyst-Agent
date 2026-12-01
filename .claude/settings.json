@@ -19,6 +19,9 @@
       "mcp__ibkr__*modify*"
     ]
   },
+  "enabledMcpjsonServers": [
+    "ibkr"
+  ],
   "hooks": {
     "PreToolUse": [
       {
