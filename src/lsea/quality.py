@@ -1,15 +1,12 @@
 """Quality checks for one company: debt gates, quality ranks, earnings-quality flags, and a business type.
 
-Code computes. Agents judge (plan §2). The business type is a suggestion for the analyst agent.
-The agent makes the final choice in AnalystInputs.
-
-Rules:
-- Gates and flags use the latest fiscal year (FY) of the history. These are FY values, not TTM values.
-- Ranks and the business-type rules use the last WINDOW fiscal years.
-- A missing value never passes. A gate or a flag without all its inputs is "unknown".
-- Amounts and share counts in the output are in millions of the filing units.
-- Each threshold cites its source line in docs/, or says [inferred].
-- No function in this module fetches data.
+The business type is a suggestion. The analyst agent makes the final choice (plan §2). No function fetches data.
+Gates and flags use the latest fiscal year, not TTM. Ranks and business-type rules use the last WINDOW years.
+A gate or flag without all its inputs is "unknown", never a pass. Amounts are in millions of filing units.
+Sources: docs/stockoracle/stockoracle-notes.md (WINDOW :149, gates :336-341, STRONG_INTEREST_COVERAGE :340,
+ROE High :270) and docs/cheap-or-expensive/part-2-notes.md (business types :99-105, CAPEX_YEARS :101).
+Inferred values (no source): MIN_YEARS, the other STRONG_* and *_LEVELS, *_UP_SHARE, the flag levels, CAPEX_JUMP,
+SWING_FALL, MAX_LOSS_YEARS, OCF_TO_NET_INCOME, the *_SIC sets, and the interest coverage formula.
 """
 
 import math
@@ -22,82 +19,57 @@ from lsea.contract import BusinessType, Source, Strict
 from lsea.data.edgar import Concept, FinancialHistory, Industry
 
 MILLION = 1e6
-# Fiscal years for the ranks and the business-type rules.
-# Source: the 10Y averages on the Company Metrics tab, docs/stockoracle/stockoracle-notes.md:149.
 WINDOW = 10
-# [inferred] A rank measure or a business-type rule needs at least 5 years of values.
 MIN_YEARS = 5
 
-# Debt gates. Source: docs/stockoracle/stockoracle-notes.md:336-341.
-CURRENT_RATIO_MIN = 1.0  # pass above 1 (line 338)
-DEBT_SERVICING_MAX = 0.30  # pass below 30% (line 339)
-# Pass at 3 or more (line 340). The notes give no formula: operating income / interest expense is [inferred].
+CURRENT_RATIO_MIN = 1.0
+DEBT_SERVICING_MAX = 0.30
 INTEREST_COVERAGE_MIN = 3.0
-DEBT_TO_EBITDA_MAX = 3.0  # pass at 3 or less (line 341)
+DEBT_TO_EBITDA_MAX = 3.0
 
-# Financial strength: a passed gate is High when it also meets this level, else Medium. A failed gate is Low.
-STRONG_CURRENT_RATIO = 1.5  # [inferred]
-STRONG_DEBT_SERVICING = 0.10  # [inferred]
-STRONG_INTEREST_COVERAGE = 5.0  # "better 5 or more", docs/stockoracle/stockoracle-notes.md:340
-STRONG_DEBT_TO_EBITDA = 1.0  # [inferred]
+STRONG_CURRENT_RATIO = 1.5
+STRONG_DEBT_SERVICING = 0.10
+STRONG_INTEREST_COVERAGE = 5.0
+STRONG_DEBT_TO_EBITDA = 1.0
 
-# Share of the years in which a series rises (see _ups).
-# [inferred] Consistent growth (High predictability, consistent FCF or OCF): at most 1 fall in 9 years.
 CONSISTENT_UP_SHARE = 0.85
-# [inferred] Medium predictability: at most 2 falls in 9 years.
 STEADY_UP_SHARE = 0.70
 
-# (High, Medium) levels. A value at or above the first number is High, at or above the second is Medium.
-# High ROE: the "Return on Equity >= 12%" filter of the High Quality Compounders preset,
-# docs/stockoracle/stockoracle-notes.md:270. The Medium level is [inferred].
 ROE_LEVELS = (0.12, 0.08)
-OPERATING_MARGIN_LEVELS = (0.20, 0.10)  # [inferred]
-FCF_MARGIN_LEVELS = (0.15, 0.05)  # [inferred]
-GROWTH_LEVELS = (0.10, 0.05)  # [inferred] yearly growth rate
+OPERATING_MARGIN_LEVELS = (0.20, 0.10)
+FCF_MARGIN_LEVELS = (0.15, 0.05)
+GROWTH_LEVELS = (0.10, 0.05)
 
-# Earnings-quality flags (plan LS-5). All levels are [inferred]: the notes give none.
-SBC_SHARE_MAX = 0.20  # raise when SBC is more than 20% of FCF
-ACCRUALS_MAX = 0.10  # raise when (net income - OCF) / mean total assets is more than 10%
-DILUTION_YEARS = 5  # [inferred] the period of the share-count change
-DILUTION_MAX = 0.10  # raise when diluted shares rise more than 10% in DILUTION_YEARS
-FCF_CONVERSION_MIN = 0.80  # raise when FCF / net income is less than 80%
+SBC_SHARE_MAX = 0.20
+ACCRUALS_MAX = 0.10
+DILUTION_YEARS = 5
+DILUTION_MAX = 0.10
+FCF_CONVERSION_MIN = 0.80
 
-# Business-type rules. Source: docs/cheap-or-expensive/part-2-notes.md:99-105.
-# [inferred] A CapEx jump: the latest CapEx is at least 1.5 x the mean CapEx of the CAPEX_YEARS before it.
 CAPEX_JUMP = 1.5
-CAPEX_YEARS = 5  # the 5-year span of the normalized CapEx, part-2-notes.md:101
-# [inferred] A large swing: OCF (or net income) falls by more than 50% in one year.
+CAPEX_YEARS = 5
 SWING_FALL = 0.50
-# [inferred] Plan decision 17: a cyclical with at most 2 loss years in 10 has a mid-cycle margin for normalized P/E.
-# With more loss years, book value is the steadier base: mean P/B.
 MAX_LOSS_YEARS = 2
-# Plan decision 17: when CapEx does not level off, skip temporary_capex. Skip consistent_ocf too: DCF-20 ignores CapEx.
 CAPEX_PHASE_SKIP = frozenset({BusinessType.TEMPORARY_CAPEX, BusinessType.CONSISTENT_OCF})
-# [inferred] "OCF close to net income" for discounted OCF (part-2-notes.md:96): the sum of OCF over the last
-# MIN_YEARS years is 0.8 to 1.5 times the sum of net income. Above 1.5, large non-cash items (often the
-# depreciation of a capital-heavy business) make OCF overstate the cash that owners get.
+# Above 1.5, non-cash items such as depreciation make OCF overstate owner cash.
 OCF_TO_NET_INCOME = (0.8, 1.5)
-# [inferred] SIC codes. The notes give no codes. Banks: commercial banks and savings institutions.
 BANK_SIC = frozenset({6021, 6022, 6029, 6035, 6036})
-# [inferred] Finance and insurance: SIC major groups 60-64 (credit, brokers, asset managers, insurers).
 FINANCIAL_SIC = range(6000, 6500)
-# [inferred] Industries whose profits follow commodity prices or capital spending. A 10-year window can hold
-# only the up-cycle, so the data rules alone miss these cyclicals (CAT, DE, STLD on 2026-11-29 data).
 CYCLICAL_SIC = (
-    range(1000, 1500),  # mining, oil and gas extraction (major groups 10-14)
-    range(1520, 1532),  # residential builders
-    range(2600, 2632),  # pulp, paper, and paperboard mills
-    range(2800, 2830),  # industrial chemicals, plastics, and resins
-    range(2860, 2880),  # industrial organic and agricultural chemicals
-    range(2900, 3000),  # petroleum refining
-    range(3300, 3400),  # primary metals: steel, aluminum, copper
-    range(3523, 3524),  # farm machinery
-    range(3530, 3534),  # construction, mining, and oil-field machinery
-    range(3559, 3560),  # special industry machinery (semiconductor equipment)
-    range(3674, 3675),  # semiconductors
-    range(3711, 3717),  # motor vehicles and parts
-    range(4400, 4500),  # water transportation (shipping, cruise lines)
-    range(4512, 4523),  # air transportation
+    range(1000, 1500),
+    range(1520, 1532),
+    range(2600, 2632),
+    range(2800, 2830),
+    range(2860, 2880),
+    range(2900, 3000),
+    range(3300, 3400),
+    range(3523, 3524),
+    range(3530, 3534),
+    range(3559, 3560),
+    range(3674, 3675),
+    range(3711, 3717),
+    range(4400, 4500),
+    range(4512, 4523),
 )
 
 
@@ -154,10 +126,9 @@ FLAG_RULES = {
 
 
 class Gate(Strict):
-    """One debt gate for the latest fiscal year.
+    """One debt gate for the latest fiscal year. inputs are in millions.
 
-    value: the measured ratio. It is None when the ratio has no meaning, for example when EBITDA <= 0.
-    rule: the formula and the pass condition. inputs: the values that gave the ratio, in millions.
+    value is None when the ratio has no meaning, for example when EBITDA <= 0.
     """
 
     status: Status
@@ -168,7 +139,7 @@ class Gate(Strict):
 
 
 class Measure(Strict):
-    """One input of a rank. value: the measured number. note: the period and how the code got the value."""
+    """One input of a rank. note: the period and how the code got the value."""
 
     value: float | None
     level: Level
@@ -176,21 +147,16 @@ class Measure(Strict):
 
 
 class Rank(Strict):
-    """One rank on the High / Medium / Low scale. [inferred]: the notes give no formula for any rank.
-
-    level: the median level of the known measures. For an even count, the lower of the two middle levels.
-    The level is unknown when no measure is known.
-    """
+    """One rank: the median level of its known measures (the lower middle for an even count), else unknown."""
 
     level: Level
     measures: dict[str, Measure]
 
 
 class Flag(Strict):
-    """One earnings-quality flag for the latest fiscal year.
+    """One earnings-quality flag for the latest fiscal year. inputs are in millions.
 
-    raised: True when the value breaks the rule, False when it does not, None when the value is unknown.
-    inputs: the values that gave the flag, in millions.
+    raised: True when the value breaks the rule, False when it does not, None when it is unknown.
     """
 
     raised: bool | None
@@ -203,8 +169,7 @@ class Flag(Strict):
 class Suggestion(Strict):
     """The business type that the data suggests, and the checks that led to it, in order.
 
-    fallback: for temporary_capex only, the type that the rules give when CapEx does not level off
-    (plan decision 17). The data cannot see CapEx guidance, so the analyst decides between the two.
+    fallback: for temporary_capex only, the type if CapEx does not level off (plan decision 17). The analyst decides.
     """
 
     business_type: BusinessType
@@ -234,9 +199,9 @@ def assess(
     industry: Industry | None = None,
     splits: Sequence[tuple[date, float]] | None = None,
 ) -> QualityReport:
-    """Compute the gates, the ranks, the flags, and the business-type suggestion of one company.
+    """Compute the gates, ranks, flags, and business-type suggestion of one company.
 
-    industry: the SIC code for the bank and financial rules. splits: (date, ratio) pairs for the dilution flag.
+    industry: the SIC code for the industry rules. splits: (date, ratio) pairs for the dilution flag.
     """
     table = _table(history)
     fy = _latest(table)
@@ -284,16 +249,11 @@ def assess(
     )
 
 
-# --- debt gates ---------------------------------------------------------------------------
-
-
 def debt_gates(history: FinancialHistory) -> dict[GateName, Gate]:
     """The four debt gates of stockoracle-notes.md:336-341 for the latest fiscal year.
 
-    [inferred] edge cases: no interest expense passes debt servicing and interest coverage. No debt passes
-    Debt/EBITDA. OCF <= 0 with interest fails debt servicing. EBITDA <= 0 with debt fails Debt/EBITDA.
-    Current liabilities <= 0 give "unknown".
-    Debt/EBITDA adds finance lease liabilities to the debt, as the valuation does (data/fundamentals.py).
+    [inferred] Zero interest or zero debt passes. OCF <= 0 or EBITDA <= 0 fails. Current liabilities <= 0 give unknown.
+    Debt/EBITDA adds finance lease liabilities to the debt, as the valuation does.
     """
     table = _table(history)
     fy = _latest(table)
@@ -361,19 +321,11 @@ def _debt_to_ebitda(debt: float, operating_income: float, d_and_a: float) -> tup
     return _passes(ratio <= DEBT_TO_EBITDA_MAX), ratio, f"EBITDA = operating_income + d_and_a = {ebitda:.1f}"
 
 
-# --- ranks --------------------------------------------------------------------------------
-
-
 def quality_ranks(history: FinancialHistory) -> dict[RankName, Rank]:
-    """Predictability, profitability, growth, and financial strength, in the spirit of OracleIQ.
+    """Predictability, profitability, growth, and financial strength, after stockoracle-notes.md:310-314.
 
-    The measures follow the rank descriptions in stockoracle-notes.md:310-314. Their formulas are [inferred].
-    - Predictability: how often revenue, operating income, and OCF rise (sub-ranks of line 310).
-      A value <= 0 in the window gives Low.
-    - Profitability: median ROE, operating margin, and FCF margin over the window.
-    - Growth: the yearly growth rate of revenue, net income, and OCF over the window (strength only;
-      predictability covers consistency).
-    - Financial strength: the four debt gates.
+    The formulas are [inferred]. A value <= 0 makes a predictability measure Low. A failed gate gives Low strength.
+    A passed gate gives High strength at the STRONG_* level or with no interest expense, else Medium.
     """
     table = _table(history)
     fy = _latest(table)
@@ -462,13 +414,10 @@ def _strength(name: GateName, gate: Gate) -> Measure:
         level = Level.UNKNOWN
     elif gate.status is Status.FAIL:
         level = Level.LOW
-    else:  # A passed gate without a value has no interest expense: that is strong.
+    else:
         level = Level.HIGH if gate.value is None or _STRONG[name](gate.value) else Level.MEDIUM
     note = f"gate {gate.status}" + (f": {gate.note}" if gate.note else "")
     return Measure(value=gate.value, level=level, note=note)
-
-
-# --- earnings-quality flags ---------------------------------------------------------------
 
 
 def earnings_flags(
@@ -476,9 +425,8 @@ def earnings_flags(
 ) -> dict[FlagName, Flag]:
     """Earnings-quality flags of plan LS-5 for the latest fiscal year.
 
-    splits: (date, ratio) pairs, as in PriceHistory.splits. The dilution flag needs them, because the
-    filings give share counts on the basis of their filing date. Without splits, that flag is unknown.
-    [inferred] edge cases: FCF <= 0 raises the SBC flag. Net income <= 0 makes the FCF conversion unknown.
+    splits: PriceHistory.splits for the share basis. Without splits, dilution is unknown. A count of 0 is missing.
+    [inferred] FCF <= 0 raises the SBC flag. Net income <= 0 makes the FCF conversion unknown.
     """
     table = _table(history)
     fy = _latest(table)
@@ -513,7 +461,6 @@ def earnings_flags(
         ratio = (acc["net_income"] - acc["ocf"]) / ((acc["total_assets"] + acc["total_assets_prior_year"]) / 2)
         flags[FlagName.ACCRUALS_RATIO] = _flag(FlagName.ACCRUALS_RATIO, ratio > ACCRUALS_MAX, ratio, acc)
 
-    # A count of 0 is no count: some filers report 0 for the years before a spin-off (CEG FY2020-FY2021).
     shares = {f.fy: f for f in history.series.get(Concept.DILUTED_SHARES, []) if f.value > 0}
     new, old = shares.get(fy), shares.get(fy - DILUTION_YEARS)
     dil = {
@@ -527,7 +474,6 @@ def earnings_flags(
         note = f"{span}: no split data, and filings before a split give share counts on another basis"
         flags[FlagName.SHARE_DILUTION] = _flag(FlagName.SHARE_DILUTION, None, None, dil, note)
     else:
-        # A split after the filing date of a count changes the count to the current basis (as in fundamentals).
         dil = {k: f.value * math.prod(r for day, r in splits if day > f.filed) / MILLION
                for k, f in (("diluted_shares", new), ("diluted_shares_before", old))}
         change = dil["diluted_shares"] / dil["diluted_shares_before"] - 1
@@ -560,29 +506,13 @@ def _missing(fy: int, inputs: dict[str, float | None]) -> str:
     return f"no value for {', '.join(gone)} (latest year FY{fy})" if gone else ""
 
 
-# --- business type ------------------------------------------------------------------------
-
-
 def suggest_business_type(
     history: FinancialHistory, industry: Industry | None = None, skip: frozenset[BusinessType] = frozenset()
 ) -> tuple[BusinessType, list[str]]:
-    """Suggest a business type from the method selection rules of part-2-notes.md:99-105.
+    """Suggest a business type with the method rules of part-2-notes.md:99-105. The analyst agent decides.
 
-    This is a suggestion for the analyst agent, not a final answer. The rules run in this order:
-    1. bank: a bank SIC code. 2. financial: another finance or insurance SIC code.
-    3. consistent_fcf: FCF > 0 in each year, no one-year fall of more than SWING_FALL, and FCF rises
-       in at least CONSISTENT_UP_SHARE of the years.
-    4. temporary_capex: OCF grows consistently (as in 3), and the latest CapEx is a jump.
-    5. cyclical: OCF has a year below 0 or a one-year fall of more than SWING_FALL, or the SIC code is in
-       CYCLICAL_SIC.
-    6. consistent_ocf: OCF grows consistently, and OCF is close to net income (OCF_TO_NET_INCOME).
-    7. consistent_earnings: net income is above 0 in each of the last MIN_YEARS years, with no one-year fall
-       of more than SWING_FALL in them. The mean P/E method uses the mean P/E of the last 5 years.
-    8. outside_method: no rule fits.
-    [inferred]: the order, and the swing test on OCF only. Net income holds one-off items (tax-law charges,
-    impairments, gains on a sale), so a net income swing alone does not make a company cyclical. The
-    reasons still show it, and the analyst decides.
-    skip: types that the rules pass over. assess() uses CAPEX_PHASE_SKIP for the fallback of temporary_capex.
+    [inferred] Rule order: bank, financial, consistent_fcf, temporary_capex, cyclical, consistent_ocf,
+    consistent_earnings, outside_method. A net income swing alone does not make a cyclical. skip: types to pass over.
     """
     reasons = []
     cyclical_industry = False
@@ -729,9 +659,6 @@ def _swings(name: str, series: dict[int, float]) -> tuple[bool, str]:
         [f"fell more than {SWING_FALL:.0%} in {_fys(falls)}"] if falls else []
     )
     return True, f"{name}: {'; '.join(parts)}"
-
-
-# --- shared helpers -----------------------------------------------------------------------
 
 
 def _table(history: FinancialHistory) -> Table:

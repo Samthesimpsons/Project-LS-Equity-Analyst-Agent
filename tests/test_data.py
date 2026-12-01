@@ -1,9 +1,4 @@
-"""Tests for lsea.data: SEC EDGAR facts, Yahoo prices, the cache, and the Fundamentals builder.
-
-These tests run offline. A fake urlopen serves SEC documents, and a fake yfinance.Ticker serves prices.
-Fixtures companyfacts_ma.json and companyfacts_tsm.json are real SEC companyfacts documents (downloaded
-2026-11-29), cut down to the candidate tags of lsea.data.edgar.TAGS, annual forms, and period ends from 2012.
-"""
+"""Offline tests for lsea.data: SEC facts, Yahoo prices, the cache, and the Fundamentals builder."""
 
 import gzip
 import io
@@ -41,7 +36,6 @@ MA_FACTS = json.loads((FIXTURES / "companyfacts_ma.json").read_text())
 TSM_FACTS = json.loads((FIXTURES / "companyfacts_tsm.json").read_text())
 MA_CIK = 1141391
 AGENT = "Test Agent sentinel-agent@example.com"
-# A cut-down SEC submissions document. The real one also lists the recent filings.
 MA_SUBMISSIONS = {
     "cik": "1141391", "sic": "7389", "sicDescription": "Services-Business Services, NEC",
     "name": "Mastercard Inc", "filings": {"recent": {"accessionNumber": ["0001141391-26-000013"]}},
@@ -84,9 +78,7 @@ def sec(monkeypatch) -> FakeSec:
 
 
 def year_end_frame() -> pd.DataFrame:
-    """A Yahoo frame with one close on 29 December of each year 2013-2025 (value 10 x (year - 2000)), a close
-    on 2 January of each year (value 1.0), a 2:1 split on 2020-06-01, a close of 255 on 2025-12-31
-    (a fiscal-year end), a row with no close, and a last close of 300 on 2026-11-27."""
+    """A Yahoo frame: year-end closes for 2013-2025, a 2:1 split, a row with no close, and a last close of 300."""
     days, closes = [], []
     for year in range(2013, 2026):
         days += [f"{year}-01-02"] + (["2020-06-01"] if year == 2020 else []) + [f"{year}-12-29"]
@@ -95,7 +87,6 @@ def year_end_frame() -> pd.DataFrame:
     closes += [255.0, math.nan, 300.0]
     splits = [2.0 if d == "2020-06-01" else 0.0 for d in days]
     index = pd.DatetimeIndex(days, tz="America/New_York")
-    # Open, high, and low equal the close, as in a real frame that has all OHLCV columns.
     ohlc = {"Open": closes, "High": closes, "Low": closes, "Close": closes, "Volume": [1000.0] * len(days)}
     return pd.DataFrame(ohlc | {"Stock Splits": splits}, index=index)
 
@@ -132,9 +123,6 @@ def age(name: str, by: timedelta) -> None:
     entry["fetched"] = (datetime.fromisoformat(entry["fetched"]) - by).isoformat()
     body = json.dumps(entry).encode()
     path.write_bytes(gzip.compress(body) if path.suffix == ".gz" else body)
-
-
-# --- raw layer: parse_companyfacts --------------------------------------------------------
 
 
 def fact(val, end, filed, form="10-K", days=364, accn="0000000001-24-000001") -> dict:
@@ -191,8 +179,8 @@ def test_a_restated_value_from_a_later_filing_wins():
 def test_quarterly_values_and_quarterly_forms_do_not_count():
     history = parse({"Revenues": [
         fact(100, "2020-12-31", "2021-02-10"),
-        fact(50, "2020-12-31", "2021-05-01", form="10-Q"),  # a later filing, but not an annual form
-        fact(25, "2020-12-31", "2021-06-01", days=91),  # a quarter inside an annual filing
+        fact(50, "2020-12-31", "2021-05-01", form="10-Q"),
+        fact(25, "2020-12-31", "2021-06-01", days=91),
     ]})
     assert values(history, Concept.REVENUE) == {2020: (100, "us-gaap:Revenues")}
 
@@ -212,7 +200,6 @@ def test_a_sum_candidate_needs_a_value_for_each_of_its_tags():
 
 
 def test_leases_long_term_securities_and_preferred_stock_parse_from_their_tags():
-    # The tags and values of the Micron FY2026 and JPMorgan FY2025 10-K filings ($ millions).
     instant = {"days": None}
     history = parse({
         "FinanceLeaseLiability": [fact(2387, "2026-09-03", "2026-10-20", **instant)],
@@ -230,9 +217,10 @@ def test_leases_long_term_securities_and_preferred_stock_parse_from_their_tags()
 
 
 def test_the_fiscal_year_is_the_year_of_the_period_end():
+    """A 52/53-week year that ends in early January belongs to the year before."""
     history = parse({"Revenues": [
-        fact(1, "2026-01-25", "2026-02-25"),  # NVIDIA calls this fiscal 2026
-        fact(2, "2021-01-02", "2021-02-25"),  # a 52/53-week year that ends in early January
+        fact(1, "2026-01-25", "2026-02-25"),
+        fact(2, "2021-01-02", "2021-02-25"),
     ]})
     assert set(values(history, Concept.REVENUE)) == {2026, 2020}
 
@@ -242,7 +230,7 @@ def test_ifrs_filer_uses_its_reporting_currency_and_sums_debt_and_cash():
     assert (history.taxonomy, history.currency) == ("ifrs-full", "TWD")
     last = {c: s[-1] for c, s in history.series.items()}
     assert last[Concept.REVENUE].fy == 2024 and last[Concept.REVENUE].value == 2_894_307_700_000
-    assert last[Concept.EPS_DILUTED].value == 44.67  # TWD per ordinary share, not the USD translation
+    assert last[Concept.EPS_DILUTED].value == 44.67
     assert last[Concept.TOTAL_DEBT].value == 926_604_500_000 + 31_824_400_000 + 59_857_900_000
     assert last[Concept.CASH].value == 2_127_627_000_000 + 101_971_300_000 + 192_202_700_000
     assert last[Concept.D_AND_A].tag == "ifrs-full:DepreciationExpense+ifrs-full:AmortisationExpense"
@@ -253,9 +241,6 @@ def test_total_assets_parse_from_us_gaap_and_ifrs_full_facts():
     tsm = parse_companyfacts(TSM_FACTS, "TSM", "https://data.sec.gov/test", date(2026, 11, 29))
     assert values(ma, Concept.TOTAL_ASSETS)[2025][1] == "us-gaap:Assets"
     assert values(tsm, Concept.TOTAL_ASSETS)[2024][1] == "ifrs-full:Assets"
-
-
-# --- Fundamentals builder ---------------------------------------------------------------
 
 
 def history(series: dict[Concept, dict[int, float]], *, currency="USD", form="10-K") -> FinancialHistory:
@@ -288,8 +273,6 @@ def years(first: int, last: int, value: float) -> dict[int, float]:
     return {fy: value for fy in range(first, last + 1)}
 
 
-# A company with a 2:1 split on 2020-06-01. Filings before the split report EPS 2.0 and 100 million shares.
-# Filings after it report EPS 1.0 and 200 million shares. Revenue 1000 and equity 500 ($ millions).
 SPLIT_COMPANY = {
     Concept.EPS_DILUTED: years(2014, 2019, 2.0) | years(2020, 2025, 1.0),
     Concept.DILUTED_SHARES: years(2014, 2019, 100e6) | years(2020, 2025, 200e6),
@@ -311,7 +294,6 @@ def test_no_share_count_and_no_eps_gives_a_clear_refusal():
 
 
 def test_eps_growth_is_the_5_year_growth_rate_of_diluted_eps_on_the_split_basis():
-    # FY2020 EPS is 1.0 after the split. FY2025 EPS is 1.1 ** 5: a growth of 10% a year.
     eps = SPLIT_COMPANY[Concept.EPS_DILUTED] | {2025: 1.1**5}
     assert to_fundamentals(history(SPLIT_COMPANY | {Concept.EPS_DILUTED: eps}), prices()).eps_growth == pytest.approx(0.10)
     assert to_fundamentals(history(SPLIT_COMPANY), prices()).eps_growth == pytest.approx(0.0)
@@ -335,10 +317,8 @@ def test_a_company_with_fewer_than_10_fiscal_years_loads_and_flags_the_missing_y
 
 def test_multiples_use_the_last_close_on_or_before_each_fiscal_year_end_on_the_split_basis():
     fund = to_fundamentals(history(SPLIT_COMPANY), prices())
-    # The last 10 fiscal years are FY2016-FY2025. FY2016-FY2024 use the 29 December close: 10 x (year - 2000).
-    # FY2025 uses the close on its last day, 2025-12-31.
     closes = [10.0 * (fy - 2000) for fy in range(2016, 2025)] + [255.0]
-    # On the current basis: EPS 1.0, sales per share 1000 / 200 = 5.0, book per share 500 / 200 = 2.5.
+    # Sales per share 1000 / 200 = 5.0. Book per share 500 / 200 = 2.5.
     assert fund.pe_history == pytest.approx(closes)
     assert fund.ps_history == pytest.approx([c / 5.0 for c in closes])
     assert fund.pb_history == pytest.approx([c / 2.5 for c in closes])
@@ -348,14 +328,14 @@ def test_multiples_use_the_last_close_on_or_before_each_fiscal_year_end_on_the_s
 
 
 def test_margin_history_is_net_income_over_revenue_for_the_last_10_years():
-    income = {fy: (fy - 2010) * 10e6 for fy in range(2014, 2026)}  # 40 to 150 on revenue of 1000
+    income = {fy: (fy - 2010) * 10e6 for fy in range(2014, 2026)}
     fund = to_fundamentals(history(SPLIT_COMPANY | {Concept.NET_INCOME: income}), prices())
     assert fund.margin_history == pytest.approx([(fy - 2010) / 100 for fy in range(2016, 2026)])
 
 
 def test_capex_is_positive_spend_and_fcf_is_ocf_minus_capex():
     fund = to_fundamentals(history(SPLIT_COMPANY), prices())
-    assert fund.capex_history == [200.0, 300.0]  # FY2025 has a negative tag value
+    assert fund.capex_history == [200.0, 300.0]
     assert (fund.ocf, fund.fcf) == (1000.0, 700.0)
     assert (fund.debt, fund.cash) == (400.0, 100.0)
 
@@ -371,7 +351,6 @@ def test_debt_adds_finance_leases_and_cash_adds_long_term_marketable_securities(
 def test_book_value_and_pb_history_leave_out_preferred_stock():
     company = SPLIT_COMPANY | {Concept.PREFERRED_STOCK: years(2014, 2025, 100e6)}
     fund = to_fundamentals(history(company), prices())
-    # Common equity 500 - 100 = 400; on the current basis 400 / 200 = 2.0 per share.
     closes = [10.0 * (fy - 2000) for fy in range(2016, 2025)] + [255.0]
     assert fund.book_per_share == 2.0
     assert "book value leaves out preferred stock of 100" in fund.flags
@@ -399,9 +378,8 @@ def test_missing_concepts_and_values_are_flagged_not_hidden():
 def test_shares_come_from_net_income_and_eps_when_the_share_tag_is_missing():
     company = {c: v for c, v in SPLIT_COMPANY.items() if c is not Concept.DILUTED_SHARES}
     fund = to_fundamentals(history(company), prices())
-    assert fund.shares == 200  # FY2025: net income 200 / EPS 1.0
+    assert fund.shares == 200
     assert fund.pe_history == pytest.approx([10.0 * (fy - 2000) for fy in range(2016, 2025)] + [255.0])
-    # The flag names the years that the builder uses: the latest year and the 10-year window.
     assert any("net income / diluted EPS" in f and "FY2016-FY2025" in f for f in fund.flags)
 
 
@@ -434,9 +412,6 @@ def test_tsm_fixture_is_refused_as_a_20f_adr():
     tsm = parse_companyfacts(TSM_FACTS, "TSM", "https://data.sec.gov/test", date(2026, 11, 29))
     with pytest.raises(DataError, match="20-F"):
         to_fundamentals(tsm, prices(currency="TWD"))
-
-
-# --- fetching and cache -----------------------------------------------------------------
 
 
 def test_companyfacts_are_reused_for_7_days_then_fetched_again(sec):
@@ -479,7 +454,7 @@ def test_prices_are_reused_for_1_day_then_fetched_again(yahoo):
     first = load_prices("TEST")
     assert yahoo.calls == 1
     assert first.closes[-1] == (date(2026, 11, 27), 300.0)
-    assert date(2026, 11, 26) not in {day for day, _ in first.closes}  # the row with no close is gone
+    assert date(2026, 11, 26) not in {day for day, _ in first.closes}
     assert first.splits == [(date(2020, 6, 1), 2.0)] and first.currency == "USD"
     age("prices/TEST.json.gz", timedelta(hours=23))
     load_prices("TEST")
@@ -494,28 +469,27 @@ def test_prices_keep_the_daily_ohlcv_bars(yahoo):
     frame.loc[frame.index[-1], ["Open", "High", "Low", "Volume"]] = [290.0, 305.0, 288.0, math.nan]
     yahoo.frame = frame
     history = load_prices("TEST")
-    assert history.bars[-1] == Bar(date(2026, 11, 27), 290.0, 305.0, 288.0, 300.0, 0.0)  # no volume: 0
-    assert [(b.day, b.close) for b in history.bars] == history.closes  # the row with no close is not a bar
+    assert history.bars[-1] == Bar(date(2026, 11, 27), 290.0, 305.0, 288.0, 300.0, 0.0)
+    assert [(b.day, b.close) for b in history.bars] == history.closes
 
 
 def test_a_cache_entry_without_bars_is_downloaded_again(yahoo):
-    entry = {"currency": "USD", "closes": [["2026-11-27", 300.0]], "splits": []}  # the format before bars
+    entry = {"currency": "USD", "closes": [["2026-11-27", 300.0]], "splits": []}
     path = cache.CACHE_DIR / "prices/TEST.json.gz"
     path.parent.mkdir(parents=True)
     path.write_bytes(gzip.compress(json.dumps({"fetched": datetime.now().astimezone().isoformat(), "data": entry}).encode()))
     history = load_prices("TEST")
     assert yahoo.calls == 1 and len(history.bars) == len(history.closes) > 1
     load_prices("TEST")
-    assert yahoo.calls == 1  # the new entry has bars, so the cache serves it
+    assert yahoo.calls == 1
 
 
 def test_the_large_entries_are_gzip_files(sec, yahoo):
-    """Company facts (about 5 MB) and price bars (about 1.5 MB) are gzip files."""
     load_history("MA")
     load_prices("TEST")
     for name in (f"sec/CIK{MA_CIK:010d}.json.gz", "prices/TEST.json.gz"):
         path = cache.CACHE_DIR / name
-        assert path.read_bytes()[:2] == b"\x1f\x8b"  # the gzip magic number
+        assert path.read_bytes()[:2] == b"\x1f\x8b"
         assert set(json.loads(raw(path))) == {"fetched", "data"}
     assert not (cache.CACHE_DIR / f"sec/CIK{MA_CIK:010d}.json").exists()
 
@@ -567,9 +541,6 @@ def test_unknown_ticker_and_unknown_symbol_raise_data_error(sec, yahoo):
         load_prices("NOPE")
 
 
-# --- command line -----------------------------------------------------------------------
-
-
 def test_cli_fundamentals_prints_fundamentals_json(sec, yahoo, capsys):
     assert main(["fundamentals", "MA"]) == 0
     fund = Fundamentals.model_validate_json(capsys.readouterr().out)
@@ -583,7 +554,7 @@ def test_cli_quality_prints_quality_json(sec, yahoo, capsys):
     report = QualityReport.model_validate_json(capsys.readouterr().out)
     assert (report.ticker, report.fy, report.suggestion.business_type) == ("MA", 2025, "consistent_fcf")
     assert SUBMISSIONS_URL.format(cik=MA_CIK) in {s.url for s in report.sources}
-    assert report.flags["share_dilution"].raised is False  # the split data came from the prices
+    assert report.flags["share_dilution"].raised is False
     assert main(["quality", "MA", "--refresh"]) == 0
     assert len(sec.requests) == 6 and yahoo.calls == 2
     assert AGENT not in capsys.readouterr().out
@@ -594,9 +565,7 @@ def test_cli_fundamentals_reports_a_data_error_with_exit_code_1(sec, capsys):
     assert "not in the SEC ticker list" in capsys.readouterr().err
 
 
-# --- resolve: a ticker or a company name to a ticker (plan decision 16) ---------------------
-
-ROWS = [  # the SEC ticker list, in its own order
+ROWS = [
     {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."},
     {"cik_str": 1652044, "ticker": "GOOGL", "title": "Alphabet Inc."},
     {"cik_str": 1067983, "ticker": "BRK-B", "title": "BERKSHIRE HATHAWAY INC"},
@@ -605,20 +574,20 @@ ROWS = [  # the SEC ticker list, in its own order
     {"cik_str": 1067983, "ticker": "BRK-A", "title": "BERKSHIRE HATHAWAY INC"},
     {"cik_str": 1418121, "ticker": "APLE", "title": "Apple Hospitality REIT, Inc."},
     {"cik_str": 899051, "ticker": "ALL", "title": "ALLSTATE CORP"},
-    {"cik_str": 899051, "ticker": "ALL-PH", "title": "ALLSTATE CORP"},  # a preferred stock series
+    {"cik_str": 899051, "ticker": "ALL-PH", "title": "ALLSTATE CORP"},
 ]
 
 
 @pytest.mark.parametrize("query, status, tickers", [
-    ("intu", "ok", ["INTU"]),  # a ticker, any case
-    ("brk.b", "ok", ["BRK-B"]),  # the dot form of a class ticker
-    ("Intuit", "ok", ["INTU"]),  # a company name without "Inc."
-    ("allstate corp", "ok", ["ALL"]),  # not the preferred stock ALL-PH
-    ("ALL-PH", "ok", ["ALL-PH"]),  # a preferred ticker given as a ticker is kept
-    ("Apple", "ok", ["AAPL"]),  # the exact name wins over "Apple Hospitality REIT"
-    ("Alphabet", "ambiguous", ["GOOGL", "GOOG"]),  # two share classes: the user chooses
+    ("intu", "ok", ["INTU"]),
+    ("brk.b", "ok", ["BRK-B"]),
+    ("Intuit", "ok", ["INTU"]),
+    ("allstate corp", "ok", ["ALL"]),
+    ("ALL-PH", "ok", ["ALL-PH"]),
+    ("Apple", "ok", ["AAPL"]),
+    ("Alphabet", "ambiguous", ["GOOGL", "GOOG"]),
     ("berkshire", "ambiguous", ["BRK-B", "BRK-A"]),
-    ("apple hosp", "ok", ["APLE"]),  # the start of a name
+    ("apple hosp", "ok", ["APLE"]),
     ("Nonexistent Widgets", "not_found", []),
 ])
 def test_resolve_a_ticker_or_a_company_name(query, status, tickers):

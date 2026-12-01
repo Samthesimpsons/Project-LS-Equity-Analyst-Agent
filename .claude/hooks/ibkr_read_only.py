@@ -1,16 +1,13 @@
-"""PreToolUse hook: IBKR access is read-only. Allow only the listed read tools of the project `ibkr` server.
+"""PreToolUse hook for MCP tool calls: IBKR access is read-only. Exit code 2 blocks a call.
 
-Claude Code runs this hook before each MCP tool call (matcher "mcp__.*") and sends the call as JSON on stdin.
-- A tool whose name contains "ibkr" or "interactive_brokers" (any case) is an IBKR tool.
-- An IBKR tool runs only if its full name is in READ_TOOLS. Everything else is blocked, also tools that IBKR adds later
-  and every tool of the claude.ai IBKR connector, which has order tools.
-- Exit code 2 blocks the call. An input that this hook cannot read is also blocked.
+An IBKR tool has "ibkr" or "interactive_brokers" in its name, in any case.
+The hook blocks each IBKR tool outside READ_TOOLS: the read and sign-in tools of the project `ibkr` server.
+It also blocks each claude.ai IBKR connector tool (that connector has order tools) and each input that it cannot read.
 """
 
 import json
 import sys
 
-# The read tools of the project server (.mcp.json, scope mcp.read), and its sign-in tools.
 READ_TOOLS = frozenset(f"mcp__ibkr__{name}" for name in (
     "authenticate", "complete_authentication",
     "get_account_balances", "get_account_positions", "get_account_summary", "get_account_trades",
@@ -33,7 +30,7 @@ def blocked(tool: str) -> bool:
 def main() -> int:
     try:
         tool = json.load(sys.stdin)["tool_name"]
-    except Exception:  # fail closed: a call that the hook cannot read does not run
+    except Exception:
         print("ibkr_read_only: cannot read the hook input. The call is blocked.", file=sys.stderr)
         return 2
     if isinstance(tool, str) and not blocked(tool):

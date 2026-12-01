@@ -1,15 +1,10 @@
 """Price levels for one stock or ETF: support zones, trend context, add zones, the value exit, and triggers.
 
-Code computes. Agents judge (plan §2). The levels are heuristics: no backtest supports them yet (plan LS-7).
-The portfolio is long-only (plan Part 5, decision 4). No function in this module gives a short signal.
-
-Rules:
-- All functions are pure. No function in this module fetches data.
-- Each function uses only the bars on or before as_of (point in time, plan D6).
-- All zone tolerances are multiples of ATR(14) at as_of.
-- Each parameter cites its source line in docs/, or says [inferred].
-  "report" is docs/research/support-levels-for-stock-entries.md.
-  "plan" is docs/plans/portfolio-review-workflow-plan.md.
+Functions are pure and use only the bars on or before as_of (plan D6). Zone tolerances are multiples of ATR(14).
+The levels are heuristics with no backtest yet (plan LS-7). They are long-only and give no short signal.
+"report": docs/research/support-levels-for-stock-entries.md. "plan": docs/plans/portfolio-review-workflow-plan.md.
+Inferred values (no source): DECAY_DAYS, BREAK_CLOSES, MAX_WIDTH_ATR, VOLATILITY_STOP_ATR, YEAR_DAYS, HALF_YEAR_DAYS,
+MOS_WIDE, MOS_OTHER, TRANCHE, MAX_ADD_ZONES, REVIEW_RELATIVE, INCOME_FALL_RULE, Wilder smoothing, and _downtrend.
 """
 
 import math
@@ -26,61 +21,46 @@ from lsea.data.edgar import Concept, FinancialHistory
 from lsea.data.prices import Bar
 from lsea.quality import DEBT_TO_EBITDA_MAX, GateName, Status, debt_gates
 
-# Support detector: the pipeline table of the report, lines 174-191.
-ATR_DAYS = 14  # report line 177: ATR(14) on daily bars. [inferred] Wilder smoothing.
-MINOR_PIVOT = 5  # report line 178: a pivot low has 5 bars on each side
-MAJOR_PIVOT = 10  # report line 179: 10 bars on each side on daily bars
-LOOKBACK = 250  # report line 181: 250 daily bars
-MERGE_ATR = 0.5  # report line 182: a pivot joins a zone within 0.5 x ATR of the previous pivot
-PAD_ATR = 0.25  # report line 183: 0.25 x ATR on each side of a zone
-MAX_WIDTH_ATR = 1.5  # report line 183: cap the zone width at 1.5 x ATR (the report marks the cap inferred)
-MIN_TOUCHES = 2  # report line 184: 2 touches = "probationary" (StockCharts)
-SIGNIFICANT_TOUCHES = 3  # report line 184: 3 touches = significant (Khoo)
-DECAY_DAYS = 90  # report line 185: H = 60-120 trading days. [inferred] the midpoint.
-BREAK_ATR = 0.5  # report line 189: one close below the zone low - 0.5 x ATR breaks the zone
-BREAK_CLOSES = 2  # report line 189: or two closes below the zone low. [inferred] two closes in a row.
+ATR_DAYS = 14
+MINOR_PIVOT = 5
+MAJOR_PIVOT = 10
+LOOKBACK = 250
+MERGE_ATR = 0.5
+PAD_ATR = 0.25
+MAX_WIDTH_ATR = 1.5
+MIN_TOUCHES = 2
+SIGNIFICANT_TOUCHES = 3
+DECAY_DAYS = 90
+BREAK_ATR = 0.5
+BREAK_CLOSES = 2
 
-# Trade mode: report line 193.
-STOP_ATR = 0.25  # stop = zone low - max(0.25 x ATR, 0.5% of the price)
+STOP_ATR = 0.25
 STOP_PRICE = 0.005
-TARGET_R = 2.0  # target at least 2R: report line 42 (Khoo, "at least double") and line 193
-MAX_RISK_ATR = 2.0  # report line 193: skip the trade when entry - stop is more than 2 x ATR
-# [inferred] With no intact zone below the close, the stop is the widest stop that the trade rules allow.
+TARGET_R = 2.0
+MAX_RISK_ATR = 2.0
 VOLATILITY_STOP_ATR = MAX_RISK_ATR
 
-# Trend context: plan LS-6 (plan line 174).
-YEAR_DAYS = 252  # [inferred] trading days in 52 weeks and in 12 months
-HALF_YEAR_DAYS = 126  # [inferred] trading days in 6 months
-SMA_DAYS = (50, 150, 200)  # report line 18: Khoo uses the 50, 150, and 200-day SMAs
-# Clear downtrend: "lower highs and lower lows", report line 75 (Khoo). [inferred] the test: the last 2 major
-# pivot highs and the last 2 major pivot lows in the lookback fall, and the close is below the last pivot high.
-# [inferred] Breakdown: a close below the last major pivot low, with the close below the 50, 150, and 200-day
-# SMAs (report line 18), also counts. A fall with no bounce makes no new pivot, so the pivot test alone lags.
+YEAR_DAYS = 252
+HALF_YEAR_DAYS = 126
+SMA_DAYS = (50, 150, 200)
 
-# Level rules: plan §3.4, plan lines 124-129.
-MOS_WIDE = 0.15  # plan line 124 [inferred]: margin of safety for a wide moat
-MOS_OTHER = 0.30  # plan line 124 [inferred]: margin of safety for all other moats
-# Plan decision 17: a cyclical company gets MOS_OTHER with any moat. A moat does not stop a cycle from
-# cutting the earnings.
+MOS_WIDE = 0.15
+MOS_OTHER = 0.30
 CYCLICAL_MOS = (
     "cyclical: the margin of safety is 30% for any moat, because the cycle can cut the earnings "
     "(plan decision 17)"
 )
-TRANCHE = 1 / 3  # plan line 126 [inferred]: one tranche per zone, 1/3 of the target size
-MAX_ADD_ZONES = 3  # plan line 126 [inferred]: at most 3 tranches
-FALL_YEARS = 2  # plan line 128: revenue and OCF fall for 2 years in a row
+TRANCHE = 1 / 3
+MAX_ADD_ZONES = 3
+FALL_YEARS = 2
 FALL_RULE = f"revenue and OCF both fall in each of the last {FALL_YEARS} fiscal years (plan line 128)"
-# [inferred] OCF of a bank or a financial firm holds loan, deposit, and insurance float flows. Net income replaces it.
 INCOME_FALL_RULE = (
     f"revenue and net income both fall in each of the last {FALL_YEARS} fiscal years (plan line 128; "
     "net income replaces OCF for banks and financial firms)"
 )
 INCOME_TYPES = frozenset({BusinessType.BANK, BusinessType.FINANCIAL})
 LEVERAGE_RULE = f"Debt/EBITDA above {DEBT_TO_EBITDA_MAX}: the debt gate fails (plan line 128)"
-# Review triggers: plan PM-3 (plan line 156).
-REVIEW_DRAWDOWN = 0.20  # the close is at or below cost x (1 - 0.20)
-# [inferred] the relative return over the holding window (12 months when the start is unknown) is at or
-# below -15%. The plan names the sector ETF. The caller gives the benchmark (the CLI gives SPY).
+REVIEW_DRAWDOWN = 0.20
 REVIEW_RELATIVE = 0.15
 
 MILLION = 1e6
@@ -107,22 +87,24 @@ NO_ZONE = (
 
 
 class Mode(StrEnum):
-    INVESTMENT = "investment"  # a StockAnalysis with a value: add zones, value exit, thesis exit
-    TRADE = "trade"  # stop-managed: business type outside_method. A stop and a target, not investment mode
-    PRICE_ONLY = "price_only"  # no StockAnalysis (for example an ETF): zones and trend only
+    """INVESTMENT: levels from a value. TRADE: a stop and a target (outside_method). PRICE_ONLY: no StockAnalysis."""
+
+    INVESTMENT = "investment"
+    TRADE = "trade"
+    PRICE_ONLY = "price_only"
 
 
 class Strength(StrEnum):
-    SIGNIFICANT = "significant"  # SIGNIFICANT_TOUCHES or more touches
-    PROBATIONARY = "probationary"  # MIN_TOUCHES touches
+    """SIGNIFICANT: SIGNIFICANT_TOUCHES or more touches. PROBATIONARY: MIN_TOUCHES or more."""
+
+    SIGNIFICANT = "significant"
+    PROBATIONARY = "probationary"
 
 
 class Zone(Strict):
-    """One support zone from confirmed pivot lows in the lookback.
+    """One support zone from confirmed pivot lows. bottom and top include the padding.
 
-    bottom and top include the padding. touches: the dates of the pivot lows in the zone.
-    major_touches: the count of touches that are also major pivots (MAJOR_PIVOT bars on each side).
-    score: sum of exp(-age / DECAY_DAYS) over the touches. age: the count of bars from the touch to as_of.
+    score: the sum of exp(-age / DECAY_DAYS) over the touches, with age in bars to as_of.
     broken_on: the date of the close that broke the zone, or None. A broken zone is not support.
     """
 
@@ -138,8 +120,7 @@ class Zone(Strict):
 class Return(Strict):
     """The return of the stock and of the benchmark from the last close on or before start, to as_of.
 
-    relative = (1 + stock) / (1 + benchmark) - 1: the change of the price ratio stock / benchmark. [inferred]
-    benchmark and relative are None without a benchmark close on or before start.
+    relative = (1 + stock) / (1 + benchmark) - 1. benchmark and relative are None without a benchmark close.
     """
 
     window: str
@@ -150,10 +131,9 @@ class Return(Strict):
 
 
 class Trend(Strict):
-    """Trend context (plan LS-6). A value is None, or a list or dict leaves it out, when the bars are too few.
+    """Trend context (plan LS-6). from_52w_high = close / 52-week high - 1.
 
-    from_52w_high: close / (highest high of the last YEAR_DAYS bars) - 1.
-    above_sma: True when the close is above the SMA.
+    With too few bars, a value is None, and a list or dict does not include the entry.
     """
 
     high_52w: float | None
@@ -176,10 +156,9 @@ class ValueLevels(Strict):
 
 
 class AddZone(Strict):
-    """A zone to add at. from_close: zone top / close - 1. tranche: the share of the target size.
+    """A zone to add at. from_close = zone top / close - 1. tranche: the share of the target size.
 
-    needs_demand_sign: True in a clear downtrend. Then wait for a demand sign first, for example a reclaim
-    of the zone or a bounce candle in the zone (plan LS-6; report line 75).
+    needs_demand_sign: True in a clear downtrend. Then wait for a reclaim of the zone or a bounce candle in it.
     """
 
     zone: Zone
@@ -198,10 +177,12 @@ class ValueExit(Strict):
 
 
 class TriggerStatus(StrEnum):
+    """UNKNOWN: an input is missing. AGENT_CHECK: the rule needs judgment, so the analyst agent checks it."""
+
     TRIGGERED = "triggered"
     CLEAR = "clear"
-    UNKNOWN = "unknown"  # the code cannot evaluate the rule: an input is missing
-    AGENT_CHECK = "agent_check"  # the rule needs judgment, so the analyst agent checks it
+    UNKNOWN = "unknown"
+    AGENT_CHECK = "agent_check"
 
 
 class Trigger(Strict):
@@ -215,10 +196,9 @@ class Trigger(Strict):
 
 
 class TradePlan(Strict):
-    """A stop-managed plan (trade mode in plan line 129). risk = entry - stop (1R). risk_atr = risk / ATR. target = entry + 2R.
+    """A stop-managed plan (plan line 129). risk = entry - stop (1R). target = entry + TARGET_R x risk.
 
-    zone: the support zone under the stop, or None when no intact zone lies below the close. Then the stop is
-    the volatility stop, VOLATILITY_STOP_ATR x ATR below the close.
+    zone: the support zone under the stop. None: no intact zone is below the close, so the stop is the volatility stop.
     """
 
     entry: float
@@ -236,11 +216,10 @@ class TradePlan(Strict):
 
 
 class LevelPlan(Strict):
-    """The levels of one stock or ETF at as_of. Code computes every number.
+    """The levels of one stock or ETF at as_of, the date of the last bar on or before the requested date.
 
-    as_of: the date of the last bar on or before the requested date.
-    zones: all zones, highest first, with broken zones. add_zones: highest first.
-    no_add_reason: the reason for no add zone. It is empty if and only if add_zones has a zone (plan D3).
+    zones (with the broken zones) and add_zones go highest first.
+    no_add_reason is empty if and only if add_zones has a zone (plan D3).
     """
 
     ticker: str
@@ -266,19 +245,11 @@ class LevelPlan(Strict):
         return self
 
 
-# --- support zones ------------------------------------------------------------------------
-
-
 def support_zones(bars: Sequence[Bar], as_of: date) -> list[Zone]:
-    """Support zones at as_of, highest first, from the bars on or before as_of.
+    """Support zones at as_of, highest first, from the pivot lows (MINOR_PIVOT) of the last LOOKBACK bars.
 
-    1. Find the confirmed pivot lows (MINOR_PIVOT bars on each side) of the last LOOKBACK bars.
-    2. Sort them by price. A pivot joins the zone of the previous pivot when it is within MERGE_ATR x ATR
-       of it, and the padded zone stays within MAX_WIDTH_ATR x ATR. Otherwise it starts a new zone.
-    3. Pad each zone by PAD_ATR x ATR. Keep zones with MIN_TOUCHES or more touches.
-    4. Score each zone by its touches, with a decay by age.
-    5. After the last touch, mark the zone broken on one close below bottom - BREAK_ATR x ATR,
-       or on BREAK_CLOSES closes in a row below the bottom.
+    Pivots sorted by price merge within MERGE_ATR x ATR. Padding: PAD_ATR x ATR. Width: at most MAX_WIDTH_ATR x ATR.
+    A zone needs MIN_TOUCHES. A later close below bottom - BREAK_ATR x ATR, or BREAK_CLOSES in a row, breaks it.
     """
     cut = _cut(bars, as_of)
     return _zones(cut, _atr(cut))
@@ -364,9 +335,6 @@ def _break(after: Sequence[Bar], bottom: float, atr: float) -> date | None:
     return None
 
 
-# --- trend context ------------------------------------------------------------------------
-
-
 def trend_context(bars: Sequence[Bar], as_of: date, benchmark: Sequence[Bar] | None = None) -> Trend:
     """Trend context at as_of (plan LS-6). benchmark: the bars of the benchmark, for example SPY."""
     cut = _cut(bars, as_of)
@@ -417,6 +385,10 @@ def _trend(cut: list[Bar], bench: list[Bar] | None) -> Trend:
 
 
 def _downtrend(cut: list[Bar], sma: dict[int, float]) -> tuple[bool | None, str]:
+    """Clear downtrend: the last 2 major pivot highs and lows fall, and the close is below the last pivot high.
+
+    The pivot test lags a fall with no bounce. So a close below the last pivot low and all SMA_DAYS SMAs also counts.
+    """
     first = len(cut) - LOOKBACK
     highs = [i for i in _pivot_highs(cut, MAJOR_PIVOT) if i >= first]
     lows = [i for i in _pivot_lows(cut, MAJOR_PIVOT) if i >= first]
@@ -436,9 +408,6 @@ def _downtrend(cut: list[Bar], sma: dict[int, float]) -> tuple[bool | None, str]
     return False, note
 
 
-# --- level plan ---------------------------------------------------------------------------
-
-
 def plan_levels(
     ticker: str,
     bars: Sequence[Bar],
@@ -450,15 +419,10 @@ def plan_levels(
     cost: float | None = None,
     held_since: date | None = None,
 ) -> LevelPlan:
-    """The levels of one stock or ETF at as_of, from the bars on or before as_of.
+    """The levels of one stock or ETF at as_of. The Mode follows from analysis and its business type.
 
-    analysis: the StockAnalysis. Without it, the plan has zones and trend only (for example an ETF).
-    With business type outside_method, the plan is stop-managed: a stop, a target, and the thesis-exit triggers.
-    Otherwise it is an investment plan: add zones, value exit, and thesis-exit triggers. A cyclical company is an
-    investment plan with a margin of safety of MOS_OTHER for any moat (plan decision 17).
-    history: the company facts for the thesis-exit triggers. The caller gives facts known at as_of.
-    cost: the cost basis per share (Position.average_price). With a cost, the plan has review triggers.
-    held_since: the start of the holding window for the relative review trigger. None: 12 months.
+    A cyclical company gets MOS_OTHER for any moat (plan decision 17). history: company facts known at as_of.
+    cost: the cost basis per share (Position.average_price). It adds the review triggers. held_since None: 12 months.
     """
     if analysis is not None and analysis.ticker != ticker:
         raise ValueError(f"the analysis is for {analysis.ticker}, not for {ticker}")
@@ -520,7 +484,7 @@ def plan_levels(
 def _add_zones(
     close: float, zones: list[Zone], value: ValueLevels, downtrend: bool | None
 ) -> tuple[list[AddZone], str]:
-    """Add zones: intact zones with top <= the margin-of-safety price. [inferred] the MAX_ADD_ZONES best scores."""
+    """The MAX_ADD_ZONES best-scored intact zones with top <= the margin-of-safety price, or a reason for none."""
     mos = value.mos_price
     if mos <= 0:
         return [], f"base value {value.base:.2f} <= 0, so no margin-of-safety price"
@@ -545,7 +509,10 @@ def _value_exit(close: float, bull: float | None) -> ValueExit | None:
 
 
 def _thesis_exit(history: FinancialHistory | None, inputs: AnalystInputs) -> list[Trigger]:
-    """The thesis-exit triggers of plan line 128. Code evaluates two. The agent or a later phase checks two."""
+    """The thesis-exit triggers of plan line 128. Code evaluates two. The agent or a later phase checks two.
+
+    Banks and financial firms use net income, because their OCF holds loan, deposit, and float flows.
+    """
     moat = inputs.moat
     flow = Concept.NET_INCOME if inputs.business_type in INCOME_TYPES else Concept.OCF
     name, rule = ("revenue_and_net_income_fall", INCOME_FALL_RULE) if flow is Concept.NET_INCOME else (
@@ -599,7 +566,10 @@ def _leverage(history: FinancialHistory) -> Trigger:
 
 
 def _review(cut: list[Bar], bench: list[Bar] | None, cost: float, held_since: date | None) -> list[Trigger]:
-    """The review triggers of plan PM-3 for a position with this cost basis."""
+    """The review triggers of plan PM-3 for a position with this cost basis.
+
+    The plan names the sector ETF as the benchmark. The caller gives the benchmark (the CLI gives SPY).
+    """
     close = cut[-1].close
     drawdown = Trigger(
         name="drawdown_from_cost",
@@ -630,9 +600,9 @@ def _review(cut: list[Bar], bench: list[Bar] | None, cost: float, held_since: da
 
 
 def _trade(close: float, atr: float, zones: list[Zone]) -> TradePlan:
-    """Stop below the nearest intact zone at or below the close, minus the buffer of report line 193.
+    """Stop below the nearest intact zone under the close, minus the buffer of report line 193, or the volatility stop.
 
-    With no such zone, the stop is the volatility stop: VOLATILITY_STOP_ATR x ATR below the close.
+    The volatility stop is VOLATILITY_STOP_ATR x ATR below the close.
     """
     below = [z for z in zones if z.broken_on is None and z.bottom < close]
     zone = max(below, key=lambda z: z.top) if below else None

@@ -2,12 +2,9 @@
 
 Usage: poe dev-html [--run runs/<date>] [--port 8000]
 
-Without --run, the preview shows a mock run (scripts/mock_run.py): made-up stocks that show each action.
-With --run, it shows that run folder, with the changes since the last earlier run that has a report.html.
-
-Each page load renders the report in a new Python process, so it uses the current code. The open page reloads
-by itself when a file in src/lsea/, scripts/, or tests/fixtures/ changes. The server never writes report.html or
-runs/journal.csv.
+Without --run, the preview shows the mock run of scripts/mock_run.py. Each page load uses the current code.
+The page reloads when a file in src/lsea/, scripts/, or tests/fixtures/ changes.
+The server never writes report.html or runs/journal.csv.
 """
 
 import argparse
@@ -22,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WATCH = [ROOT / "src" / "lsea", ROOT / "scripts", ROOT / "tests" / "fixtures"]
 DATED = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-PORTS = 20  # a busy port moves to the next one, up to 20 ports
+PORTS = 20
 RELOAD = """<script>(() => {
   let seen = null;
   setInterval(async () => {
@@ -69,7 +66,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run", type=Path, help="a run folder (default: the mock run)")
     parser.add_argument("--port", type=int, default=8000, help="the first port to try")
-    parser.add_argument("--render", action="store_true", help=argparse.SUPPRESS)  # internal: print the HTML
+    parser.add_argument("--render", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     run = args.run.resolve() if args.run else None
     if args.render:

@@ -55,8 +55,8 @@ def statuses(tmp_path: Path, text: str, sources: list | None = None) -> dict[str
 @pytest.mark.parametrize(
     ("text", "written"),
     [
-        ("The base value is $607.17.", "$607.17"),  # 2 decimals: 607.165 to 607.175
-        ("The price implies 13.3% growth.", "13.3%"),  # 0.13289 as a percent
+        ("The base value is $607.17.", "$607.17"),
+        ("The price implies 13.3% growth.", "13.3%"),
         ("The price implies 13% growth.", "13%"),
         ("The stock trades 5.5% below the base value.", "5.5%"),  # 1 - price_to_value
         ("FCF is 15.8 bn and debt is 24,643 million.", "15.8 bn"),
@@ -76,9 +76,7 @@ def test_a_number_inside_engine_text_matches(tmp_path):
 
 
 def test_the_analyst_text_inside_analysis_json_is_not_a_source(tmp_path):
-    # analysis.json embeds the inputs. Their numbers (growth, discount rate) are the analyst's own choices,
-    # but a number in their text must still have a source of its own.
-    stage1 = f"{MA_INPUTS['base']['stage1'] * 100:.2f}%"  # the analyst's own base growth
+    stage1 = f"{MA_INPUTS['base']['stage1'] * 100:.2f}%"
     inputs = MA_INPUTS | {"variant_view": f"Management guides 18% growth; my base is {stage1}."}
     f = folder(tmp_path, inputs)
     analysis = json.loads((f / "analysis.json").read_text()) | {"inputs": inputs}
@@ -102,7 +100,7 @@ def test_a_number_in_a_cited_source_claim_is_cited(tmp_path):
 
 
 def test_the_display_precision_sets_the_tolerance(tmp_path):
-    # 13.29% would match; 13.4% is outside 13.35-13.45 of 13.289.
+    # 13.4% stands for 13.35-13.45, and 13.289 is outside.
     assert statuses(tmp_path, "The price implies 13.4% growth.") == {"13.4%": "unmatched"}
 
 

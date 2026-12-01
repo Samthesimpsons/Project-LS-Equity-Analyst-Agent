@@ -1,12 +1,8 @@
 """Data contract between the broker snapshot, the analyst agent, and the engine.
 
-Each field has one owner:
-- HoldingsSnapshot: a copy of the IBKR connector output.
-- Fundamentals: company data from the data layer (P3).
-- AnalystInputs: the judgment of the analyst agent. It contains no computed value.
-- StockAnalysis: the output of lsea.analysis. Code computes every number in it.
-
-All models reject unknown fields, so a typo in agent output fails validation.
+Each model has one owner: IBKR (HoldingsSnapshot), the data layer (Fundamentals), the analyst agent (AnalystInputs),
+and lsea.analysis (StockAnalysis). All models reject unknown fields, so a typo in agent output fails validation.
+Source of the method rules: docs/cheap-or-expensive/part-2-notes.md:88-108.
 """
 
 import re
@@ -18,10 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lsea.valuation import Growth, Method
 
-# The holdings snapshot is a copy of broker numbers. These checks find copy errors.
-# A position value must equal quantity x price within this fraction.
 POSITION_TOLERANCE = 0.01
-# The sum of the position values must equal the broker gross position value within this fraction.
 TOTAL_TOLERANCE = 0.01
 
 
@@ -30,13 +23,16 @@ class Strict(BaseModel):
 
 
 class Kind(StrEnum):
-    """How the workflow treats a position. Source: plan Part 5, decision 14 (stock analysis only)."""
+    """How the workflow treats a position. Only US_STOCK gets an analysis (plan Part 5, decision 14).
 
-    US_STOCK = "us_stock"  # full analysis
-    INDEX_ETF = "index_etf"  # not analyzed; counts in the snapshot totals only
-    THEMATIC_ETF = "thematic_etf"  # not analyzed; counts in the snapshot totals only
-    SG_STOCK = "sg_stock"  # not analyzed; counts in the snapshot totals only
-    OTHER = "other"  # not analyzed; counts in the snapshot totals only
+    The other kinds count in the snapshot totals only.
+    """
+
+    US_STOCK = "us_stock"
+    INDEX_ETF = "index_etf"
+    THEMATIC_ETF = "thematic_etf"
+    SG_STOCK = "sg_stock"
+    OTHER = "other"
 
 
 class Position(Strict):
@@ -68,10 +64,10 @@ class Position(Strict):
 
 
 class HoldingsSnapshot(Strict):
-    """A copy of the IBKR positions and account summary at one time.
+    """A copy of the IBKR positions and account summary at one time. Account amounts are in base_currency.
 
-    Amounts in the account fields are in the base currency.
-    fx_to_base gives the value of 1 unit of each other currency in the base currency.
+    fx_to_base: the base-currency value of 1 unit of each other currency.
+    Validators find copy errors: market_value must match quantity x price, and the sum must match gross_position_value.
     """
 
     as_of: datetime
@@ -108,28 +104,29 @@ class Source(Strict):
 
 
 class BusinessType(StrEnum):
-    """Business types of the method selection rules. Source: docs/cheap-or-expensive/part-2-notes.md:88-108."""
+    """Business types of the method selection rules. OUTSIDE_METHOD: no method fits.
+
+    TEMPORARY_CAPEX: FCF uses the mean CapEx of 5 years. FINANCIAL: insurers, asset managers, and credit card companies.
+    CONSISTENT_OCF: CapEx is not consistent, and OCF is close to net income.
+    """
 
     CONSISTENT_FCF = "consistent_fcf"
-    TEMPORARY_CAPEX = "temporary_capex"  # FCF uses the mean CapEx of the last 5 years
-    CONSISTENT_OCF = "consistent_ocf"  # OCF is consistent, CapEx is not, OCF is close to net income
+    TEMPORARY_CAPEX = "temporary_capex"
+    CONSISTENT_OCF = "consistent_ocf"
     CONSISTENT_EARNINGS = "consistent_earnings"
     CYCLICAL = "cyclical"
-    FINANCIAL = "financial"  # insurers, asset managers, credit card companies
+    FINANCIAL = "financial"
     BANK = "bank"
     UNPROFITABLE_GROWTH = "unprofitable_growth"
-    OUTSIDE_METHOD = "outside_method"  # no method fits; the report says so
+    OUTSIDE_METHOD = "outside_method"
 
 
-# Primary methods that each business type allows. Source: docs/cheap-or-expensive/part-2-notes.md:88-108.
-# PEG is a quick check only, so it is never primary.
 PRIMARY_METHODS: dict[BusinessType, frozenset[Method]] = {
     BusinessType.CONSISTENT_FCF: frozenset({Method.DFCF_20}),
     BusinessType.TEMPORARY_CAPEX: frozenset({Method.DFCF_20}),
     BusinessType.CONSISTENT_OCF: frozenset({Method.DCF_20}),
     BusinessType.CONSISTENT_EARNINGS: frozenset({Method.MEAN_PE}),
-    # Plan decision 17: mid-cycle earnings, or book value when the cycle has losses. A multiple of current
-    # earnings or sales overstates the value at the peak of the cycle.
+    # Plan decision 17: a current multiple overstates value at the cycle peak.
     BusinessType.CYCLICAL: frozenset({Method.NORMALIZED_PE, Method.MEAN_PB}),
     BusinessType.FINANCIAL: frozenset({Method.DNI_20}),
     BusinessType.BANK: frozenset({Method.MEAN_PB}),
@@ -153,8 +150,8 @@ class Catalyst(Strict):
 class AnalystInputs(Strict):
     """The judgment of the analyst agent for one stock. It contains no computed value.
 
-    A discounted method needs a discount rate and growth scenarios in the order bear <= base <= bull.
-    Other methods use neither, so discount_rate must be null for them.
+    primary_method must be in PRIMARY_METHODS. PEG is a quick check only, so it is never primary.
+    A discounted method needs discount_rate and growth with bear <= base <= bull. Others need discount_rate null.
     """
 
     ticker: str
@@ -197,12 +194,10 @@ class AnalystInputs(Strict):
 
 
 class Fundamentals(Strict):
-    """Company data for one stock. Amounts in millions of the currency; shares in millions.
+    """Company data for one stock. Amounts are in millions of the currency. Shares are in millions.
 
-    flags: data-quality notes from the data layer, for example "FY values, not TTM".
-    eps_growth: the yearly growth rate of diluted EPS over the last 5 fiscal years. It is history, not a
-    forecast. The PEG cross-check uses it.
-    margin_history: net income / revenue for each of the last 10 fiscal years. Normalized P/E uses it.
+    eps_growth: the yearly growth of diluted EPS over the last 5 fiscal years. It is history, not a forecast.
+    margin_history: net income / revenue for each of the last 10 fiscal years. flags: data-quality notes.
     """
 
     ticker: str
@@ -237,9 +232,7 @@ class MethodValue(Strict):
 class StockAnalysis(Strict):
     """The engine result for one stock. Code computes every number.
 
-    price_to_value = price / base value. StockOracle shows (price_to_value - 1) as discount or premium.
-    implied_growth: the growth for years 1-10 that the price implies (reverse DCF).
-    notes: engine notes on the value, for example a mean multiple that expanded.
+    price_to_value = price / base value. implied_growth: the growth for years 1-10 that the price implies.
     """
 
     ticker: str

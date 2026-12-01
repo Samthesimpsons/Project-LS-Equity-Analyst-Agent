@@ -7,7 +7,6 @@ from lsea.contract import Strict
 from lsea.data.cache import DataError, cached
 
 PRICES_TTL = timedelta(days=1)
-# The page where a person can check the closes. yfinance reads the same data from the Yahoo chart API.
 PRICE_URL = "https://finance.yahoo.com/quote/{symbol}/history/"
 
 
@@ -23,11 +22,10 @@ class Bar(NamedTuple):
 
 
 class PriceHistory(Strict):
-    """Daily closes and bars of one Yahoo symbol, oldest first.
+    """Daily closes and bars of one Yahoo symbol, oldest first. Yahoo adjusts them for splits, not for dividends.
 
-    Yahoo adjusts the closes for splits, not for dividends.
     splits: (date, ratio) pairs. Ratio 4.0 means that one share became 4 shares on that date.
-    bars: the daily OHLCV bars. A row without open, high, low, or close is not a bar.
+    bars: only the rows with open, high, low, and close.
     """
 
     symbol: str
@@ -40,23 +38,25 @@ class PriceHistory(Strict):
 
 
 def load_prices(symbol: str, refresh: bool = False) -> PriceHistory:
-    """Load the full daily history of a Yahoo symbol, for example "MSFT" or "CSPX.L"."""
-    symbol = symbol.upper()  # one cache entry per symbol, whatever the case of the input
+    """Load the full daily history of a Yahoo symbol, for example "MSFT" or "CSPX.L".
+
+    The symbol is not case-sensitive. An old cache entry without bars causes a new download.
+    """
+    symbol = symbol.upper()
     name = f"prices/{symbol}.json.gz"
     data, fetched = cached(name, PRICES_TTL, refresh, lambda: _download(symbol))
-    if "bars" not in data:  # An entry from before the bars field has closes only. Download again.
+    if "bars" not in data:
         data, fetched = cached(name, PRICES_TTL, True, lambda: _download(symbol))
     return PriceHistory(symbol=symbol, url=PRICE_URL.format(symbol=symbol), accessed=fetched.date(), **data)
 
 
 def _download(symbol: str) -> dict:
-    import yfinance as yf  # yfinance loads pandas. Only this function needs it.
+    import yfinance as yf  # yfinance loads pandas, so only this function imports it.
 
     ticker = yf.Ticker(symbol)
     frame = ticker.history(period="max", auto_adjust=False, actions=True)
     if frame.empty:
         raise DataError(f"Yahoo Finance has no prices for {symbol}")
-    # A dividend on a day without trading gives a row with no close.
     closes = frame["Close"].dropna()
     rows = frame.dropna(subset=["Open", "High", "Low", "Close"])
     volume = rows["Volume"].fillna(0)

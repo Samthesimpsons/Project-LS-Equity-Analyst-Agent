@@ -1,17 +1,12 @@
-"""Valuation engine: intrinsic value per share from fundamentals.
+"""Valuation engine: intrinsic value per share from fundamentals. No function fetches data.
 
-Code calculates every value. Agents select the method and the growth scenarios.
-No function in this module fetches data.
-
-Units: OCF, FCF, net income, debt, and cash are in $ millions.
-Shares are in millions. Values are in $ per share.
-Rates and growth rates are decimals: 0.0579 = 5.79%.
-Histories go from the oldest year to the newest year.
-
-Invalid inputs raise ValuationInputError. Every method applies this rule.
-A non-positive base amount or a non-positive share count gives no value.
-
-`[inferred]` marks a formula that the notes in docs/ do not give.
+Flows, debt, and cash are in $ millions. Shares are in millions. Values are in $ per share. Rates are decimals.
+Histories go from the oldest year to the newest. Mean multiples use the last MEAN_YEARS years, or all years when fewer.
+Invalid inputs, for example a non-positive base amount or share count, raise ValuationInputError.
+Sources: docs/cheap-or-expensive/part-{1,2}-notes.md, docs/stockoracle/stockoracle-notes.md, and finding LS-2 of
+docs/plans/portfolio-review-workflow-plan.md.
+Inferred (no source): CYCLE_YEARS, MIN_CYCLE_YEARS, MIN_PE_YEARS, the normalized_pe quartiles, the mean_ps formula,
+the debt and cash step of dcf20 and dni20, and the percent-point growth of peg_value.
 """
 
 import statistics
@@ -21,7 +16,7 @@ from enum import StrEnum
 
 
 class Method(StrEnum):
-    """Names of the valuation methods. Source: docs/stockoracle/stockoracle-notes.md:165-175."""
+    """Names of the valuation methods."""
 
     DCF_20 = "DCF-20"
     DFCF_20 = "DFCF-20"
@@ -35,11 +30,7 @@ class Method(StrEnum):
 
 @dataclass(frozen=True)
 class Growth:
-    """Annual growth rates for the three stages of a discounted model.
-
-    stage1 applies to years 1-5. stage2 applies to years 6-10.
-    stage3 applies to years 11-20 in the 20-year models.
-    """
+    """Annual growth rates of a discounted model: stage1 for years 1-5, stage2 for 6-10, stage3 for 11-20."""
 
     stage1: float
     stage2: float
@@ -48,13 +39,7 @@ class Growth:
 
 @dataclass(frozen=True)
 class Balance:
-    """Inputs that change total value into value per share.
-
-    debt: total debt without lease obligations, in $ millions.
-    cash: cash and short-term investments, in $ millions.
-    shares: shares outstanding, in millions.
-    Source: docs/cheap-or-expensive/part-2-notes.md:158-162.
-    """
+    """Total debt without leases, cash with short-term investments, and shares outstanding."""
 
     debt: float
     cash: float
@@ -85,20 +70,13 @@ class ValuationInputError(ValueError):
 
 type DiscountModel = Callable[[float, Growth, float, Balance], Valuation]
 
-# Mean multiples and normalized CapEx use the last 5 years.
-# Source: docs/cheap-or-expensive/part-2-notes.md:101,105,112-113.
 MEAN_YEARS = 5
-# Source: docs/cheap-or-expensive/part-2-notes.md:91.
 FAIR_PEG = 1.0
-# [inferred] Normalized P/E (plan decision 17): a cycle needs 7 to 10 years of earnings, as in the average
-# earnings of Graham and Dodd, Security Analysis. The P/E median needs 5 years with a profit.
 CYCLE_YEARS = 10
 MIN_CYCLE_YEARS = 7
 MIN_PE_YEARS = 5
-# Sensitivity steps. Source: docs/plans/portfolio-review-workflow-plan.md, finding LS-2.
 RATE_STEPS = (-0.01, -0.005, 0.0, 0.005, 0.01)
 GROWTH_STEPS = (-0.03, -0.015, 0.0, 0.015, 0.03)
-# The reverse DCF searches for the implied growth rate in this bracket.
 IMPLIED_GROWTH_BRACKET = (-0.5, 1.0)
 
 
@@ -146,45 +124,28 @@ def _discounted_20(
 
 
 def dfcf20(fcf: float, growth: Growth, r: float, balance: Balance) -> Valuation:
-    """DFCF-20: discounted free cash flow over 20 years, with no terminal value.
+    """DFCF-20: FCF (OCF - CapEx) grown by stage and discounted at r for 20 years, with no terminal value.
 
-    Formula: FCF_t = FCF_(t-1) x (1 + g_t).
-    g_t is stage1 for years 1-5, stage2 for years 6-10, and stage3 for years 11-20.
-    PV = sum of FCF_t / (1 + r)^t for t = 1 to 20.
     Value per share = (PV - debt + cash) / shares.
-    FCF = operating cash flow - CapEx.
-    Source: docs/cheap-or-expensive/part-2-notes.md:95,111,116,158-178.
     """
     return _discounted_20(Method.DFCF_20, fcf, growth, r, balance)
 
 
 def dcf20(ocf: float, growth: Growth, r: float, balance: Balance) -> Valuation:
-    """DCF-20: discounted operating cash flow over 20 years, with no terminal value.
+    """DCF-20: the dfcf20 formula with OCF as the year-0 flow.
 
-    Formula: the dfcf20 formula, with operating cash flow (OCF) as the year-0 flow.
     Use it when OCF is consistent, CapEx is not, and OCF is close to net income.
-    Source: docs/cheap-or-expensive/part-2-notes.md:96, docs/stockoracle/stockoracle-notes.md:167.
-    [inferred]: the debt and cash step. The notes show this step for DFCF-20 only.
     """
     return _discounted_20(Method.DCF_20, ocf, growth, r, balance)
 
 
 def dni20(net_income: float, growth: Growth, r: float, balance: Balance) -> Valuation:
-    """DNI-20: discounted net income over 20 years, with no terminal value.
-
-    Formula: the dfcf20 formula, with net income as the year-0 flow.
-    Use it for finance firms: insurers, asset managers, and credit card companies.
-    Source: docs/cheap-or-expensive/part-2-notes.md:97,104, docs/stockoracle/stockoracle-notes.md:169.
-    [inferred]: the debt and cash step. The notes show this step for DFCF-20 only.
-    """
+    """DNI-20: the dfcf20 formula with net income as the year-0 flow. Use it for finance firms."""
     return _discounted_20(Method.DNI_20, net_income, growth, r, balance)
 
 
 def _mean_multiple(history: Sequence[float], name: str) -> tuple[float, int]:
-    """Return the mean of the last MEAN_YEARS multiples, and the count of years.
-
-    Each multiple must be positive. A loss year gives a negative P/E and a misleading mean.
-    """
+    """The mean and the year count of the last MEAN_YEARS multiples. A loss year (multiple <= 0) raises."""
     window = history[-MEAN_YEARS:]
     if not window:
         raise ValuationInputError(f"{name} history is empty")
@@ -193,13 +154,7 @@ def _mean_multiple(history: Sequence[float], name: str) -> tuple[float, int]:
 
 
 def mean_pe(pe_history: Sequence[float], eps_without_nri: float) -> Valuation:
-    """Mean P/E without NRI: the mean historical P/E x the current EPS.
-
-    Formula: value = mean P/E of the last 5 years x current EPS without NRI.
-    NRI = non-recurring items. Give P/E and EPS without NRI.
-    If the history has fewer than 5 years, the mean uses all years in it.
-    Source: docs/cheap-or-expensive/part-2-notes.md:90,112, docs/stockoracle/stockoracle-notes.md:172,179.
-    """
+    """Mean P/E x current EPS, both without NRI (non-recurring items)."""
     _require_positive(eps_without_nri=eps_without_nri)
     mean, years = _mean_multiple(pe_history, "pe")
     return Valuation(
@@ -210,14 +165,7 @@ def mean_pe(pe_history: Sequence[float], eps_without_nri: float) -> Valuation:
 
 
 def mean_ps(ps_history: Sequence[float], sales_per_share: float) -> Valuation:
-    """Mean P/S: the mean historical P/S x the current sales per share.
-
-    Formula: value = mean P/S of the last 5 years x current sales per share.
-    If the history has fewer than 5 years, the mean uses all years in it.
-    Source: docs/cheap-or-expensive/part-2-notes.md:93,103 (when to use the method).
-    [inferred]: the formula. The notes give it for mean P/E and mean P/B only
-    (docs/cheap-or-expensive/part-2-notes.md:112-113). This function copies that form.
-    """
+    """Mean P/S x current sales per share."""
     _require_positive(sales_per_share=sales_per_share)
     mean, years = _mean_multiple(ps_history, "ps")
     return Valuation(
@@ -228,12 +176,7 @@ def mean_ps(ps_history: Sequence[float], sales_per_share: float) -> Valuation:
 
 
 def mean_pb(pb_history: Sequence[float], book_per_share: float) -> Valuation:
-    """Mean P/B: the mean historical P/B x the current book value per share.
-
-    Formula: value = mean P/B of the last 5 years x current book value per share.
-    Use it for banks. If the history has fewer than 5 years, the mean uses all years in it.
-    Source: docs/cheap-or-expensive/part-2-notes.md:92,105,113.
-    """
+    """Mean P/B x current book value per share. Use it for banks."""
     _require_positive(book_per_share=book_per_share)
     mean, years = _mean_multiple(pb_history, "pb")
     return Valuation(
@@ -244,13 +187,10 @@ def mean_pb(pb_history: Sequence[float], book_per_share: float) -> Valuation:
 
 
 def normalized_pe(margin_history: Sequence[float], pe_history: Sequence[float], sales_per_share: float) -> ValueRange:
-    """Normalized P/E for a cyclical company: mid-cycle EPS x the median historical P/E (plan decision 17).
+    """Normalized P/E for a cyclical company (plan decision 17): net margin x sales per share x median P/E.
 
-    Formula: value = net margin x current sales per share x median P/E of the last 10 years.
-    Base uses the median net margin of the last 10 years. Bear and bull use the lower and the upper quartile.
-    The P/E median uses the positive P/E values only: a loss year has no P/E.
-    The margins must be positive at the lower quartile. A company with more loss years uses mean P/B.
-    [inferred]: the margin quartiles for bear and bull, and the median P/E as the mid-cycle multiple.
+    The margin is the median (base) or the lower or upper quartile (bear, bull) of the last CYCLE_YEARS years.
+    The P/E median skips loss years. A non-positive lower-quartile margin raises: use mean P/B.
     """
     _require_positive(sales_per_share=sales_per_share)
     margins = list(margin_history[-CYCLE_YEARS:])
@@ -276,13 +216,9 @@ def normalized_pe(margin_history: Sequence[float], pe_history: Sequence[float], 
 
 
 def peg_value(eps_without_nri: float, eps_growth: float) -> Valuation:
-    """PEG without NRI: the price at which the PEG ratio equals the fair PEG.
+    """PEG without NRI: the price at which P/E / EPS growth equals FAIR_PEG.
 
-    PEG = P/E / EPS growth rate. Fair value is at PEG = 1.
-    Formula: value = FAIR_PEG x (eps_growth x 100) x EPS without NRI.
-    Source: docs/cheap-or-expensive/part-2-notes.md:91.
-    [inferred]: the growth rate is in percent points, as in the usual PEG ratio.
-    The notes do not say which growth rate to use. The caller selects it.
+    The growth is in percent points (eps_growth x 100), as in the usual PEG ratio. The caller selects the growth.
     """
     _require_positive(eps_without_nri=eps_without_nri, eps_growth=eps_growth)
     return Valuation(
@@ -293,11 +229,9 @@ def peg_value(eps_without_nri: float, eps_growth: float) -> Valuation:
 
 
 def normalized_fcf(ocf: float, capex_history: Sequence[float]) -> float:
-    """Free cash flow with normalized CapEx: OCF - the mean CapEx of the last 5 years.
+    """FCF with normalized CapEx: OCF - the mean CapEx of the last MEAN_YEARS years. CapEx is positive spend.
 
     Use it when CapEx jumps for a short time and OCF stays consistent.
-    Give CapEx as positive amounts of spend, in $ millions.
-    Source: docs/cheap-or-expensive/part-2-notes.md:101-102,281.
     """
     window = capex_history[-MEAN_YEARS:]
     if not window:
@@ -310,12 +244,10 @@ def normalized_fcf(ocf: float, capex_history: Sequence[float]) -> float:
 def reverse_dcf(
     price: float, fcf: float, r: float, stage3: float, balance: Balance
 ) -> float | None:
-    """Reverse DCF: find the growth rate that the price implies.
+    """Reverse DCF: the one growth rate g for years 1-10 at which dfcf20 equals the price.
 
-    Find one growth rate g for years 1-10 that makes dfcf20 equal the price.
-    Years 11-20 grow at stage3. Bisection searches g in IMPLIED_GROWTH_BRACKET.
-    Return None if no g in the bracket gives the price.
-    Source: docs/plans/portfolio-review-workflow-plan.md, finding LS-2.
+    Years 11-20 grow at stage3. The value rises with g (FCF > 0), so bisection in IMPLIED_GROWTH_BRACKET finds g.
+    None: no g in the bracket gives the price.
     """
     _require_positive(price=price)
 
@@ -325,7 +257,6 @@ def reverse_dcf(
     low, high = IMPLIED_GROWTH_BRACKET
     if not value_at(low) <= price <= value_at(high):
         return None
-    # The value rises with g, because FCF is positive. Thus bisection finds the one root.
     for _ in range(100):
         mid = (low + high) / 2
         if value_at(mid) < price:
@@ -338,13 +269,9 @@ def reverse_dcf(
 def sensitivity_grid(
     method: DiscountModel, flow: float, growth: Growth, r: float, balance: Balance
 ) -> dict[str, list[float] | list[list[float]]]:
-    """Sensitivity grid: values for 5 discount rates x 5 growth shifts.
+    """Values per share for the discount rates r + RATE_STEPS x the growth shifts GROWTH_STEPS.
 
-    Discount rates: r - 1 to r + 1 percentage point, in steps of 0.5 point.
-    Growth shifts: -3 to +3 percentage points, in steps of 1.5 points.
-    A shift adds to stage1 and stage2. stage3 does not change.
-    values[i][j] is the value per share at discount_rates[i] and growth_shifts[j].
-    Source: docs/plans/portfolio-review-workflow-plan.md, finding LS-2.
+    A shift adds to stage1 and stage2, not to stage3. values[i][j] is at discount_rates[i] and growth_shifts[j].
     """
     rates = [r + step for step in RATE_STEPS]
     values = [
@@ -372,10 +299,7 @@ def value_range(
     base: Growth,
     bull: Growth,
 ) -> ValueRange:
-    """Bear, base, and bull values of one method from three growth scenarios.
-
-    Source: docs/cheap-or-expensive/part-1-notes.md:158-164, docs/cheap-or-expensive/part-2-notes.md:282.
-    """
+    """Bear, base, and bull values of one method from three growth scenarios."""
     return ValueRange(
         bear=method(flow, bear, r, balance),
         base=method(flow, base, r, balance),

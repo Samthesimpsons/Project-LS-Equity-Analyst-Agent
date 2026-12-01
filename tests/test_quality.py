@@ -1,8 +1,4 @@
-"""Tests for lsea.quality: debt gates, ranks, earnings-quality flags, and the business-type suggestion.
-
-The tests use synthetic histories: a healthy base company (FY2016-FY2025) with some values changed.
-Values in the helpers are in millions. One test uses the real Mastercard fixture of test_data.py.
-"""
+"""Tests for lsea.quality: debt gates, ranks, earnings flags, and the business-type suggestion."""
 
 import json
 from datetime import date
@@ -96,9 +92,6 @@ def rising(falls=(), start: float = 100.0) -> dict[int, float]:
     return values
 
 
-# --- debt gates ---------------------------------------------------------------------------
-
-
 def test_the_base_company_passes_all_gates_with_the_measured_values():
     gates = debt_gates(history())
     assert {g.status for g in gates.values()} == {Status.PASS}
@@ -106,7 +99,6 @@ def test_the_base_company_passes_all_gates_with_the_measured_values():
     assert gates[GateName.CURRENT_RATIO].value == 1.5
     assert gates[GateName.DEBT_SERVICING].value == pytest.approx(10 / (0.22 * revenue))
     assert gates[GateName.INTEREST_COVERAGE].value == pytest.approx(0.25 * revenue / 10)
-    # EBITDA = operating income + D&A.
     assert gates[GateName.DEBT_TO_EBITDA].value == pytest.approx(300 / (0.28 * revenue))
     assert gates[GateName.DEBT_TO_EBITDA].inputs == pytest.approx(
         {"total_debt": 300, "operating_income": 0.25 * revenue, "d_and_a": 0.03 * revenue}
@@ -180,9 +172,6 @@ def test_a_missing_concept_makes_its_gates_unknown_never_pass(concept, unknown):
                 assert gate.status is Status.PASS
 
 
-# --- ranks --------------------------------------------------------------------------------
-
-
 def test_the_base_company_ranks_high_on_each_rank():
     ranks = quality_ranks(history())
     assert {r: rank.level for r, rank in ranks.items()} == dict.fromkeys(RankName, Level.HIGH)
@@ -205,17 +194,15 @@ def test_a_series_with_a_value_below_0_is_not_predictable():
 
 
 def test_a_rank_is_the_lower_middle_level_of_its_known_measures():
-    # Revenue High, operating income Medium (2 falls), OCF Low (3 falls): the middle level is Medium.
     three = history(operating_income=rising((2020, 2022)), ocf=rising((2018, 2020, 2022)))
     assert quality_ranks(three)[RankName.PREDICTABILITY].level is Level.MEDIUM
-    # Without operating income, High and Low remain: the lower of the two is Low.
     two = history(drop=[Concept.OPERATING_INCOME], ocf=rising((2018, 2020, 2022)))
     rank = quality_ranks(two)[RankName.PREDICTABILITY]
     assert rank.level is Level.LOW and rank.measures["operating_income"].level is Level.UNKNOWN
 
 
 def test_a_rank_without_known_measures_is_unknown():
-    short = history(**{c.value: {fy: None for fy in range(2016, 2022)} for c in base()})  # 4 years remain
+    short = history(**{c.value: {fy: None for fy in range(2016, 2022)} for c in base()})
     assert {name: rank.level for name, rank in quality_ranks(short).items()} == {
         RankName.PREDICTABILITY: Level.UNKNOWN,
         RankName.PROFITABILITY: Level.UNKNOWN,
@@ -251,16 +238,13 @@ def test_growth_from_a_loss_is_unknown_and_growth_into_a_loss_is_low():
 
 
 def test_financial_strength_is_high_for_strong_gates_medium_for_weak_passes_low_for_fails():
-    weak = history(current_assets={LATEST: 120}, current_liabilities={LATEST: 100})  # 1.2: pass, not strong
+    weak = history(current_assets={LATEST: 120}, current_liabilities={LATEST: 100})
     assert quality_ranks(weak)[RankName.FINANCIAL_STRENGTH].measures["current_ratio"].level is Level.MEDIUM
     failed = history(total_debt={LATEST: 10_000})
     measures = quality_ranks(failed)[RankName.FINANCIAL_STRENGTH].measures
     assert measures["debt_to_ebitda"].level is Level.LOW and measures["current_ratio"].level is Level.HIGH
     gone = history(drop=[Concept.TOTAL_DEBT])
     assert quality_ranks(gone)[RankName.FINANCIAL_STRENGTH].measures["debt_to_ebitda"].level is Level.UNKNOWN
-
-
-# --- earnings-quality flags ---------------------------------------------------------------
 
 
 def flags_of(splits=(), **changes):
@@ -300,7 +284,6 @@ def test_share_dilution_is_raised_above_10_percent_in_5_years(shares, raised):
 
 
 def test_share_dilution_puts_old_counts_on_the_current_share_basis():
-    # FY2020 is filed on 2021-02-15 with 100 shares. A 2:1 split follows on 2023-06-01. FY2025 has 210 shares.
     flag = flags_of(splits=[(date(2023, 6, 1), 2.0)], diluted_shares={LATEST: 210})[FlagName.SHARE_DILUTION]
     assert flag.inputs == {"diluted_shares": 210, "diluted_shares_before": 200}
     assert flag.raised is False and flag.value == pytest.approx(0.05)
@@ -334,13 +317,10 @@ def test_fcf_conversion_is_unknown_when_net_income_is_not_positive():
 def test_debt_to_ebitda_adds_finance_lease_liabilities_as_the_valuation_does(leases, status):
     """MSFT has 66.6 billion of finance leases. fundamentals.json debt includes them; the gate left them out."""
     gate = debt_gates(history(finance_leases={LATEST: leases}))[GateName.DEBT_TO_EBITDA]
-    ebitda = 0.28 * grow(1000)[LATEST]  # operating income 25% + D&A 3% of revenue
+    ebitda = 0.28 * grow(1000)[LATEST]
     assert gate.status is status and gate.value == pytest.approx((300 + leases) / ebitda)
     assert gate.inputs["finance_leases"] == leases and "finance lease" in gate.note
     assert "finance_leases" not in debt_gates(history())[GateName.DEBT_TO_EBITDA].inputs
-
-
-# --- business type ------------------------------------------------------------------------
 
 
 def industry(sic: int | None, description: str = "") -> Industry:
@@ -382,9 +362,9 @@ def test_consistent_fcf_needs_fcf_to_rise_in_at_least_85_percent_of_the_years(fa
 
 @pytest.mark.parametrize("change, consistent", [
     ({2019: -1}, False),
-    ({2016: -1}, False),  # a first year at or below 0 has no year before it: only the positive-value rule finds it
-    ({2021: 100}, True),  # FY2020 FCF is 190: a fall to 100 (47%) keeps the growth consistent
-    ({2021: 90}, False),  # a fall to 90 (53%) does not
+    ({2016: -1}, False),
+    ({2021: 100}, True),
+    ({2021: 90}, False),
 ])
 def test_consistent_fcf_needs_fcf_above_0_and_no_fall_of_more_than_half(change, consistent):
     assert (suggest(with_fcf(rising(start=150) | change)) is BusinessType.CONSISTENT_FCF) is consistent
@@ -392,8 +372,6 @@ def test_consistent_fcf_needs_fcf_above_0_and_no_fall_of_more_than_half(change, 
 
 @pytest.mark.parametrize("latest_jump, jump", [(1.6, True), (1.5, True), (1.49, False)])
 def test_temporary_capex_needs_a_jump_of_1_5_times_the_mean_of_the_5_years_before(latest_jump, jump):
-    # OCF rises every year. The mean CapEx of FY2020-FY2024 is (100 + 130 + 100 + 100 + 100) / 5 = 106.
-    # FCF falls in FY2021 (the CapEx spike) and in FY2025, so FCF does not grow consistently.
     company = history(ocf=rising(start=300), capex=flat(100) | {2021: 130, LATEST: 106 * latest_jump})
     business_type, reasons = suggest_business_type(company, OTHER)
     assert (business_type is BusinessType.TEMPORARY_CAPEX) is jump
@@ -401,11 +379,10 @@ def test_temporary_capex_needs_a_jump_of_1_5_times_the_mean_of_the_5_years_befor
 
 
 def test_temporary_capex_gives_a_fallback_type_for_capex_that_does_not_level_off():
-    """GOOG and MSFT on 2026-11-29: CapEx rises for 2 years or more, so temporary_capex does not fit (plan decision 17)."""
+    """GOOG and MSFT on 2026-11-29: CapEx rises for 2 years or more, so temporary_capex does not fit."""
     company = history(ocf=rising(start=300), capex=flat(100) | {2021: 130, LATEST: 200})
     suggestion = assess(company, OTHER, splits=[]).suggestion
     assert suggestion.business_type is BusinessType.TEMPORARY_CAPEX
-    # consistent_ocf is skipped: DCF-20 ignores CapEx. Net income is positive and steady.
     assert suggestion.fallback is BusinessType.CONSISTENT_EARNINGS
     assert any(r.startswith("If CapEx does not level off") and "consistent_ocf is skipped" in r
                for r in suggestion.reasons)
@@ -415,7 +392,7 @@ def test_temporary_capex_gives_a_fallback_type_for_capex_that_does_not_level_off
 def test_temporary_capex_needs_consistent_ocf():
     ocf = rising((2018, 2020, 2022), start=300)
     company = history(ocf=ocf, capex=flat(100) | {2021: 130, LATEST: 200})
-    assert suggest(company) is BusinessType.CONSISTENT_EARNINGS  # net income is positive and steady
+    assert suggest(company) is BusinessType.CONSISTENT_EARNINGS
 
 
 def test_an_ocf_loss_year_makes_a_company_cyclical():
@@ -438,22 +415,22 @@ def test_a_net_income_loss_year_alone_does_not_make_a_company_cyclical():
     """Regression: one-off GAAP charges (KO FY2017 tax charge) labeled 133 of 503 S&P 500 stocks cyclical."""
     company = history(net_income={2019: -20}, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
     business_type, reasons = suggest_business_type(company, OTHER)
-    assert business_type is BusinessType.CONSISTENT_EARNINGS  # the loss is before the last 5 years
+    assert business_type is BusinessType.CONSISTENT_EARNINGS
     assert any(r.startswith("net income: below 0 in FY2019") and "alone" in r for r in reasons)
 
 
-@pytest.mark.parametrize("value_2021", [69, 70])  # FY2020 net income is 140: falls of 51% and 50%
+@pytest.mark.parametrize("value_2021", [69, 70])
 def test_a_net_income_fall_of_more_than_half_alone_does_not_make_a_company_cyclical(value_2021):
     income = rising(start=100) | {2021: value_2021}
     company = history(net_income=income, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
     assert suggest(company) is not BusinessType.CYCLICAL
 
 
-STEADY = dict(ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))  # steady net income, no OCF swing
+STEADY = dict(ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
 
 
 @pytest.mark.parametrize("sic, cyclical", [
-    (1000, True), (1499, True), (1500, False),  # mining and oil and gas extraction: major groups 10-14
+    (1000, True), (1499, True), (1500, False),
     (1311, True), (2911, True), (3312, True), (3523, True), (3531, True), (3674, True), (3711, True), (4512, True),
     (3675, False), (2834, False), (2080, False), (3576, False), (7372, False),
 ])
@@ -465,17 +442,16 @@ def test_a_cyclical_industry_makes_a_company_cyclical_without_a_swing(sic, cycli
 
 
 def test_consistent_fcf_comes_before_the_cyclical_industry():
-    assert suggest(history(), sic=3674) is BusinessType.CONSISTENT_FCF  # 10 years of FCF growth (AVGO)
+    assert suggest(history(), sic=3674) is BusinessType.CONSISTENT_FCF
 
 
 @pytest.mark.parametrize("net_income_share, expected", [
-    (0.20, BusinessType.CONSISTENT_OCF),  # OCF is 1.1 x net income
-    (0.15, BusinessType.CONSISTENT_OCF),  # 1.47 x
-    (0.14, BusinessType.CONSISTENT_EARNINGS),  # 1.57 x: OCF is not close to net income
-    (0.30, BusinessType.CONSISTENT_EARNINGS),  # 0.73 x
+    (0.20, BusinessType.CONSISTENT_OCF),
+    (0.15, BusinessType.CONSISTENT_OCF),
+    (0.14, BusinessType.CONSISTENT_EARNINGS),
+    (0.30, BusinessType.CONSISTENT_EARNINGS),
 ])
 def test_consistent_ocf_needs_ocf_from_0_8_to_1_5_times_net_income(net_income_share, expected):
-    # OCF grows 12% a year; 2 CapEx spikes make FCF negative, with no CapEx jump in the latest year.
     revenue = grow(1000)
     company = history(
         net_income={fy: v * net_income_share for fy, v in revenue.items()}, capex=flat(150) | {2018: 300, 2021: 400},
@@ -487,11 +463,11 @@ def test_consistent_ocf_needs_ocf_from_0_8_to_1_5_times_net_income(net_income_sh
 
 @pytest.mark.parametrize("change, expected", [
     ({}, BusinessType.CONSISTENT_EARNINGS),
-    ({2019: -20}, BusinessType.CONSISTENT_EARNINGS),  # a loss before the last 5 years
-    ({2022: -20}, BusinessType.OUTSIDE_METHOD),  # a loss in the last 5 years
-    ({2023: 150}, BusinessType.OUTSIDE_METHOD),  # FY2022 is 394.8: a fall of 62% in the last 5 years
-    ({2021: 150}, BusinessType.OUTSIDE_METHOD),  # FY2020 is 314.7: a fall of 52% in the first of the 5 years
-    ({2021: None}, BusinessType.OUTSIDE_METHOD),  # a missing year
+    ({2019: -20}, BusinessType.CONSISTENT_EARNINGS),
+    ({2022: -20}, BusinessType.OUTSIDE_METHOD),
+    ({2023: 150}, BusinessType.OUTSIDE_METHOD),
+    ({2021: 150}, BusinessType.OUTSIDE_METHOD),
+    ({2021: None}, BusinessType.OUTSIDE_METHOD),
 ])
 def test_consistent_earnings_needs_5_years_of_positive_net_income_with_no_large_fall(change, expected):
     company = history(net_income=change, ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
@@ -501,21 +477,17 @@ def test_consistent_earnings_needs_5_years_of_positive_net_income_with_no_large_
 
 
 def test_a_one_year_fall_of_more_than_half_in_ocf_is_a_large_swing():
-    ocf = rising(start=300) | {2020: 170}  # 2019 is 330: a fall of 48%; then 2021 rises to 370
+    ocf = rising(start=300) | {2020: 170}
     assert suggest(history(ocf=ocf, capex=flat(10))) is not BusinessType.CYCLICAL
-    ocf = rising(start=300) | {2020: 160}  # a fall of 52%
+    ocf = rising(start=300) | {2020: 160}
     business_type, reasons = suggest_business_type(history(ocf=ocf, capex=flat(10)), OTHER)
     assert business_type is BusinessType.CYCLICAL
     assert any(r.startswith("OCF: fell more than 50% in FY2020") for r in reasons)
 
 
 def test_consistent_fcf_comes_before_the_swing_test():
-    # A one-time charge halves net income in FY2021, but FCF still grows consistently.
     company = history(net_income={2021: 1})
     assert suggest(company) is BusinessType.CONSISTENT_FCF
-
-
-# --- report -------------------------------------------------------------------------------
 
 
 def test_assess_joins_all_parts_with_sources_and_survives_json():

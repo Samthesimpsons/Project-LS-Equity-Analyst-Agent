@@ -1,10 +1,4 @@
-"""Live check of the data layer (plan phase P3): 10 tickers load without a manual fix.
-
-The tickers include a bank (JPM), a cyclical (MU), and an insurer (PGR).
-An ADR that files a 20-F (TSM) must give a clear refusal (plan decision 9).
-These tests download from SEC EDGAR and Yahoo Finance, so the default test run leaves them out.
-Run them with: uv run pytest -m live -s
-"""
+"""Live tests of the data layer. They download from SEC EDGAR and Yahoo Finance."""
 
 import time
 
@@ -38,6 +32,6 @@ def test_ticker_loads_without_a_manual_fix(ticker):
 
 def test_a_20f_adr_is_refused_with_a_clear_reason():
     history = load_history("TSM", refresh=True)
-    assert set(history.series) >= CORE  # The IFRS facts still parse.
+    assert set(history.series) >= CORE
     with pytest.raises(DataError, match="20-F"):
         to_fundamentals(history, load_prices("TSM", refresh=True))

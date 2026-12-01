@@ -1,12 +1,4 @@
-"""Live check of the quality layer (plan phase P4): the known cases from the notes.
-
-- ORCL fails the Debt/EBITDA gate (docs/stockoracle/stockoracle-notes.md:393).
-- MU is cyclical (stockoracle-notes.md:391; docs/cheap-or-expensive/part-2-notes.md:189).
-- MA passes the debt gates, and its FCF grows consistently (part-2-notes.md:128-129).
-- JPM is a bank, and PGR is an insurer (part-2-notes.md:104-105).
-These tests download from SEC EDGAR and Yahoo Finance, so the default test run leaves them out.
-Run them with: uv run pytest -m live -s
-"""
+"""Live tests of the quality layer on known cases. They download from SEC EDGAR and Yahoo Finance."""
 
 import pytest
 

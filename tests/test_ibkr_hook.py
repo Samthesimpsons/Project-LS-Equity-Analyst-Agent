@@ -1,8 +1,4 @@
-"""Tests for the IBKR read-only hook (.claude/hooks/ibkr_read_only.py).
-
-Each test runs the hook as Claude Code does: the tool call as JSON on stdin. Exit code 2 blocks the call.
-No test calls IBKR.
-"""
+"""Tests for the IBKR read-only hook (.claude/hooks/ibkr_read_only.py). Exit code 2 blocks a tool call."""
 
 import json
 import subprocess
@@ -34,8 +30,8 @@ def test_the_read_tools_of_the_project_server_run(tool):
 @pytest.mark.parametrize("tool", [
     "mcp__ibkr__create_order_instruction", "mcp__ibkr__delete_order_instruction", "mcp__ibkr__create_alert",
     "mcp__ibkr__edit_watchlist", "mcp__ibkr__set_alert_status", "mcp__ibkr__provide_customer_feedback",
-    "mcp__ibkr__place_order", "mcp__ibkr__transfer_funds",  # a tool that IBKR can add later
-    "mcp__IBKR__get_account_summary", "mcp__ibkr_2__get_account_summary",  # another server with an IBKR name
+    "mcp__ibkr__place_order", "mcp__ibkr__transfer_funds",
+    "mcp__IBKR__get_account_summary", "mcp__ibkr_2__get_account_summary",
 ])
 def test_every_other_tool_of_an_ibkr_server_is_blocked(tool):
     assert call(tool) == 2
@@ -43,7 +39,6 @@ def test_every_other_tool_of_an_ibkr_server_is_blocked(tool):
 
 @pytest.mark.parametrize("tool", ["get_account_summary", "create_order_instruction", "get_account_orders", "whats_new"])
 def test_every_tool_of_the_claude_ai_ibkr_connector_is_blocked(tool):
-    # The connector signs in with full access, so also its read tools are blocked.
     assert call(CONNECTOR + tool) == 2
 
 

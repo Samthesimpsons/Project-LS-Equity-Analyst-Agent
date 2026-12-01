@@ -1,7 +1,4 @@
-"""Tests for lsea.valuation.
-
-Expected values come from the notes in docs/ or from hand calculation.
-"""
+"""Tests for lsea.valuation. Expected values come from the notes in docs/ or from hand calculation."""
 
 import pytest
 
@@ -24,11 +21,10 @@ from lsea.valuation import (
     value_range,
 )
 
-# Mastercard inputs. Source: docs/cheap-or-expensive/part-2-notes.md:158-171.
 MA_FCF = 15763
 MA_R = 0.0579
 MA_BALANCE = Balance(debt=24643, cash=12097, shares=883)
-MA_PRICE = 573.85  # docs/cheap-or-expensive/part-2-notes.md:147
+MA_PRICE = 573.85
 
 
 def ma_growth(stage2: float) -> Growth:
@@ -64,9 +60,8 @@ def test_reverse_dcf_finds_the_growth_that_gives_the_price():
 
 
 def test_reverse_dcf_returns_none_when_the_price_is_outside_the_bracket():
-    # Above the value at +100% growth.
+    """The growth bracket is -50% to +100% a year."""
     assert reverse_dcf(10_000_000, MA_FCF, MA_R, 0.04, MA_BALANCE) is None
-    # Below the value at -50% growth (no debt, so that value is positive).
     assert reverse_dcf(0.01, MA_FCF, MA_R, 0.04, Balance(0, 0, 883)) is None
 
 
@@ -100,7 +95,6 @@ def test_value_range_runs_one_method_on_three_scenarios():
 
 
 def test_mean_pe_uses_the_last_5_years_only():
-    # The last 5 P/E values: 20, 22, 24, 26, 28. Mean = 24. 24 x 5.00 = 120.
     result = mean_pe([90, 80, 20, 22, 24, 26, 28], 5.0)
     assert result.value == pytest.approx(120.0)
     assert result.method == Method.MEAN_PE
@@ -108,21 +102,20 @@ def test_mean_pe_uses_the_last_5_years_only():
 
 
 def test_mean_ps_uses_all_years_when_fewer_than_5():
-    # Mean of 4, 5, 6 = 5. 5 x 10.00 = 50.
     assert mean_ps([4.0, 5.0, 6.0], 10.0).value == pytest.approx(50.0)
 
 
-# Net margins and P/E of 10 years. Median margin 27.5%; quartiles (inclusive) 16.25% and 38.75%.
+# Median margin 27.5%, quartiles 16.25% and 38.75%. Median positive P/E 18.
 MARGINS = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
-PE = [10, 12, -5, 14, 16, 18, 20, 22, 24, 100]  # a loss year has no P/E; the median of the 9 others is 18
+PE = [10, 12, -5, 14, 16, 18, 20, 22, 24, 100]
 
 
 def test_normalized_pe_uses_the_median_margin_and_the_median_positive_pe():
     rng = normalized_pe(MARGINS, PE, 50.0)
     assert rng.base.method is Method.NORMALIZED_PE
-    assert rng.base.value == pytest.approx(0.275 * 50 * 18)  # 247.5
-    assert rng.bear.value == pytest.approx(0.1625 * 50 * 18)  # lower-quartile margin
-    assert rng.bull.value == pytest.approx(0.3875 * 50 * 18)  # upper-quartile margin
+    assert rng.base.value == pytest.approx(0.275 * 50 * 18)
+    assert rng.bear.value == pytest.approx(0.1625 * 50 * 18)
+    assert rng.bull.value == pytest.approx(0.3875 * 50 * 18)
     assert rng.base.inputs == {"margin": pytest.approx(0.275), "pe": 18, "years": 10, "pe_years": 9,
                                "sales_per_share": 50.0}
 
@@ -146,17 +139,15 @@ def test_normalized_pe_needs_a_cycle_of_data_and_profits(margins, pe, message):
 
 
 def test_mean_pb():
-    # Mean of 1.2, 1.3, 1.4, 1.3, 1.3 = 1.3. 1.3 x 50.00 = 65.
     assert mean_pb([1.2, 1.3, 1.4, 1.3, 1.3], 50.0).value == pytest.approx(65.0)
 
 
 def test_peg_value_is_the_price_at_peg_1():
-    # Fair P/E = 12 (growth of 12%). 12 x 5.00 = 60.
+    # PEG 1: value = growth 12 x EPS 5 = 60.
     assert peg_value(5.0, 0.12).value == pytest.approx(60.0)
 
 
 def test_normalized_fcf_subtracts_the_mean_capex_of_the_last_5_years():
-    # The last 5 CapEx values: 100, 100, 100, 100, 600. Mean = 200. 1000 - 200 = 800.
     assert normalized_fcf(1000, [50, 300, 100, 100, 100, 100, 600]) == pytest.approx(800.0)
 
 

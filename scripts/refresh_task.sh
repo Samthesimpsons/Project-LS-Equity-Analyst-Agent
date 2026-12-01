@@ -6,9 +6,8 @@
 #   bash scripts/refresh_task.sh remove    # delete the task
 #   bash scripts/refresh_task.sh run       # what the task runs: lsea refresh, output appended to runs/refresh.log
 #
-# Why Task Scheduler and not cron: WSL stops when no program uses it, so a cron job in WSL does not run on time.
-# Task Scheduler starts WSL, wakes the PC from sleep, and runs a missed task when the PC is on again.
-# The days: the US market closes at 04:00 or 05:00 Singapore time, so Tuesday to Saturday at 07:00 get each close.
+# A cron job in WSL stops with WSL. Task Scheduler starts WSL, wakes the PC, and runs a missed task.
+# The US market closes at 04:00 or 05:00 Singapore time, so Tuesday to Saturday at 07:00 gets each close.
 set -euo pipefail
 
 TASK="lsea-refresh"
@@ -29,7 +28,6 @@ case "${1:-}" in
     exit "$status"
     ;;
   install)
-    # conhost --headless runs WSL without a console window.
     win <<EOF
 \$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless wsl.exe -d $WSL_DISTRO_NAME -- bash "$REPO/scripts/refresh_task.sh" run'
 \$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Tuesday,Wednesday,Thursday,Friday,Saturday -At '07:00'

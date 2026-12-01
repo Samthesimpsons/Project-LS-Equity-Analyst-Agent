@@ -1,14 +1,9 @@
 """Provenance check (plan D4): each number in the agent text comes from the engine files or a cited source.
 
-A stock folder holds the engine files (fundamentals, quality, analysis, levels) and the agent files
-(inputs, bear). The check reads the free text in the agent files, finds each number, and looks for it:
-1. in the engine files, as written or in a common display form (percent, billions, discount = 1 - ratio),
-   also inside engine text such as the reasons in quality.json;
-2. in the claim text of a source that the agent cites, as written or in the same base unit
-   ("$80.9 billion" matches a claim of "80,922 million"). The bear analyst reads inputs.json, so the bear
-   text can also use the sources in inputs.json.
-A number that is in neither place is "unmatched". The tolerance follows the decimals that the text shows:
-"13%" matches 0.125 to 0.135, and "13.3%" matches 0.1325 to 0.1335.
+A number matches an engine value, also in display form: percent, billions, or 1 - ratio.
+It also matches a cited claim in the same base unit: "$80.9 billion" matches "80,922 million".
+The bear text can also use the inputs.json sources. Other numbers are "unmatched".
+The tolerance follows the shown decimals: "13%" matches 0.125 to 0.135. SMALL_COUNT is [inferred].
 """
 
 import json
@@ -21,34 +16,31 @@ ENGINE_FILES = ("fundamentals.json", "quality.json", "analysis.json", "levels.js
 INPUTS_FILE = "inputs.json"
 BEAR_FILE = "bear.json"
 
-# Dates, line references, and names with numbers in them are not values: "2027-01-29", "2027-Q1",
-# "notes.md:88-108", "S&P 500".
 NOT_VALUES = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{4}-Q[1-4]\b|:\d+(?:-\d+)?\b|S&P\s?500")
 NUMBER = re.compile(
     r"(?<![\w.])(?<![A-Za-z]-)(?P<cur>\$)?(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<dec>\.\d+)?"
     r"(?:\s?(?P<unit>%|x\b|bn\b|billion\b|B\b|m\b|million\b|M\b))?"
 )
-# A number before one of these words is a time span or a count, not a measured value: "5-year", "3 tranches".
 SPAN = re.compile(r"[\s-]?(?:years?|months?|weeks?|days?|quarters?|bars?|tranches?|zones?|points?|of)\b", re.I)
 YEARS = range(1990, 2101)
-SMALL_COUNT = 12  # [inferred] a plain integer up to 12 is a count ("2 years in a row"), not a value
+SMALL_COUNT = 12
 BILLION_UNITS = {"bn", "billion", "B"}
-# The engine stores amounts in millions and percentages as fractions. This scale converts a written unit to that base.
 SCALE = {"%": 0.01} | dict.fromkeys(BILLION_UNITS, 1000.0)
 
 
 class Finding(BaseModel):
+    """One number in the agent text. status: "matched", "cited", or "unmatched"."""
+
     file: str
     field: str
     text: str
-    status: str  # "matched", "cited", or "unmatched"
+    status: str
 
 
 def _numbers(value, text: bool = True) -> list[float]:
     """Every number in a JSON value, at any depth. text=False skips the numbers inside strings.
 
-    analysis.json embeds the analyst inputs. Their numbers (growth, discount rate) are the analyst's own
-    choices, so they count. Their text does not: a number in it needs a source of its own.
+    The analyst inputs inside analysis.json add their numbers, but not the numbers in their text.
     """
     if isinstance(value, bool):
         return []
@@ -66,8 +58,8 @@ def _numbers(value, text: bool = True) -> list[float]:
 def _tokens(text: str, keep_all: bool = False) -> list[tuple[str, float, float, str]]:
     """The checked numbers in a text: (as written, value, tolerance, unit).
 
-    A number right after a letter and a hyphen is part of a name: "DFCF-20", "Nasdaq-100".
-    keep_all keeps years, small counts, and spans. Engine text uses it, because there a wider pool costs nothing.
+    It skips dates, line references, and names: "2027-Q1", "notes.md:88", "S&P 500", "DFCF-20".
+    Without keep_all, it also skips plain integers: years, counts up to SMALL_COUNT, and spans ("5-year").
     """
     text = NOT_VALUES.sub(" ", text)
     out = []

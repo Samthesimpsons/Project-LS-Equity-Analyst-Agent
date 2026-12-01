@@ -1,7 +1,7 @@
 """A mock run for the report preview: made-up stocks that show each action and each card state.
 
-The engine computes every file from the Mastercard test fixtures (tests/fixtures/), as in tests/test_report.py.
-Only the tickers, names, prices, costs, and some analyst fields change. No real holding goes in.
+The engine computes each file from the Mastercard fixtures in tests/fixtures/. No real holding goes in.
+BASE has swing lows near 505 and 545. ADD_CLOSE is in an add zone. TRADE_CLOSE gives a trade with a new entry.
 """
 
 import json
@@ -19,30 +19,33 @@ from lsea.quality import assess
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 TODAY = date(2026, 11, 29)
 LAST_RUN = date(2026, 11, 28)
-BASE = [600.0, 505.0, 590.0, 545.0, 595.0, 504.0, 600.0, 573.85]  # swing lows near 505 and 545
-ADD_CLOSE = 500.0  # inside the add zone 496.11–502.80
-TRADE_CLOSE = 512.0  # 1.7 × ATR above the stop: a trade with a new entry
+BASE = [600.0, 505.0, 590.0, 545.0, 595.0, 504.0, 600.0, 573.85]
+ADD_CLOSE = 500.0
+TRADE_CLOSE = 512.0
 
 
 @dataclass
 class Mock:
-    """One mock stock. points: the turning points of the price path; the last point is the close."""
+    """One mock stock. points: the turning points of the price path. The last point is the close.
+
+    cost: set for a holding, None for an added stock. inputs, fund: changes to the Mastercard files.
+    refused: the error of `lsea fundamentals`. The stock is then not analyzed.
+    """
 
     ticker: str
     name: str
     points: list[float] = field(default_factory=lambda: list(BASE))
-    cost: float | None = None  # a holding when set, else an added stock
-    inputs: dict = field(default_factory=dict)  # changes to the Mastercard inputs
-    fund: dict = field(default_factory=dict)  # changes to the Mastercard fundamentals
+    cost: float | None = None
+    inputs: dict = field(default_factory=dict)
+    fund: dict = field(default_factory=dict)
     verdict: str = "thesis_at_risk"
-    refused: str = ""  # the stock is not analyzed: the error of `lsea fundamentals`
+    refused: str = ""
 
 
 OUTSIDE = {"business_type": "outside_method", "primary_method": None, "discount_rate": None,
            "method_reason": "Mock. No method fits, so the stock is stop-managed."}
 CYCLICAL = {"business_type": "cyclical", "primary_method": "Normalized P/E", "discount_rate": None,
             "method_reason": "Mock. Profits follow a cycle, so the value uses mid-cycle earnings."}
-# 10 years of a cycle: median margin 41%, median positive P/E 25. Value 0.41 x 60 x 25 = 615.
 CYCLE = {"margin_history": [0.30, 0.42, 0.36, 0.45, 0.38, 0.40, 0.47, 0.35, 0.44, 0.48],
          "pe_history": [18, 30, 22, 35, -1, 25, 20, 28, 24, 26], "sales_per_share": 60.0}
 
@@ -51,7 +54,7 @@ CURRENT = [
          inputs={"variant_view": "Payment volume grows 23.4% a year, a number with no source."}),
     Mock("VEXT", "Mock Value Exit Inc.", [p * 1.3 for p in BASE], cost=420.0),
     Mock("BRKN", "Mock Broken Thesis Co.", cost=560.0, verdict="thesis_broken"),
-    Mock("MOAT", "Mock Moat Loss Inc.", cost=530.0, inputs={"moat": "narrow"}),  # wide in the last run
+    Mock("MOAT", "Mock Moat Loss Inc.", cost=530.0, inputs={"moat": "narrow"}),
     Mock("ADDZ", "Mock Add Zone Corp", BASE[:-1] + [ADD_CLOSE], cost=480.0),
     Mock("TRDE", "Mock Outside Method Ltd.", BASE[:-1] + [TRADE_CLOSE], cost=400.0, inputs=OUTSIDE),
     Mock("CYCL", "Mock Cyclical Steel Inc.", cost=450.0, inputs=CYCLICAL, fund=CYCLE),
@@ -75,10 +78,7 @@ PREVIOUS = [
 
 
 def bars(points: list[float], end: date) -> list[Bar]:
-    """Weekday bars on straight lines between the points, 30 bars per line, with a ±1% daily range.
-
-    The last bar is on or before end.
-    """
+    """Weekday bars up to end: straight lines between the points, 30 bars per line, ±1% daily range."""
     mids = [points[0]]
     for a, b in zip(points, points[1:]):
         mids += [a + (b - a) * k / 30 for k in range(1, 31)]

@@ -1,6 +1,8 @@
 """Join company data and analyst judgment into one StockAnalysis.
 
 The analyst selects the method and the scenarios. This module computes every value.
+Inferred (no source): MULTIPLE_EXPANSION, PEG_GROWTH_CAP (the bull-growth cap of rules.md §3), the bear and bull
+of _relative_range.
 """
 
 from collections.abc import Sequence
@@ -35,10 +37,7 @@ from lsea.valuation import (
 
 MODELS = {Method.DCF_20: dcf20, Method.DFCF_20: dfcf20, Method.DNI_20: dni20}
 MULTIPLE_NAMES = {"pe_history": "P/E", "ps_history": "P/S", "pb_history": "P/B"}
-# [inferred] A mean multiple expanded when the mean of the last MEAN_YEARS multiples is at least 1.3 times the
-# mean of the MEAN_YEARS before. The mean P/E method needs a stable P/E history (part-2-notes.md:90).
 MULTIPLE_EXPANSION = 1.3
-# [inferred] The PEG cross-check caps the historical EPS growth at the bull-growth cap of rules.md §3.
 PEG_GROWTH_CAP = 0.25
 RELATIVE = {
     Method.MEAN_PE: (mean_pe, "pe_history", "eps_without_nri"),
@@ -62,21 +61,20 @@ def _flow(fund: Fundamentals, method: Method, business: BusinessType) -> float:
 
 
 def _relative_range(fund: Fundamentals, method: Method) -> tuple[float, float, float]:
-    """Bear, base, and bull of a mean-multiple method.
+    """Bear, base, and bull: the lowest, mean, and highest multiple of the last MEAN_YEARS years x the metric.
 
-    Base: the mean multiple of the last 5 years x the current metric.
-    [inferred]: bear and bull use the lowest and the highest multiple of the same 5 years.
+    The method function computes the base and also validates the history and the metric.
     """
     fn, history_name, metric_name = RELATIVE[method]
     history: Sequence[float] = getattr(fund, history_name)
     metric = _require(getattr(fund, metric_name), metric_name)
-    base = fn(history, metric).value  # validates the history and the metric
+    base = fn(history, metric).value
     window = history[-MEAN_YEARS:]
     return min(window) * metric, base, max(window) * metric
 
 
 def _expansion(fund: Fundamentals, method: Method) -> str:
-    """A note when the mean multiple of the last 5 years is far above the mean of the 5 years before."""
+    """A note when the last 5-year mean multiple is at least MULTIPLE_EXPANSION x the mean of the 5 years before."""
     history_name = RELATIVE[method][1]
     history: Sequence[float] = getattr(fund, history_name)
     if len(history) < 2 * MEAN_YEARS:

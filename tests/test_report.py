@@ -1,7 +1,4 @@
-"""Tests for lsea.report and the lsea report command (plan P8: D1, D9 input, D10).
-
-The run folder uses the Mastercard fixtures and made-up positions. Real holdings never go into tests.
-"""
+"""Tests for lsea.report and the lsea report command. The run uses the MA fixtures and made-up positions."""
 
 import csv
 import json
@@ -86,7 +83,6 @@ def make_run(tmp_path: Path, inputs: dict | None = None) -> Path:
 
 
 def test_the_report_has_one_card_per_us_stock_and_no_etf_card(tmp_path):
-    # D1: count of us_stock positions = count of stock cards.
     run = make_run(tmp_path)
     snap, cards = load_run(run)
     page = render(run, snap, cards)
@@ -97,11 +93,10 @@ def test_the_report_has_one_card_per_us_stock_and_no_etf_card(tmp_path):
 
 
 def test_stock_folders_that_are_not_holdings_are_added_stocks(tmp_path):
-    """The user adds stocks by name (plan decision 16). Each stock folder that is not a holding is an added stock."""
     import shutil
 
     run = make_run(tmp_path)
-    shutil.copytree(run / "MA", run / "ADDA")  # a complete deep dive
+    shutil.copytree(run / "MA", run / "ADDA")
     (run / "NOPE").mkdir()
     (run / "NOPE" / "refused.txt").write_text("NOPE: not in the SEC ticker list")
     (run / "EMPTY").mkdir()  # no engine file: not a stock folder
@@ -121,7 +116,6 @@ def test_the_report_shows_the_engine_iv_exit_and_add_levels(tmp_path):
     page = render(run, snap, cards)
     ma = cards[0]
     assert ma.problem == "" and ma.unmatched == []
-    # The golden MA values (plan D5) and the levels of the synthetic bars.
     assert "559.91 / <b>607.17</b> / 719.28" in page
     assert "Value exit: 719.28" in page
     assert f"Margin-of-safety price {ma.levels.value.mos_price:,.2f}" in page
@@ -154,7 +148,6 @@ def test_each_stock_has_one_tile_that_links_to_its_detail(tmp_path):
         assert re.search(rf'<a href="#{c.ticker}" class="tile" data-ticker="{c.ticker}" data-role="holding" '
                          rf'data-action="{label}"', page)
         assert f'<section class="card" id="{c.ticker}">' in page
-    # The filter chips count the actions: MA has one action, ZZZ and YYY are not analyzed.
     assert re.search(r'data-filter-action="NOT ANALYZED"[^>]*>.*?<b>2</b>', page)
 
 
@@ -173,7 +166,6 @@ def test_the_value_ruler_shows_the_price_the_iv_range_and_the_add_zones(tmp_path
 
 
 def test_a_file_that_breaks_a_changed_rule_asks_for_a_rerun(tmp_path):
-    # Plan decision 17: a cyclical with mean P/S met the rules of an earlier run, not the current rules.
     run = make_run(tmp_path)
     old = json.loads((run / "MA" / "inputs.json").read_text()) | {
         "business_type": "cyclical", "primary_method": "Mean P/S", "discount_rate": None}
@@ -202,11 +194,9 @@ def test_actions_follow_the_exit_rule_order(tmp_path):
     fired = [t | {"status": TriggerStatus.TRIGGERED} if t["name"] == "debt_to_ebitda" else t for t in exits]
     reached = lv.model_dump()["value_exit"] | {"reached": True}
     review = [t | {"status": TriggerStatus.TRIGGERED} for t in lv.model_dump()["review"]]
-    assert action(with_levels(thesis_exit=fired, value_exit=reached))[0] == "EXIT"  # thesis first
+    assert action(with_levels(thesis_exit=fired, value_exit=reached))[0] == "EXIT"
     assert "debt_to_ebitda" in action(with_levels(thesis_exit=fired, value_exit=reached))[1]
     assert action(with_levels(value_exit=reached))[0] == "EXIT"
-    # A review trigger forces a deep dive. Each card in a run is a fresh deep dive, so the trigger is a note on
-    # the next action, not an action of its own.
     label, reason = action(with_levels(review=review))
     assert label in {"HOLD", "ADD"} and "Review trigger: drawdown_from_cost" in reason
     assert "The deep dive in this run is the review" in reason
@@ -247,7 +237,6 @@ def test_the_journal_replaces_the_rows_of_the_same_run(tmp_path):
 
 
 def test_cli_report_writes_the_same_file_twice(tmp_path, capsys):
-    # D10 for the code layer: the same files give the same report and journal.
     run = make_run(tmp_path)
     assert main(["report", str(run)]) == 0
     first = (run / "report.html").read_text(), (tmp_path / "journal.csv").read_text()
@@ -255,7 +244,6 @@ def test_cli_report_writes_the_same_file_twice(tmp_path, capsys):
     assert ((run / "report.html").read_text(), (tmp_path / "journal.csv").read_text()) == first
     out = capsys.readouterr().out
     assert "3 stock cards" in out
-    # The plain-text summary that the skill shows: one line per stock, numbers from the engine.
     ma = next(line for line in out.splitlines() if line.startswith("MA "))
     assert "559.91/607.17/719.28" in ma and "719.28" in ma
     assert any(line.startswith("ZZZ ") and "NOT ANALYZED" in line for line in out.splitlines())
@@ -276,16 +264,13 @@ def test_an_incomplete_folder_is_named(tmp_path, missing):
     assert f"missing {missing}" in cards[0].problem
 
 
-# --- what changed since the last run (plan P11) ---------------------------------------------
-
-
 def test_a_moat_downgrade_since_the_last_run_is_a_thesis_exit(tmp_path):
     _, old = load_run(make_run(tmp_path / "old"))
     _, cards = load_run(make_run(tmp_path / "new", MA_INPUTS | {"moat": "narrow"}), previous=old)
     label, reason = action(cards[0])
     assert label == "EXIT" and "moat_downgrade" in reason
     assert any("moat wide → narrow" in c for c in changes(cards, old))
-    _, upgraded = load_run(make_run(tmp_path / "up"), previous=cards)  # narrow → wide is not a downgrade
+    _, upgraded = load_run(make_run(tmp_path / "up"), previous=cards)
     assert "moat_downgrade" not in action(upgraded[0])[1]
 
 
@@ -295,7 +280,7 @@ def test_a_close_below_the_last_trade_stop_is_a_review_note_not_a_sell(tmp_path)
     trade = {"entry": 640.0, "stop": 600.0, "risk": 40.0, "risk_atr": 1.5, "target": 720.0,
              "zone": lv["zones"][0], "note": "test"}
     last = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(lv | {"trade": trade})}))
-    now = Card(**(vars(cards[0]) | {"previous": last}))  # close 573.85 < last stop 600
+    now = Card(**(vars(cards[0]) | {"previous": last}))
     label, reason = action(now)
     assert label in {"HOLD", "ADD"} and "600.00" in reason and "not a sell signal" in reason
     assert "The deep dive in this run is the review" in reason

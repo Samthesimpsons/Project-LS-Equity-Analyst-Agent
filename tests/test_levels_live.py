@@ -1,10 +1,4 @@
-"""Live check of the levels engine (plan phase P5) through the command line.
-
-- MSFT and NVDA: zones and trend only (no StockAnalysis).
-- MA: value levels from `lsea fundamentals MA`, `lsea analyze` with tests/fixtures/ma_inputs.json, and `lsea levels`.
-These tests download from SEC EDGAR and Yahoo Finance, so the default test run leaves them out.
-Run them with: uv run pytest -m live -s tests/test_levels_live.py
-"""
+"""Live tests of the levels engine through the command line. They download from SEC EDGAR and Yahoo Finance."""
 
 from pathlib import Path
 

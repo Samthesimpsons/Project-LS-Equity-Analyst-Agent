@@ -1,8 +1,7 @@
-"""Disk cache for downloaded data, under .cache/ in the project. Git ignores this folder.
+"""Disk cache for downloaded data in the project folder .cache/, which git ignores.
 
-Each entry is one JSON file: {"fetched": <ISO time>, "data": <the downloaded data>}.
-An entry keeps only the response data. It never keeps request headers.
-A name that ends in ".gz" gives a gzip file. Use it for large entries (company facts are about 5 MB).
+An entry is one JSON file {"fetched": <ISO time>, "data": <data>}, with no request headers.
+A name that ends in ".gz" gives a gzip file.
 """
 
 import gzip
@@ -22,8 +21,7 @@ class DataError(Exception):
 def cached(name: str, ttl: timedelta, refresh: bool, fetch: Callable[[], Any]) -> tuple[Any, datetime]:
     """Return the data of entry `name` and its fetch time.
 
-    Use the cached entry if it is younger than ttl. Otherwise, or if refresh is True, call fetch
-    and write a new entry. The write goes to a temporary file first, so a crash leaves no half entry.
+    Use the entry if it is younger than ttl and refresh is False. Else call fetch and replace the entry atomically.
     """
     path = CACHE_DIR / name
     now = datetime.now().astimezone()

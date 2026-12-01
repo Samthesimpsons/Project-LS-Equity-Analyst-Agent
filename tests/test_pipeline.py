@@ -1,7 +1,4 @@
-"""Tests for the daily refresh (lsea refresh): new data, the same agent files, no agent.
-
-The data sources are fakes, so no test downloads. The run folder is the made-up run of test_report.
-"""
+"""Offline tests for the daily refresh (lsea refresh) on the made-up run of test_report."""
 
 import json
 import shutil
@@ -22,7 +19,7 @@ from test_report import FIXTURES, MA_FUND, bars, make_run
 TODAY = date.today()
 MA_HISTORY = parse_companyfacts(json.loads((FIXTURES / "companyfacts_ma.json").read_text()), "MA",
                                 "https://data.sec.gov/test", date(2026, 11, 29))
-NEW = 10.0  # the fake new data: each bar is 10 higher than in the source run
+NEW = 10.0
 
 
 class Calls(list):
@@ -73,7 +70,7 @@ def test_refresh_copies_the_snapshot_and_agent_files_and_computes_the_engine_fil
     old_close = LevelPlan.model_validate_json((old / "MA/levels.json").read_text()).close
     assert LevelPlan.model_validate_json((new / "MA/levels.json").read_text()).close == old_close + NEW
     assert ("fundamentals", "MA", True) in fake_data and ("prices", "SPY", True) in fake_data
-    assert "ZZZ" not in {ticker for _, ticker, _ in fake_data}  # refused in the full run: nothing to download
+    assert "ZZZ" not in {ticker for _, ticker, _ in fake_data}
     page = (new / "report.html").read_text()
     assert f"Run {TODAY}-refresh · Analyst view 2026-08-21 · IBKR snapshot 2026-11-29" in page
     assert f"{TODAY}-refresh,MA," in (runs / "journal.csv").read_text()
@@ -112,7 +109,7 @@ def test_when_every_stock_fails_no_folder_is_left(runs, fake_data, capsys):
 
 
 def test_a_failed_stock_keeps_its_agent_files_and_the_next_refresh_tries_again(runs, fake_data):
-    mb = runs / "2026-11-29/MB"  # a second stock with complete files
+    mb = runs / "2026-11-29/MB"
     shutil.copytree(runs / "2026-11-29/MA", mb)
     for name in ("inputs.json", "bear.json"):
         (mb / name).write_text(json.dumps(json.loads((mb / name).read_text()) | {"ticker": "MB"}))
@@ -138,7 +135,7 @@ def test_the_latest_run_is_a_full_run_before_a_refresh_of_the_same_day(tmp_path)
 
 def test_an_agent_file_that_breaks_a_changed_rule_gets_new_data_and_a_rerun_note(runs, fake_data):
     inputs = runs / "2026-11-29/MA/inputs.json"
-    inputs.write_text(json.dumps(json.loads(inputs.read_text()) | {"discount_rate": 0.5}))  # breaks the rate rule
+    inputs.write_text(json.dumps(json.loads(inputs.read_text()) | {"discount_rate": 0.5}))
     run, _ = refresh_run(runs, TODAY)
     assert (run / "MA/levels.json").exists() and not (run / "MA/analysis.json").exists()
     assert not (run / "MA/refused.txt").exists()

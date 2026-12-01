@@ -1,11 +1,8 @@
 """HTML report and journal for one run folder (plan P8).
 
-A run folder `runs/<date>/` holds `holdings.json` (the IBKR snapshot) and one stock folder per ticker with the
-engine files and the agent files. A stock folder that is not a US stock holding is a stock that the user added
-(plan decision 16).
-For each stock, the report shows the intrinsic value (IV) range, the exit rule (the value exit and the
-thesis-exit triggers), and the add zones. The code computes each number and each action.
-Agent text and source text go in as written, HTML-escaped.
+A run folder `runs/<date>/` holds `holdings.json` (the IBKR snapshot) and one stock folder per ticker.
+A stock folder that is not a US stock holding is an added stock (plan decision 16).
+The code computes each number and each action. Agent text and source text go in as written, HTML-escaped.
 """
 
 import csv
@@ -23,7 +20,7 @@ from lsea.provenance import Finding, check
 from lsea.quality import QualityReport, Status
 
 TITLE = "Stock review"
-REFUSED = "refused.txt"  # the skill writes the error of `lsea fundamentals` here
+REFUSED = "refused.txt"
 FILES = {
     "fundamentals": Fundamentals,
     "quality": QualityReport,
@@ -40,10 +37,14 @@ JOURNAL_FIELDS = [
 
 @dataclass
 class Card:
-    """Everything the report knows about one stock."""
+    """Everything the report knows about one stock.
+
+    role: "holding", "added", or "stock" (a run without holdings.json).
+    problem: why the stock has no full analysis. previous: the same stock in the last run (plan P11).
+    """
 
     ticker: str
-    role: str  # "holding", "added" (a stock that the user added), or "stock" (a run without holdings.json)
+    role: str
     cost: float | None = None
     fundamentals: Fundamentals | None = None
     quality: QualityReport | None = None
@@ -52,8 +53,8 @@ class Card:
     levels: LevelPlan | None = None
     bear: BearCase | None = None
     findings: list[Finding] = field(default_factory=list)
-    problem: str = ""  # why the stock has no full analysis
-    previous: "Card | None" = None  # the same stock in the last run (plan P11)
+    problem: str = ""
+    previous: "Card | None" = None
 
     @property
     def unmatched(self) -> list[Finding]:
@@ -63,9 +64,8 @@ class Card:
 def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSnapshot | None, list[Card]]:
     """The holdings snapshot (if any), one card per US stock holding, and one card per added stock.
 
-    A stock folder is a folder with fundamentals.json or refused.txt.
-
-    previous: the cards of the last run. Each card then knows its stock in the last run (plan P11).
+    A stock folder has fundamentals.json, or refused.txt with the error of `lsea fundamentals`.
+    previous: the cards of the last run. They set Card.previous (plan P11).
     """
     snap = None
     entries: list[tuple[str, str, float | None]] = []
@@ -100,7 +100,6 @@ def _load(folder: Path, ticker: str, role: str, cost: float | None) -> Card:
         try:
             setattr(card, name, model.model_validate_json(path.read_text()))
         except ValidationError as err:
-            # A file from an earlier run can break a rule that changed since, for example plan decision 17.
             card.problem = f"Rerun needed: {path.name} does not meet the current rules: {err.errors()[0]['msg'].removeprefix('Value error, ')}."
             return card
     if missing:
@@ -108,8 +107,6 @@ def _load(folder: Path, ticker: str, role: str, cost: float | None) -> Card:
     card.findings = check(folder)
     return card
 
-
-# --- actions ------------------------------------------------------------------------------
 
 MOAT_RANK = {"none": 0, "narrow": 1, "wide": 2}
 
@@ -135,9 +132,8 @@ def action(card: Card) -> tuple[str, str]:
     """The action label and its reason. Order: thesis exit, value exit, stop-managed, add, hold.
 
     A thesis-exit trigger or a broken thesis is an exit at any price (plan decision 13).
-    A stock that is not held is never an exit: it is "wait" until the price is in an add zone.
-    A review trigger forces a new deep dive. Each card in a run is a fresh deep dive, so a fired review trigger
-    is a note on the action, not an action of its own (plan decision 12: a review is not a sell signal).
+    A stock that is not held gets WAIT in place of EXIT or HOLD.
+    A fired review trigger adds a note, not an action. A review is not a sell signal (plan decision 12).
     """
     label, reason = _action(card)
     review = []
@@ -173,9 +169,6 @@ def _action(card: Card) -> tuple[str, str]:
     return ("HOLD" if holding else "WAIT"), lv.no_add_reason
 
 
-# --- formatting ---------------------------------------------------------------------------
-
-
 def money(v: float | None) -> str:
     return "—" if v is None else f"{v:,.2f}"
 
@@ -206,7 +199,6 @@ def table(head: list[str], rows: list[list[str]], cls: str = "") -> str:
 
 
 ACTION_ORDER = ["EXIT", "ADD", "STOP-MANAGED", "HOLD", "WAIT", "NOT ANALYZED"]
-# A shape per action, so that the action never depends on color alone.
 ICONS = {"EXIT": "▼", "ADD": "▲", "STOP-MANAGED": "◆", "HOLD": "●", "WAIT": "○", "NOT ANALYZED": "✕"}
 MODE_NAMES = {Mode.INVESTMENT: "investment", Mode.TRADE: "stop-managed", Mode.PRICE_ONLY: "price only"}
 TABS = {"value": "Value", "exit": "Exit", "add": "Add", "thesis": "Thesis", "red": "Red team", "data": "Data"}
@@ -224,15 +216,9 @@ def badge(label: str) -> str:
     return f'<span class="badge {slug(label)}">{icon(label)}{e(label)}</span>'
 
 
-# --- value ruler --------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class Mark:
-    """One mark on the value ruler. kind: band (bear to bull), zone (add zone), base, stop, target, or price.
-
-    A point mark has low == high.
-    """
+    """One mark on the value ruler. kind: band (bear to bull), zone, base, stop, target, or price."""
 
     kind: str
     low: float
@@ -297,9 +283,6 @@ LEGEND = (
 )
 
 
-# --- page ---------------------------------------------------------------------------------
-
-
 def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes: list[str] | None = None) -> str:
     """The report as one offline HTML file: a stock grid with filters, and one detail card per stock."""
     rows = [(c, *action(c)) for c in cards]
@@ -333,7 +316,7 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
 
 def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, analyst: date | None) -> str:
     facts = [f"Run {e(run.name)}"]
-    if analyst:  # a refresh keeps the agent files of an earlier run: say how old the agent text is
+    if analyst:
         facts.append(f"Analyst view {e(analyst)}")
     if snap:
         facts.append(f"IBKR snapshot {e(snap.as_of.date())}")
@@ -881,7 +864,7 @@ def changes(cards: list[Card], old: list[Card]) -> list[str]:
 
 
 def summary_text(cards: list[Card]) -> str:
-    """A plain-text summary: one line per stock. The skill shows it to the user as it is."""
+    """A plain-text summary: two lines per stock. The skill shows it to the user as it is."""
     lines = [f"{'STOCK':<7}{'ACTION':<14}{'PRICE':>10}  {'IV BEAR/BASE/BULL':<28}{'VALUE EXIT':>12}  ADD ZONES"]
     for c in cards:
         label, reason = action(c)
@@ -895,11 +878,8 @@ def summary_text(cards: list[Card]) -> str:
     return "\n".join(lines)
 
 
-# --- journal ------------------------------------------------------------------------------
-
-
 def journal_rows(run: Path, cards: list[Card]) -> list[dict[str, str]]:
-    """One journal row per stock: the levels and the action of this run, for a later check of the method."""
+    """One journal row per stock: the levels and the action of this run."""
     rows = []
     for c in cards:
         a, lv = c.analysis, c.levels

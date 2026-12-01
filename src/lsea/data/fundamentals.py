@@ -1,15 +1,10 @@
 """Valuation inputs (Fundamentals) from a FinancialHistory and a PriceHistory.
 
-v1 rules:
-- Values come from the latest fiscal year (FY), not from the trailing twelve months (TTM).
-- Per-share values and share counts change to the current share basis of the Yahoo closes:
-  a split after the filing date of a value divides the per-share value and multiplies the share count.
-- Multiples use the last close on or before each fiscal-year end, for the last YEARS fiscal years.
-- The code does not hide a gap. It leaves the value out and adds a flag.
-- Debt includes finance lease liabilities. Cash includes noncurrent marketable debt securities.
-  Book value is common equity: total equity minus preferred stock.
-- Only 10-K filers that report in the price currency get Fundamentals (plan decision 9).
-  For a 20-F filer (often an ADR), the price and the per-share values can have different bases.
+Values come from the latest fiscal year, not TTM. A gap gives a flag, not a guessed value. CapEx is positive spend.
+Per-share values and share counts use the split basis of the closes. Multiples use the last close up to each year end.
+Debt includes finance leases. Cash includes noncurrent marketable debt securities. Book value excludes preferred stock.
+Only 10-K filers that report in the price currency get Fundamentals (plan decision 9).
+Inferred values (no source): EPS_GROWTH_YEARS.
 """
 
 import math
@@ -23,11 +18,8 @@ from lsea.data.prices import PriceHistory, load_prices
 
 YEARS = 10
 MILLION = 1e6
-# [inferred] The span of eps_growth: the same 5 years as the mean multiples.
 EPS_GROWTH_YEARS = 5
-# A 20-F filer has 4 months after its year end to file. 16 months covers a full year and the filing time.
 STALE_DAYS = 490
-# Candidates that give cash without short-term investments.
 CASH_ONLY = frozenset({
     "us-gaap:CashAndCashEquivalentsAtCarryingValue",
     "us-gaap:Cash",
@@ -88,7 +80,6 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         return f.value / MILLION if f else None
 
     def capex(fy: int) -> float | None:
-        # CapEx is spend. A few filers tag the payment as a negative number.
         f = get(Concept.CAPEX, fy)
         return abs(f.value) / MILLION if f else None
 
@@ -109,7 +100,6 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     dates = [day for day, _ in prices.closes]
 
     def multiple(per_share_value: float | None, fy: int) -> float | None:
-        # A year without a value can also have no year end: a young company has fewer than YEARS fiscal years.
         if per_share_value is None or per_share_value == 0:
             return None
         i = bisect_right(dates, ends[fy])
@@ -170,7 +160,6 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     if derived_shares:
         flags.append(f"diluted shares = net income / diluted EPS for {_years(sorted(derived_shares))}")
 
-    # The filings that reported the latest-year values. Usually this is one annual report.
     filings = {f.url: f for years in by_year.values() for f in years.values() if f.fy == latest}
     sources = [
         Source(

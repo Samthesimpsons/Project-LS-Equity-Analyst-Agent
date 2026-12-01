@@ -1,18 +1,9 @@
-"""SEC EDGAR company facts as a FinancialHistory: the raw annual layer.
+"""SEC EDGAR company facts as a FinancialHistory: annual values as filed, with no split or unit change.
 
-A FinancialHistory keeps the values as the filings report them: no split adjustment, no unit change.
-Phase P4 (quality gates) reads it. lsea.data.fundamentals builds the valuation inputs from it.
-
-Rules:
-- Only annual filings count: forms 10-K, 10-K/A, 20-F, and 20-F/A.
-- A flow value must cover 350 to 380 days. Annual filings also contain quarterly values.
-- The fiscal year of a value is the year of its period end date.
-  A period that ends in the first 7 days of January belongs to the year before (52/53-week years).
-- Filings repeat old values and sometimes restate them. For each tag and fiscal year,
-  the value from the latest filing wins. If one filing gives two values, the later period end wins.
-- Each concept has an ordered list of candidates. A candidate is one tag, or tags joined with "+".
-  For each fiscal year, the first candidate with a value for all its tags gives the value (the sum).
-  Each value records its candidate, so the tag of a series can change from year to year.
+Only annual forms count. A flow value must cover 350 to 380 days. For each tag and year, the latest filing wins.
+The fiscal year is the year of the period end. An end in the first 7 days of January counts for the year before.
+Per year, the first candidate in TAGS with values for all its tags gives the value. "A+B" is a sum of two tags.
+Sources: the TAGS order comes from the P3 live check of 10 test tickers.
 """
 
 import gzip
@@ -36,13 +27,18 @@ SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 FILING_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{folder}/{accn}-index.htm"
 FACTS_TTL = timedelta(days=7)
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
-# The SEC allows 10 requests per second. One request each 0.125 s stays below that.
 SEC_INTERVAL = 0.125
 ANNUAL_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A"})
 YEAR_DAYS = (350, 380)
 
 
 class Concept(StrEnum):
+    """A financial concept. TOTAL_DEBT: long-term debt with current maturities, plus short-term debt, no leases.
+
+    LONG_TERM_INVESTMENTS: noncurrent marketable debt securities, not equity stakes. PREFERRED_STOCK: carrying value.
+    Most companies have no OPTIONAL concepts: a missing value counts as 0, with no flag.
+    """
+
     REVENUE = "revenue"
     OPERATING_INCOME = "operating_income"
     NET_INCOME = "net_income"
@@ -52,23 +48,21 @@ class Concept(StrEnum):
     SBC = "sbc"
     D_AND_A = "d_and_a"
     INTEREST_EXPENSE = "interest_expense"
-    TOTAL_DEBT = "total_debt"  # long-term (with current maturities) + short-term, without leases
-    CASH = "cash_and_sti"  # cash, cash equivalents, and short-term investments
+    TOTAL_DEBT = "total_debt"
+    CASH = "cash_and_sti"
     CURRENT_ASSETS = "current_assets"
     CURRENT_LIABILITIES = "current_liabilities"
     TOTAL_ASSETS = "total_assets"
     EQUITY = "equity"
     DILUTED_SHARES = "diluted_shares"
-    # Optional concepts: most companies have none, so a missing value counts as 0 and gets no flag.
-    FINANCE_LEASES = "finance_leases"  # finance lease liabilities, current + noncurrent
-    LONG_TERM_INVESTMENTS = "long_term_investments"  # marketable debt securities, noncurrent
-    PREFERRED_STOCK = "preferred_stock"  # carrying value of preferred stock in equity
+    FINANCE_LEASES = "finance_leases"
+    LONG_TERM_INVESTMENTS = "long_term_investments"
+    PREFERRED_STOCK = "preferred_stock"
 
 
 OPTIONAL = frozenset({Concept.FINANCE_LEASES, Concept.LONG_TERM_INVESTMENTS, Concept.PREFERRED_STOCK})
 
 
-# Ordered candidates per concept and taxonomy. The order comes from the 10 test tickers (P3 live check).
 TAGS: dict[str, dict[Concept, list[str]]] = {
     "us-gaap": {
         Concept.REVENUE: [
@@ -100,7 +94,7 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
             "InterestAndDebtExpense",
             "InterestExpenseDebt",
         ],
-        # DebtCurrent is not a candidate: some filers put finance lease liabilities in it.
+        # Not DebtCurrent: some filers put finance lease liabilities in it.
         Concept.TOTAL_DEBT: [
             "DebtLongtermAndShorttermCombinedAmount",
             "LongTermDebt+ShortTermBorrowings",
@@ -137,12 +131,11 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
             "FinanceLeaseLiabilityCurrent+FinanceLeaseLiabilityNoncurrent",
             "FinanceLeaseLiabilityNoncurrent",
         ],
-        # Not LongTermInvestments: it can hold equity stakes, which are not cash.
         Concept.LONG_TERM_INVESTMENTS: [
             "MarketableSecuritiesNoncurrent",
             "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent",
         ],
-        # The carrying value with paid-in capital first: PreferredStockValue can be the par value only.
+        # Paid-in capital first: PreferredStockValue can be the par value only.
         Concept.PREFERRED_STOCK: [
             "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
             "PreferredStockValue",
@@ -193,10 +186,9 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
 
 
 class Fact(Strict):
-    """One annual value. tag: the candidate that gave it, for example "us-gaap:Revenues".
+    """One annual value, as filed. tag: the candidate that gave it, for example "us-gaap:Revenues".
 
-    url: the index page of the filing that reported the value last.
-    A sum of tags takes the form, filing date, and url of its first tag.
+    url: the filing index page. A sum of tags takes the form, filing date, and url of its first tag.
     """
 
     fy: int
@@ -209,11 +201,9 @@ class Fact(Strict):
 
 
 class FinancialHistory(Strict):
-    """The annual facts of one company. Each series goes from the oldest year to the newest year.
+    """The annual facts of one company, oldest year first. A concept with no value has no series.
 
-    A concept with no value in any year has no series.
-    Values are in the units of the filing: currency units, currency per share, or shares.
-    url and accessed: the companyfacts download.
+    Values are in filing units: currency, currency per share, or shares. url: the companyfacts download.
     """
 
     ticker: str
@@ -232,9 +222,7 @@ def ticker_rows(refresh: bool = False) -> list[dict]:
     return list(tickers.values())
 
 
-# A preferred stock series in the SEC list, for example ALL-PH. A name search leaves these out.
 PREFERRED_TICKER = re.compile(r"-P[A-Z]?$")
-# Words that do not name a company. resolve() leaves them out of a company name.
 NAME_NOISE = frozenset({"inc", "corp", "corporation", "co", "company", "ltd", "plc", "the", "holdings", "group"})
 
 
@@ -243,17 +231,16 @@ def _words(text: str) -> list[str]:
 
 
 def _starts_with(title: list[str], words: list[str]) -> bool:
-    """True when the name starts with the words. The last word can be the start of a word: "apple hosp"."""
+    """True when the name starts with the words. The last word can be a prefix: "apple hosp"."""
     n = len(words)
     return len(title) >= n and title[: n - 1] == words[:-1] and title[n - 1].startswith(words[-1])
 
 
 def resolve(query: str, rows: list[dict]) -> dict:
-    """Find the ticker for a ticker or a company name in the SEC ticker list.
+    """Find a ticker or a company name in the SEC ticker list. status: "ok", "ambiguous", or "not_found".
 
-    Order: an exact ticker ("brk.b" is BRK-B); an exact company name without words such as "Inc."; the start
-    of a company name; all the words of the query in a company name. status: "ok" (1 match), "ambiguous"
-    (more matches, for example 2 share classes), or "not_found". The matches keep the order of the SEC list.
+    Tests in order: exact ticker ("brk.b" is BRK-B), exact name, name start, all query words in the name.
+    The name tests ignore words such as "Inc." and skip preferred series such as ALL-PH.
     """
     ticker = query.strip().upper().replace(".", "-")
     words = _words(query)
@@ -292,11 +279,7 @@ def load_history(ticker: str, refresh: bool = False) -> FinancialHistory:
 
 
 class Industry(Strict):
-    """The industry code of a company from SEC EDGAR submissions.
-
-    sic: the Standard Industrial Classification code. It is None when EDGAR gives no code.
-    url and accessed: the submissions download.
-    """
+    """The SIC industry code of a company from SEC EDGAR submissions. sic is None when EDGAR gives no code."""
 
     cik: int
     sic: int | None
@@ -306,10 +289,7 @@ class Industry(Strict):
 
 
 def load_industry(cik: int, refresh: bool = False) -> Industry:
-    """Load the SIC code of a company from SEC EDGAR. Use the cache for 7 days.
-
-    The cache entry keeps only the SIC code and its description, not the full submissions document.
-    """
+    """Load the SIC code of a company from SEC EDGAR. Use the cache for 7 days."""
     url = SUBMISSIONS_URL.format(cik=cik)
 
     def fetch() -> dict:
@@ -324,13 +304,12 @@ def load_industry(cik: int, refresh: bool = False) -> Industry:
 
 
 def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> FinancialHistory:
-    """Build a FinancialHistory from a companyfacts JSON document."""
+    """Build a FinancialHistory from a companyfacts JSON document. The currency is the unit that most tags use."""
     facts = data.get("facts", {})
     taxonomy = max(TAGS, key=lambda t: len(facts.get(t, {})))
     tags = facts.get(taxonomy, {})
     if not tags:
         raise DataError(f"{ticker}: companyfacts has no us-gaap or ifrs-full facts")
-    # The reporting currency is the currency unit that most tags use.
     units = Counter(u for body in tags.values() for u in body["units"] if len(u) == 3 and u.isupper())
     currency = units.most_common(1)[0][0]
     unit_of = {Concept.EPS_DILUTED: f"{currency}/shares", Concept.DILUTED_SHARES: "shares"}
@@ -409,7 +388,7 @@ _last_request = 0.0
 
 
 def _get_json(url: str) -> dict:
-    """GET a JSON document from the SEC. Wait SEC_INTERVAL between requests."""
+    """GET a JSON document from the SEC. Wait SEC_INTERVAL between requests (the SEC allows 10 per second)."""
     global _last_request
     time.sleep(max(0.0, _last_request + SEC_INTERVAL - time.monotonic()))
     request = urllib.request.Request(url, headers={"User-Agent": _user_agent(), "Accept-Encoding": "gzip"})

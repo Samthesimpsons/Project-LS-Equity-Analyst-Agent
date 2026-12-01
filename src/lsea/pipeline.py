@@ -1,7 +1,7 @@
 """The engine steps for one stock and for one run. The CLI commands and the daily refresh use them.
 
-The daily refresh (`lsea refresh`) uses no agent and no IBKR access. It copies the holdings snapshot and the
-agent files (inputs.json, bear.json) of the latest run, downloads new data, and computes the engine files again.
+The daily refresh (`lsea refresh`) computes the engine files from new data, with no agent and no IBKR access.
+It copies the holdings snapshot of the latest run and the newest agent files of each stock.
 """
 
 import re
@@ -22,9 +22,7 @@ from lsea.quality import QualityReport, assess
 from lsea.report import REFUSED, Card, changes, load_run, render, write_journal
 from lsea.valuation import ValuationInputError
 
-# The benchmark of the trend context and the relative review trigger (plan LS-6, PM-3).
 BENCHMARK = "SPY"
-# A run folder: "2026-11-29" from /portfolio-review, or "2026-11-30-refresh" from lsea refresh.
 RUN_NAME = re.compile(r"(?P<day>\d{4}-\d{2}-\d{2})(?P<refresh>-refresh)?")
 AGENT_FILES = ("inputs.json", "bear.json")
 
@@ -32,14 +30,14 @@ AGENT_FILES = ("inputs.json", "bear.json")
 def quality_report(ticker: str, refresh: bool = False) -> QualityReport:
     history = load_history(ticker, refresh=refresh)
     industry = load_industry(history.cik, refresh=refresh)
-    splits = load_prices(history.ticker, refresh=refresh).splits  # for the dilution flag
+    splits = load_prices(history.ticker, refresh=refresh).splits
     return assess(history, industry, splits)
 
 
 def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, refresh: bool = False) -> LevelPlan:
     prices = load_prices(ticker, refresh=refresh)
     benchmark = load_prices(BENCHMARK, refresh=refresh)
-    history = None if analysis is None else load_history(prices.symbol, refresh=refresh)  # for the thesis-exit triggers
+    history = None if analysis is None else load_history(prices.symbol, refresh=refresh)
     return plan_levels(
         prices.symbol, prices.bars, prices.bars[-1].day, benchmark=benchmark.bars,
         analysis=analysis, history=history, cost=cost,
@@ -76,8 +74,8 @@ def _agent_folders(runs: Path) -> dict[str, Path]:
 def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
     """Make runs/<today>-refresh from the latest run with new data. Return (new folder, latest run).
 
-    Return None when the latest run is from today. The caller writes the report. A refresh folder without
-    report.html is the leftover of a failed refresh, and the next refresh replaces it.
+    Return None when the latest run is from today. The caller writes the report.
+    Raise DataError when no run is complete or all stocks fail. The next refresh replaces a folder without report.html.
     """
     source = latest_run(runs) if runs.is_dir() else None
     if source is None:
@@ -100,10 +98,10 @@ def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
             tried += 1
             if error := _refresh_stock(folder.name, agent, target / folder.name, costs.get(folder.name)):
                 errors.append(f"{folder.name}: {error}")
-        elif (folder / REFUSED).exists():  # lsea fundamentals refused the stock in the full run: no data to refresh
+        elif (folder / REFUSED).exists():
             (target / folder.name).mkdir()
             shutil.copy2(folder / REFUSED, target / folder.name / REFUSED)
-    if tried and len(errors) == tried:  # a data source is down: keep no folder, so that the next refresh tries again
+    if tried and len(errors) == tried:
         shutil.rmtree(target)
         raise DataError(f"All {tried} stocks failed. {errors[0]}")
     return target, source
@@ -112,7 +110,7 @@ def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
 def _refresh_stock(ticker: str, agent: Path | None, out: Path, cost: float | None) -> str | None:
     """Copy the agent files of one stock and compute its engine files with new data. Return the error, or None.
 
-    On an error, out gets refused.txt with the error, and keeps the agent files, so that the next refresh tries again.
+    On an error, write refused.txt to out and keep the agent files, so that the next refresh tries again.
     """
     out.mkdir()
     for name in AGENT_FILES:
@@ -123,7 +121,7 @@ def _refresh_stock(ticker: str, agent: Path | None, out: Path, cost: float | Non
         try:
             inputs = AnalystInputs.model_validate_json((out / "inputs.json").read_text())
         except ValidationError:
-            pass  # the file breaks a rule that changed after the full run: the report asks for a rerun
+            pass  # the report asks for a rerun when inputs.json breaks a new rule
     try:
         fund = load_fundamentals(ticker, refresh=True)
         files = {"fundamentals": fund, "quality": quality_report(ticker)}
