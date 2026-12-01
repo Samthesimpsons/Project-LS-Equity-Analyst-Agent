@@ -94,19 +94,20 @@ def year_end_frame() -> pd.DataFrame:
 class FakeTicker:
     calls = 0
     frame = year_end_frame()
+    metadata = {"currency": "USD"}
 
     def __init__(self, symbol):
         self.history_metadata = {}
 
     def history(self, **kwargs):
         FakeTicker.calls += 1
-        self.history_metadata = {"currency": "USD"}
+        self.history_metadata = FakeTicker.metadata
         return FakeTicker.frame
 
 
 @pytest.fixture
 def yahoo(monkeypatch) -> type[FakeTicker]:
-    FakeTicker.calls, FakeTicker.frame = 0, year_end_frame()
+    FakeTicker.calls, FakeTicker.frame, FakeTicker.metadata = 0, year_end_frame(), {"currency": "USD"}
     monkeypatch.setattr("yfinance.Ticker", FakeTicker)
     return FakeTicker
 
@@ -491,6 +492,18 @@ def test_prices_keep_the_daily_ohlcv_bars(yahoo):
     history = load_prices("TEST")
     assert history.bars[-1] == Bar(date(2026, 11, 27), 290.0, 305.0, 288.0, 300.0, 0.0)
     assert [(b.day, b.close) for b in history.bars] == history.closes
+
+
+@pytest.mark.parametrize("day, kept", [("2099-01-02", False), ("2026-11-27", True)])
+def test_the_bar_of_a_session_that_has_not_closed_is_left_out(yahoo, day, kept):
+    session_day = pd.Timestamp(day, tz="America/New_York")
+    if not kept:
+        row = {"Open": [1.0], "High": [1.0], "Low": [1.0], "Close": [1.0], "Volume": [5.0], "Stock Splits": [0.0]}
+        yahoo.frame = pd.concat([year_end_frame(), pd.DataFrame(row, index=pd.DatetimeIndex([session_day]))])
+    session = {"start": session_day + pd.Timedelta(hours=9.5), "end": session_day + pd.Timedelta(hours=16)}
+    yahoo.metadata = {"currency": "USD", "currentTradingPeriod": {"regular": session}}
+    prices = load_prices("MSFT")
+    assert prices.bars[-1].day == prices.closes[-1][0] == date(2026, 11, 27)
 
 
 def test_a_cache_entry_without_bars_is_downloaded_again(yahoo):

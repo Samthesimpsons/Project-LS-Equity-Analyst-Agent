@@ -1,6 +1,6 @@
 """Daily prices from Yahoo Finance through yfinance (free and unofficial)."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
 
 from lsea.contract import Strict
@@ -55,6 +55,9 @@ def _download(symbol: str) -> dict:
 
     ticker = yf.Ticker(symbol)
     frame = ticker.history(period="max", auto_adjust=False, actions=True)
+    session = ticker.history_metadata.get("currentTradingPeriod", {}).get("regular", {})
+    if "end" in session and datetime.now(UTC) < session["end"]:  # the bar of an open session is not a close
+        frame = frame[frame.index < session["end"].normalize()]
     if frame.empty:
         raise DataError(f"Yahoo Finance has no prices for {symbol}")
     closes = frame["Close"].dropna()

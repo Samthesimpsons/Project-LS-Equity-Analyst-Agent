@@ -54,7 +54,7 @@ The output goes to `runs/refresh.log`. The task wakes the PC from sleep, and it 
 
 The agents write judgment only. The rules for the agents are in `.claude/skills/stock-deep-dive/references/rules.md`.
 
-Data sources: IBKR positions (read-only), SEC EDGAR annual 10-K data and SIC codes, and Yahoo Finance daily prices. The engine caches SEC data for 7 days and prices for 1 day in `.cache/`.
+Data sources: IBKR positions (read-only), SEC EDGAR annual 10-K data and SIC codes, and Yahoo Finance daily prices. During US market hours, the engine uses the last close: it leaves out the bar of the open session. The engine caches SEC data for 7 days and prices for 1 day in `.cache/`.
 
 ## Steps of `/portfolio-review`
 
