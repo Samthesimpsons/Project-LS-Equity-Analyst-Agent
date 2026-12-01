@@ -144,3 +144,14 @@ def test_an_agent_file_that_breaks_a_changed_rule_gets_new_data_and_a_rerun_note
     assert not (run / "MA/refused.txt").exists()
     card = next(c for c in load_run(run)[1] if c.ticker == "MA")
     assert card.problem.startswith("Rerun needed: inputs.json does not meet the current rules")
+
+
+def test_a_deep_dive_after_the_latest_run_gives_the_agent_files(runs, fake_data):
+    deep = runs / "2026-11-30/MA"  # /stock-deep-dive writes no holdings.json and no report
+    shutil.copytree(runs / "2026-11-29/MA", deep)
+    for name in ("inputs.json", "bear.json"):
+        (deep / name).write_text(json.dumps(json.loads((deep / name).read_text()) | {"as_of": "2026-11-30"}))
+    run, source = refresh_run(runs, date(2026, 12, 1))
+    assert source == runs / "2026-11-29"
+    for name in ("inputs.json", "bear.json"):
+        assert (run / "MA" / name).read_bytes() == (deep / name).read_bytes()

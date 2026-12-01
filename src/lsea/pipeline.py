@@ -56,14 +56,21 @@ def write_report(run: Path, previous: Path | None) -> tuple[list[Card], list[str
     return cards, diff
 
 
+def _run_folders(runs: Path) -> list[Path]:
+    """Run folders, oldest first. A refresh is older than a full run or a deep dive of the same day."""
+    named = [(m["day"], m["refresh"] is None, f) for f in runs.iterdir() if (m := RUN_NAME.fullmatch(f.name))]
+    return [f for _, _, f in sorted(named)]
+
+
 def latest_run(runs: Path) -> Path | None:
-    """The latest run folder with holdings.json and report.html. A full run is later than a refresh of the same day."""
-    found = []
-    for folder in runs.iterdir():
-        name = RUN_NAME.fullmatch(folder.name)
-        if name and (folder / "holdings.json").exists() and (folder / "report.html").exists():
-            found.append(((name["day"], name["refresh"] is None), folder))
-    return max(found)[1] if found else None
+    """The newest run folder with holdings.json and report.html."""
+    done = [f for f in _run_folders(runs) if (f / "holdings.json").exists() and (f / "report.html").exists()]
+    return done[-1] if done else None
+
+
+def _agent_folders(runs: Path) -> dict[str, Path]:
+    """The newest stock folder with inputs.json for each ticker, from any run or deep dive."""
+    return {s.name: s for run in _run_folders(runs) for s in sorted(run.iterdir()) if (s / "inputs.json").exists()}
 
 
 def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
@@ -85,11 +92,13 @@ def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
     shutil.copy2(source / "holdings.json", target / "holdings.json")
     snap = HoldingsSnapshot.model_validate_json((source / "holdings.json").read_text())
     costs = {p.ticker: p.average_price for p in snap.positions if p.kind is Kind.US_STOCK}
+    agents = _agent_folders(runs)
     tried, errors = 0, []
     for folder in sorted(source.iterdir()):
-        if (folder / "fundamentals.json").exists() or (folder / "inputs.json").exists():
+        agent = agents.get(folder.name)
+        if (folder / "fundamentals.json").exists() or agent:
             tried += 1
-            if error := _refresh_stock(folder, target / folder.name, costs.get(folder.name)):
+            if error := _refresh_stock(folder.name, agent, target / folder.name, costs.get(folder.name)):
                 errors.append(f"{folder.name}: {error}")
         elif (folder / REFUSED).exists():  # lsea fundamentals refused the stock in the full run: no data to refresh
             (target / folder.name).mkdir()
@@ -100,16 +109,15 @@ def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
     return target, source
 
 
-def _refresh_stock(source: Path, out: Path, cost: float | None) -> str | None:
+def _refresh_stock(ticker: str, agent: Path | None, out: Path, cost: float | None) -> str | None:
     """Copy the agent files of one stock and compute its engine files with new data. Return the error, or None.
 
     On an error, out gets refused.txt with the error, and keeps the agent files, so that the next refresh tries again.
     """
     out.mkdir()
     for name in AGENT_FILES:
-        if (source / name).exists():
-            shutil.copy2(source / name, out / name)
-    ticker = source.name
+        if agent and (agent / name).exists():
+            shutil.copy2(agent / name, out / name)
     inputs = None
     if (out / "inputs.json").exists():
         try:

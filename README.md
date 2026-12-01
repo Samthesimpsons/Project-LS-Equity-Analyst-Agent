@@ -28,7 +28,7 @@ The workflow never trades. It is decision support, not advice.
 `uv run lsea refresh` updates the latest run with new data. It uses no agent, no IBKR access, and no Claude tokens.
 
 - It makes `runs/<today>-refresh/` from the latest run folder that has `holdings.json` and `report.html`.
-- It copies the holdings snapshot and the agent files (`inputs.json`, `bear.json`).
+- It copies the holdings snapshot, and for each stock the newest agent files (`inputs.json`, `bear.json`). These can come from a later `/stock-deep-dive`.
 - It downloads new prices and SEC data, computes the engine files, and writes the report and the journal.
 - The report header shows the date of the analyst view. The agent text keeps the numbers of that day.
 - If a run of today exists, it does nothing.
