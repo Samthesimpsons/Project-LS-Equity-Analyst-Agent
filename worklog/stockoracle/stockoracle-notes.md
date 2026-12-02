@@ -21,8 +21,8 @@ Scope: StockOracle tools, proprietary scores, the analysis checklist, and 4 stoc
 |---|---|---|---|
 | How to Pick Winning Stocks (The Simple Way) by Adam Khoo | `k_-PAhvvTU8` | 2026-07-31 | 27:59 |
 
-- Transcript: `docs/transcripts/06-how-to-pick-winning-stocks-stockoracle.md`.
-- Screenshots: `docs/stockoracle/screenshots/` (26 files). File name = number, video time, topic.
+- Transcript: `worklog/transcripts/06-how-to-pick-winning-stocks-stockoracle.md`.
+- Screenshots: `worklog/stockoracle/screenshots/` (26 files). File name = number, video time, topic.
 - The shared link starts at 1:51 (`&t=111s`). These notes cover the full video.
 
 | Time | Section |

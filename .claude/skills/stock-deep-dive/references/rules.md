@@ -1,6 +1,6 @@
 # Analyst rules
 
-The equity-analyst and bear-analyst agents read this file before each stock. It condenses the method notes in `docs/`. The portfolio is **long-only, always**. No output suggests a short sale. A rule marked `[inferred]` is not in the notes. It is a project default.
+The equity-analyst and bear-analyst agents read this file before each stock. It condenses the method notes in `worklog/`. The portfolio is **long-only, always**. No output suggests a short sale. A rule marked `[inferred]` is not in the notes. It is a project default.
 
 ## 1. Code computes, you judge
 
@@ -12,7 +12,7 @@ The equity-analyst and bear-analyst agents read this file before each stock. It 
 
 ## 2. Business type and method
 
-Source: `docs/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs` enforces this table.
+Source: `worklog/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inputs` enforces this table.
 
 | Business type | When | Primary method |
 |---|---|---|

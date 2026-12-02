@@ -4,12 +4,12 @@ This file gives the source of the fixed values and rules in the engine code. `[i
 
 Short names in the code text:
 
-- "plan": `docs/plans/portfolio-review-workflow-plan.md`.
-- "report": `docs/research/support-levels-for-stock-entries.md`.
+- "plan": `worklog/plans/portfolio-review-workflow-plan.md`.
+- "report": `worklog/research/support-levels-for-stock-entries.md`.
 
 ## `lsea.contract`
 
-- The method rules (`BusinessType`, `PRIMARY_METHODS`): `docs/cheap-or-expensive/part-2-notes.md:88-108`.
+- The method rules (`BusinessType`, `PRIMARY_METHODS`): `worklog/cheap-or-expensive/part-2-notes.md:88-108`.
 
 ## `lsea.data.edgar`
 
@@ -21,7 +21,7 @@ Short names in the code text:
 
 ## `lsea.valuation`
 
-- Sources: `docs/cheap-or-expensive/part-1-notes.md`, `docs/cheap-or-expensive/part-2-notes.md`, `docs/stockoracle/stockoracle-notes.md`, and finding LS-2 of the plan.
+- Sources: `worklog/cheap-or-expensive/part-1-notes.md`, `worklog/cheap-or-expensive/part-2-notes.md`, `worklog/stockoracle/stockoracle-notes.md`, and finding LS-2 of the plan.
 - `[inferred]`: `CYCLE_YEARS`, `MIN_CYCLE_YEARS`, `MIN_PE_YEARS`, the `normalized_pe` quartiles, the `mean_ps` formula, the debt and cash step of `dcf20` and `dni20`, and the percent-point growth of `peg_value`.
 
 ## `lsea.analysis`
@@ -30,7 +30,7 @@ Short names in the code text:
 
 ## `lsea.quality`
 
-- Sources: `docs/stockoracle/stockoracle-notes.md` (`WINDOW` :149, gates :336-341, `STRONG_INTEREST_COVERAGE` :340, ROE High :270) and `docs/cheap-or-expensive/part-2-notes.md` (business types :99-105, `CAPEX_YEARS` :101).
+- Sources: `worklog/stockoracle/stockoracle-notes.md` (`WINDOW` :149, gates :336-341, `STRONG_INTEREST_COVERAGE` :340, ROE High :270) and `worklog/cheap-or-expensive/part-2-notes.md` (business types :99-105, `CAPEX_YEARS` :101).
 - `[inferred]`: `MIN_YEARS`, the other `STRONG_*` and `*_LEVELS`, `*_UP_SHARE`, the flag levels, `CAPEX_JUMP`, `SWING_FALL`, `MAX_LOSS_YEARS`, `OCF_TO_NET_INCOME`, the `*_SIC` sets, and the interest coverage formula.
 
 ## `lsea.levels`

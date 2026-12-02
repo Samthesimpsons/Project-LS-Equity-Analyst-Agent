@@ -20,8 +20,8 @@ Scope: price against value, the meaning of intrinsic value, 4 key points about v
 |---|---|---|---|
 | How to Know if a Stock is Cheap or Expensive? Part 1 of 2 | `VNE11qpvVBY` | 2026-08-19 | 26:06 |
 
-- Transcript: `docs/transcripts/07-cheap-or-expensive-part-1.md`.
-- Screenshots: `docs/cheap-or-expensive/screenshots/p1_*` (16 files). File name = number, video time, topic.
+- Transcript: `worklog/transcripts/07-cheap-or-expensive-part-1.md`.
+- Screenshots: `worklog/cheap-or-expensive/screenshots/p1_*` (16 files). File name = number, video time, topic.
 - The shared link starts at 19:39 (`&t=1179s`). That point is in "Point 2: Valuation is a range". These notes cover the full video.
 
 | Time | Section |

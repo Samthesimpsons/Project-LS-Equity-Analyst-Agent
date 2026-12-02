@@ -7,7 +7,7 @@
 **Conventions**
 - `[verified]` = checked on the real artifact on 2026-11-28.
 - `[inferred]` = a design choice or an estimate. It needs a test.
-- `[source]` = a rule from the notes in `docs/`.
+- `[source]` = a rule from the notes in `worklog/`.
 
 ---
 
@@ -27,7 +27,7 @@
 | D2 | Each holding has an intrinsic value range (bear, base, bull), the method, and the reason for the method. | Schema validation of each `analysis/<ticker>.json`. |
 | D3 | Each holding has at least one add zone, or a stated reason for "no add". It also has the value exit and thesis-exit triggers, or in trade mode a stop and a target. | Schema validation. |
 | D4 | Every number in the report comes from the code layer, with a source and a date. | Provenance script: each number in the narrative must match a value in the engine JSON. |
-| D5 | The valuation code reproduces the StockOracle DFCF-20 values for Mastercard: 719.28, 559.91, 607.17. | Unit test. The formula is `[verified]`: a recompute from the inputs in `docs/cheap-or-expensive/part-2-notes.md:158-171` matches all three values to the cent. |
+| D5 | The valuation code reproduces the StockOracle DFCF-20 values for Mastercard: 719.28, 559.91, 607.17. | Unit test. The formula is `[verified]`: a recompute from the inputs in `worklog/cheap-or-expensive/part-2-notes.md:158-171` matches all three values to the cent. |
 | D6 | The support detector finds known zones in synthetic price series. It uses only data that existed on each date. | Unit tests, including a point-in-time test. |
 | D7 | No holdings data, account ID, or report enters git. | `git check-ignore runs/` passes. A pre-commit check rejects account-ID patterns. |
 | D8 | No agent can place, draft, change, or cancel an order. | Agent tool lists contain only read tools. Any order-drafting tool is in `permissions.deny`, and a test call is blocked. |
@@ -49,13 +49,13 @@
 | Useful IBKR read tools beyond positions: `get_earnings_insight`, `search_earnings_insights`, `preview_screener`, `get_screener_templates`, `get_pa_performance_all_periods`, `get_price_history`, `get_price_snapshot`. | Live tool list `[verified]`. | Earnings dates for PM-9. The IBKR screener can feed `/idea-screen`. |
 | The real account holds ETFs for more than half of its value. It also holds a non-US bank and uses margin. Positions are in two currencies. | `get_account_positions`, `get_account_summary`, 2026-11-28 `[verified]`. No details here, because holdings stay out of git. | The plan needs an ETF path (decision 7). Singapore stocks get no analysis (decision 8). The action list shows how each add is funded. Weights use one currency, from the IBKR values. |
 | No market-data API keys are in the environment. `uv` and Node are installed. | `env`, `uv --version`, `which node` `[verified]`. | The user chose free sources only (Part 5). |
-| The method notes already exist in `docs/`. | 5 documents (list below). | The agents read a short rule file distilled from these notes. Numeric rules go into code and config. |
+| The method notes already exist in `worklog/`. | 5 documents (list below). | The agents read a short rule file distilled from these notes. Numeric rules go into code and config. |
 
 Knowledge base:
-- `docs/stock-analysis-notes.md`: P/E, EV/EBITDA, Fed liquidity regimes, macro indicators, holding and exit rules.
-- `docs/stockoracle/stockoracle-notes.md`: quality ranks, debt gates, valuation methods, screener presets.
-- `docs/cheap-or-expensive/part-1-notes.md` and `part-2-notes.md`: margin of safety, valuation range, method selection, DFCF-20.
-- `docs/research/support-levels-for-stock-entries.md`: support zones, entry triggers, evidence, detector parameters.
+- `worklog/stock-analysis-notes.md`: P/E, EV/EBITDA, Fed liquidity regimes, macro indicators, holding and exit rules.
+- `worklog/stockoracle/stockoracle-notes.md`: quality ranks, debt gates, valuation methods, screener presets.
+- `worklog/cheap-or-expensive/part-1-notes.md` and `part-2-notes.md`: margin of safety, valuation range, method selection, DFCF-20.
+- `worklog/research/support-levels-for-stock-entries.md`: support zones, entry triggers, evidence, detector parameters.
 
 ---
 
@@ -90,7 +90,7 @@ Knowledge base:
 lefthook.yml                    # git hooks: scripts/check_private_data.sh before each commit, poe check before a push
   skills/
     portfolio-review/SKILL.md   # /portfolio-review  (entry point)
-    portfolio-review/references/rules.md   # short rule file distilled from docs/
+    portfolio-review/references/rules.md   # short rule file distilled from worklog/
     stock-deep-dive/SKILL.md    # /stock-deep-dive TICKER
     idea-screen/SKILL.md        # /idea-screen [universe] [preset]
   agents/
@@ -128,7 +128,7 @@ runs/                           # GITIGNORED: <date>/holdings.json, analysis/*.j
 | Trim | Trim 25–33% when the price is at or above the bull value. A compounder can hold above the base value. | Part 1, lesson 2 and 11:44 |
 | Thesis exit | A fundamental break: revenue and OCF fall for 2 years in a row, Debt/EBITDA rises above 3, the moat rank falls, or the value falls on each run (a value trap). | StockOracle notes §4; Part 1, point 4 |
 | Trade mode | For stocks that you cannot value ("trade only"): the stop goes below the zone minus a buffer, and the target is at least 2R. | Khoo section of the support report (lines 54–71) |
-| Regime | Reduce speculative growth stocks in a tightening quadrant. | `docs/stock-analysis-notes.md` §4.3 |
+| Regime | Reduce speculative growth stocks in a tightening quadrant. | `worklog/stock-analysis-notes.md` §4.3 |
 
 ### 3.5 Screen v1
 

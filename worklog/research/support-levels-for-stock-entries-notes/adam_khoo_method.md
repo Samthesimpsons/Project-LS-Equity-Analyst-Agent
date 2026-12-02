@@ -24,7 +24,7 @@ Scope: Adam Khoo's own rules for support levels, entry triggers, stops, and targ
 | UT1-2024 | [How to Decode New Uptrends for Huge Profits Part 1 of 2](https://www.youtube.com/watch?v=GwNx9bU5sUE) | 2024-05-19 | 50/150 SMA trend rules |
 | UT2-2024 | [How to Decode New Uptrends for Huge Profits Part 2 of 2](https://www.youtube.com/watch?v=4DhEt4PwV_M) | 2024-05-19 | Trendline-break entry, stop, target |
 | VAL-2024 | [Stock Market Secret: How to Always Buy Low and Sell High](https://www.youtube.com/watch?v=FVZIXgPXk7w) | 2024-05-23 | Intrinsic value method |
-| SO-2026 | [How to Pick Winning Stocks (The Simple Way)](https://www.youtube.com/watch?v=k_-PAhvvTU8) | 2026-07-31 | Micron "bear trap" trade, Meta investing entry. Local transcript: `docs/transcripts/06-how-to-pick-winning-stocks-stockoracle.md`. Screenshots: `docs/stockoracle/screenshots/08_*`, `26_*` |
+| SO-2026 | [How to Pick Winning Stocks (The Simple Way)](https://www.youtube.com/watch?v=k_-PAhvvTU8) | 2026-07-31 | Micron "bear trap" trade, Meta investing entry. Local transcript: `worklog/transcripts/06-how-to-pick-winning-stocks-stockoracle.md`. Screenshots: `worklog/stockoracle/screenshots/08_*`, `26_*` |
 
 ---
 
@@ -64,7 +64,7 @@ He defines support as a price zone where demand exceeds supply and price reverse
 - He reads trend from the 20/40 EMA (short term) and the 50/150 SMA (medium term): "I prefer the 2040 and the 5150" [12:00–14:00] — [IND-2016](https://www.youtube.com/watch?v=q-fc_TQSL2g&t=720s); "one of the moving averages that I've used for many many years ... it's using the 50 and 150 simple moving average" [06:00–08:00] — [UT1-2024](https://www.youtube.com/watch?v=GwNx9bU5sUE&t=360s)
 - He also checks the 200 MA for a bull market: "the 50 moving average above the 150 and the price above the 200 moving averages" [08:00–10:00] — [TP-2019](https://www.youtube.com/watch?v=r2aCcKWXplI&t=480s)
 - He checks that the MAs are stacked in order: "moving averages are in sequence right forth from the 18 50 100 150 200 [= probably 20, 40, 50, 100, 150, 200] they are all in sequence from the small the largest moving average" [20:00–22:00] — [BUY-2019](https://www.youtube.com/watch?v=8RUS9pytbZQ&t=1200s)
-- The Micron chart (2026, daily) shows `SimpleMovingAvg(CLOSE, 150)`, `SimpleMovingAvg(CLOSE, 50)`, and `MovAvgExponential(CLOSE, 40)`. It also shows two more unlabelled MA lines (orange and red) and Bollinger Bands. — [SO-2026 screenshot 08_09m26s](https://www.youtube.com/watch?v=k_-PAhvvTU8&t=566s), local file `docs/stockoracle/screenshots/08_09m26s_mu-trade-setup-thinkorswim.jpg`
+- The Micron chart (2026, daily) shows `SimpleMovingAvg(CLOSE, 150)`, `SimpleMovingAvg(CLOSE, 50)`, and `MovAvgExponential(CLOSE, 40)`. It also shows two more unlabelled MA lines (orange and red) and Bollinger Bands. — [SO-2026 screenshot 08_09m26s](https://www.youtube.com/watch?v=k_-PAhvvTU8&t=566s), local file `worklog/stockoracle/screenshots/08_09m26s_mu-trade-setup-thinkorswim.jpg`
 
 **Type E: lower Bollinger Band**
 - "these Ballinger bands act like support and resistance ... Support, support, support" [20:00–22:00] — [IND-2016](https://www.youtube.com/watch?v=q-fc_TQSL2g&t=1200s)
@@ -109,7 +109,7 @@ He draws a horizontal "line of best fit" through as many reversal points as poss
 - A wick through support does not break it. The body decides: "the lower shadow of the candle tested it and you can see that the Bears attempted to go below the support but the Bulls took over ... it never managed to break the support in terms of the body of the candle so that is a significant trending support" [20:00–24:00] — [SR-2017](https://www.youtube.com/watch?v=SgXOw_wOaBw&t=1200s)
 - Close-based reclaim of an MA: "on thursday it closed below the 50-day moving average people freaked out hit a lot of stop losses and then the next day on friday the market closed back above the 50 moving average so that's a pretty bullish signal" [00:00–02:00] — [PB-2021](https://www.youtube.com/watch?v=JpeRll7tu48&t=0s)
 - Close-based reclaim of a horizontal support: "went below the support and closed back above the support with a bullish pin bar" [08:00–12:00] — [PB-2021](https://www.youtube.com/watch?v=JpeRll7tu48&t=480s)
-- 2026 Meta weekly bar: low 524.49, close 539.03. His support line is at $532.45. The wick is below the line and the close is above it. — local screenshot `docs/stockoracle/screenshots/26_27m30s_meta-support-level-thinkorswim.jpg` ([SO-2026](https://www.youtube.com/watch?v=k_-PAhvvTU8&t=1650s))
+- 2026 Meta weekly bar: low 524.49, close 539.03. His support line is at $532.45. The wick is below the line and the close is above it. — local screenshot `worklog/stockoracle/screenshots/26_27m30s_meta-support-level-thinkorswim.jpg` ([SO-2026](https://www.youtube.com/watch?v=k_-PAhvvTU8&t=1650s))
 
 **Timeframe**
 - Swing trading: "I'm selecting a oneyear period for IBM again using daily candles as a swing Trader" [16:00–18:00] — [SR-2017](https://www.youtube.com/watch?v=SgXOw_wOaBw&t=960s)
@@ -241,7 +241,7 @@ Investing entries need three things: a great business, a price below intrinsic v
 - Growth inputs: half the analyst 5-year rate, half again for years 6–10, 4% for years 11–20. Discount rate from beta ("based on a 1.2 beta that gives me a discount rate of 6.6%") [14:00–18:00] — [VAL-2024](https://www.youtube.com/watch?v=FVZIXgPXk7w&t=840s)
 - For erratic free cash flow he uses a 3- or 5-year average [18:00–22:00] — [VAL-2024](https://www.youtube.com/watch?v=FVZIXgPXk7w&t=1080s)
 - Worst-case haircut example (Boeing 2019): intrinsic value 493 × 0.8 = 394; price 376; "it is under value even with the worst-case scenario" [26:00–28:00] — [VMI-2019](https://www.youtube.com/watch?v=CxDaq3-C9j8&t=1560s)
-- In 2026 he uses the StockOracle "OracleValue" number. Price ÷ OracleValue < 1 = undervalued. — local notes `docs/stockoracle/stockoracle-notes.md` §4.2 ([SO-2026](https://www.youtube.com/watch?v=k_-PAhvvTU8))
+- In 2026 he uses the StockOracle "OracleValue" number. Price ÷ OracleValue < 1 = undervalued. — local notes `worklog/stockoracle/stockoracle-notes.md` §4.2 ([SO-2026](https://www.youtube.com/watch?v=k_-PAhvvTU8))
 
 **Where he buys on the chart (investments)**
 - Near the 50 MA in an uptrend: "every time the price corrects near to the moving average could buy over there" [08:00–10:00] — [VMI-2019](https://www.youtube.com/watch?v=CxDaq3-C9j8&t=480s)
@@ -332,7 +332,7 @@ For trades: stop just below the swing low (or $0.10 below the signal-candle low)
 - Trades vs investments: "a trade is more like a a date uh rather rather than a marriage right then I'll put a stop- loss" [16:00–18:00] — [UT2-2024](https://www.youtube.com/watch?v=4DhEt4PwV_M&t=960s); "Not investable, but tradeable ... as a one-night stand with protection" [10:00–12:00] — [SO-2026](https://www.youtube.com/watch?v=k_-PAhvvTU8&t=600s)
 - Do not let a trade become an investment: the 2019 example trade entered at 37 with a planned stop at 35; holding without the stop led to a large loss [24:00–26:00] — [BUY-2019](https://www.youtube.com/watch?v=8RUS9pytbZQ&t=1440s)
 - Fundamental exit for investments: "if the company is no longer increasing sales cash flow and net income consistently then you have to exit that company and to redeploy" [02:00–04:00] — [VMI-2019](https://www.youtube.com/watch?v=CxDaq3-C9j8&t=120s)
-- Investment target = intrinsic value (2026 StockOracle summary) — local notes `docs/stockoracle/stockoracle-notes.md` §4.3
+- Investment target = intrinsic value (2026 StockOracle summary) — local notes `worklog/stockoracle/stockoracle-notes.md` §4.3
 
 ### Inferences
 - **Trade exit (algorithm draft):** stop = min(swing low, signal-candle low) − $0.10. R = entry − stop. Target = entry + 2R. Reject the trade if entry + 2R is above the nearest overhead resistance or prior swing high, or above the upper BB at signal time. Alternative for trend trades: hold until the 50/150 SMA trend reverses.

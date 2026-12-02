@@ -1,4 +1,4 @@
-"""Tests for lsea.valuation. Expected values come from the notes in docs/ or from hand calculation."""
+"""Tests for lsea.valuation. Expected values come from the notes in worklog/ or from hand calculation."""
 
 import itertools
 

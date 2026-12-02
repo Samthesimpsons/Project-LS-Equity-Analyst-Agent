@@ -21,10 +21,10 @@ Scope: valuation recap, method selection, the DFCF-20 calculator, OracleValue™
 |---|---|---|---|
 | How to Know if a Stock is Cheap or Expensive? Part 2 of 2 | `3DcW4KanvTM` | 2026-08-21 | 24:37 |
 
-- Transcript: `docs/transcripts/08-cheap-or-expensive-part-2.md`.
-- Screenshots: `docs/cheap-or-expensive/screenshots/p2_*` (18 files). File name = number, video time, topic.
+- Transcript: `worklog/transcripts/08-cheap-or-expensive-part-2.md`.
+- Screenshots: `worklog/cheap-or-expensive/screenshots/p2_*` (18 files). File name = number, video time, topic.
 - Part 1 has separate notes.
-- For StockOracle screens, see `docs/stockoracle/stockoracle-notes.md`.
+- For StockOracle screens, see `worklog/stockoracle/stockoracle-notes.md`.
 
 | Time | Section |
 |---|---|
