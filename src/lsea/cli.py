@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("run", type=Path, help="A run folder, for example runs/data/2026-11-29.")
     rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
     sub.add_parser(
-        "refresh", help="Make runs/<today>-refresh from the latest run: new data, the same agent files, no agent."
+        "refresh", help="Make runs/data/refresh/<today> from the latest run: new data, the same agent files, no agent."
     )
     rs = sub.add_parser("resolve", help="Find the ticker for each ticker or company name (SEC ticker list, JSON).")
     rs.add_argument("queries", nargs="+", help='Tickers or company names, for example INTU "Allstate".')

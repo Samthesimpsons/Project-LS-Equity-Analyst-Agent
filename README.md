@@ -6,10 +6,28 @@ The workflow never trades. It is decision support, not advice.
 
 ## Setup
 
-1. Install the dependencies: `uv sync`.
-2. Put your SEC contact in `.env`: `SEC_USER_AGENT=Your Name you@example.com`. SEC EDGAR requires it, and the engine stops without it.
-3. Install the git hooks: `uv run lefthook install`. Before each commit, a check blocks `runs/`, `.env`, holdings files, and IBKR account IDs. Before each push from `main`, `poe check` must pass.
-4. Sign in to IBKR when Claude Code asks. `.mcp.json` requests only the `mcp.read` scope.
+You need **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
+
+```sh
+uv sync                    # create .venv/ if necessary, then install all dependencies and dev tools (poe, ruff, ty, lefthook)
+uv run poe setup           # install the lefthook git hooks: the private-data check before each commit, poe check before each push
+source .venv/bin/activate
+```
+
+Then:
+
+1. Put your SEC contact in `.env`: `SEC_USER_AGENT=Your Name you@example.com`. SEC EDGAR requires it, and the engine stops without it.
+2. Sign in to IBKR when Claude Code asks. `.mcp.json` requests only the `mcp.read` scope.
+
+The pre-commit hook blocks `runs/`, `.env`, holdings files, and IBKR account IDs. The pre-push hook runs `poe check` (lint, format check, type check, and tests) before each push from `main`.
+
+### Tasks
+
+Each pipeline step is a [poe](https://poethepoet.natn.io) task. This command shows all tasks, with their outputs and arguments:
+
+```sh
+uv run poe --help
+```
 
 ## Run
 
@@ -144,29 +162,3 @@ A review trigger adds a note, not a sell signal. The review triggers are −20% 
 - The IBKR sign-in has no refresh token. When it expires, run `/mcp` and sign in to `ibkr` again.
 - `runs/`, `.env`, and `.cache/` stay out of git.
 - The workflow never prints or writes the IBKR account ID.
-
-## Development
-
-```
-uv run poe check           # lint, format check, type check, and offline tests (the pre-push hook)
-uv run poe format          # fix the lint errors that ruff can fix, then format the code
-uv run pytest              # offline tests
-uv run pytest -m live -s   # tests that download from SEC EDGAR and Yahoo Finance
-uv run lsea --help         # engine commands
-uv run lsea refresh        # daily refresh of the latest run, no agent
-poe dev-html               # report preview with mock data on 127.0.0.1
-```
-
-| Path | Content |
-|---|---|
-| `src/lsea/valuation.py` | Valuation methods: DFCF-20, DCF-20, DNI-20, mean P/E, P/S, P/B, normalized P/E, and PEG. |
-| `src/lsea/data/` | SEC EDGAR, Yahoo Finance, and the cache |
-| `src/lsea/quality.py` | Debt checks, ranks, earnings flags, business-type suggestion |
-| `src/lsea/levels.py` | Support zones, add zones, exits, triggers, stop-managed plans |
-| `src/lsea/report.py` | Report, actions, and journal |
-| `src/lsea/provenance.py` | Number-source check for the agent text |
-| `src/lsea/pipeline.py` | Engine steps that the CLI and the daily refresh share |
-| `scripts/refresh_task.sh` | Windows Task Scheduler task for the daily refresh |
-| `worklog/plans/portfolio-review-workflow-plan.md` | Plan, decisions, and phase results |
-| `worklog/engine-sources.md` | Source of each engine value, or `[inferred]` |
-| `worklog/` (other folders) | Context for the coding agents: method notes, research, and source transcripts |

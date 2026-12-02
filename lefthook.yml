@@ -1,4 +1,4 @@
-# Git hooks. Install once per clone: uvx lefthook install
+# Git hooks. Install once per clone: uv run poe setup
 pre-commit:
   commands:
     private-data:
