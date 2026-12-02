@@ -28,7 +28,13 @@ Video 1 contains videos 2–5 (88–98% text overlap). Video 1 also contains 3 s
 - Stock investing strategy for everyone (0:59–1:21)
 - Investment mindset (1:21–1:36)
 
-Raw transcripts: `docs/transcripts/`. To make them again, see `scripts/vtt2txt.py`.
+Raw transcripts: `docs/transcripts/`. To make them again:
+
+```
+yt-dlp --skip-download --no-playlist --write-auto-subs --write-subs \
+    --sub-langs en-orig --sub-format vtt -o "%(id)s.%(ext)s" <video-url>
+python3 scripts/vtt2txt.py <id>.en-orig.vtt <id>.txt
+```
 
 ---
 

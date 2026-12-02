@@ -1,11 +1,4 @@
-"""Price levels for one stock or ETF: support zones, trend context, add zones, the value exit, and triggers.
-
-Functions are pure and use only the bars on or before as_of (plan D6). Zone tolerances are multiples of ATR(14).
-The levels are heuristics with no backtest yet (plan LS-7). They are long-only and give no short signal.
-"report": docs/research/support-levels-for-stock-entries.md. "plan": docs/plans/portfolio-review-workflow-plan.md.
-Inferred values (no source): DECAY_DAYS, BREAK_CLOSES, MAX_WIDTH_ATR, VOLATILITY_STOP_ATR, YEAR_DAYS, HALF_YEAR_DAYS,
-MOS_WIDE, MOS_OTHER, TRANCHE, MAX_ADD_ZONES, REVIEW_RELATIVE, INCOME_FALL_RULE, Wilder smoothing, and _downtrend.
-"""
+"""Price levels for one stock or ETF: support zones, trend context, add zones, the value exit, and triggers."""
 
 import math
 from bisect import bisect_right
@@ -421,6 +414,7 @@ def plan_levels(
 ) -> LevelPlan:
     """The levels of one stock or ETF at as_of. The Mode follows from analysis and its business type.
 
+    It uses only the bars on or before as_of (plan D6). The levels are long-only and give no short signal.
     A cyclical company gets MOS_OTHER for any moat (plan decision 17). history: company facts known at as_of.
     cost: the cost basis per share (Position.average_price). It adds the review triggers. held_since None: 12 months.
     """

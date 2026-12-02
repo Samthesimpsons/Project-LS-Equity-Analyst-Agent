@@ -1,11 +1,4 @@
-"""Valuation inputs (Fundamentals) from a FinancialHistory and a PriceHistory.
-
-Values come from the latest fiscal year, not TTM. A gap gives a flag, not a guessed value. CapEx is positive spend.
-Per-share values and share counts use the split basis of the closes. Multiples use the last close up to each year end.
-Debt includes finance leases. Cash includes noncurrent marketable debt securities. Book value excludes preferred stock.
-Only 10-K filers that report in the price currency get Fundamentals (plan decision 9).
-Inferred values (no source): EPS_GROWTH_YEARS.
-"""
+"""Valuation inputs (Fundamentals) from a FinancialHistory and a PriceHistory."""
 
 import math
 from bisect import bisect_right
@@ -33,7 +26,14 @@ def load_fundamentals(ticker: str, refresh: bool = False) -> Fundamentals:
 
 
 def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamentals:
-    """Build the latest-year valuation inputs, the 10-year multiples, the sources, and the flags."""
+    """Build the latest-year valuation inputs, the 10-year multiples, the sources, and the flags.
+
+    Values come from the latest fiscal year, not TTM. A gap gives a flag, not a guessed value. CapEx is positive spend.
+    Per-share values and share counts use the split basis of the closes.
+    Multiples use the last close up to each year end. Debt includes finance leases.
+    Cash includes noncurrent marketable debt securities. Book value excludes preferred stock.
+    Only 10-K filers that report in the price currency get Fundamentals (plan decision 9).
+    """
     by_year = {concept: {f.fy: f for f in facts} for concept, facts in history.series.items()}
 
     def get(concept: Concept, fy: int) -> Fact | None:

@@ -1,9 +1,4 @@
-"""Join company data and analyst judgment into one StockAnalysis.
-
-The analyst selects the method and the scenarios. This module computes every value.
-Inferred (no source): MULTIPLE_EXPANSION, PEG_GROWTH_CAP (the bull-growth cap of rules.md §3), the bear and bull
-of _relative_range.
-"""
+"""Join company data and analyst judgment into one StockAnalysis. This module computes every value."""
 
 from collections.abc import Sequence
 

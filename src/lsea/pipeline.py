@@ -1,8 +1,4 @@
-"""The engine steps for one stock and for one run. The CLI commands and the daily refresh use them.
-
-The daily refresh (`lsea refresh`) computes the engine files from new data, with no agent and no IBKR access.
-It copies the holdings snapshot of the latest run and the newest agent files of each stock.
-"""
+"""The engine steps for one stock and for one run. The CLI commands and the daily refresh use them."""
 
 import re
 import shutil
@@ -74,6 +70,7 @@ def _agent_folders(runs: Path) -> dict[str, Path]:
 def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
     """Make runs/<today>-refresh from the latest run with new data. Return (new folder, latest run).
 
+    Copy holdings.json of the latest run and the newest agent files of each stock. Use no agent and no IBKR access.
     Return None when the latest run is from today. The caller writes the report.
     Raise DataError when no run is complete or all stocks fail. The next refresh replaces a folder without report.html.
     """

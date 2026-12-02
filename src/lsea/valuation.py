@@ -1,13 +1,4 @@
-"""Valuation engine: intrinsic value per share from fundamentals. No function fetches data.
-
-Flows, debt, and cash are in $ millions. Shares are in millions. Values are in $ per share. Rates are decimals.
-Histories go from the oldest year to the newest. Mean multiples use the last MEAN_YEARS years, or all years when fewer.
-Invalid inputs, for example a non-positive base amount or share count, raise ValuationInputError.
-Sources: docs/cheap-or-expensive/part-{1,2}-notes.md, docs/stockoracle/stockoracle-notes.md, and finding LS-2 of
-docs/plans/portfolio-review-workflow-plan.md.
-Inferred (no source): CYCLE_YEARS, MIN_CYCLE_YEARS, MIN_PE_YEARS, the normalized_pe quartiles, the mean_ps formula,
-the debt and cash step of dcf20 and dni20, and the percent-point growth of peg_value.
-"""
+"""Valuation engine: intrinsic value per share from fundamentals. No function fetches data."""
 
 import statistics
 from collections.abc import Callable, Sequence
@@ -30,7 +21,7 @@ class Method(StrEnum):
 
 @dataclass(frozen=True)
 class Growth:
-    """Annual growth rates of a discounted model: stage1 for years 1-5, stage2 for 6-10, stage3 for 11-20."""
+    """Annual growth rates as decimals: stage1 for years 1-5, stage2 for 6-10, stage3 for 11-20."""
 
     stage1: float
     stage2: float
@@ -39,7 +30,7 @@ class Growth:
 
 @dataclass(frozen=True)
 class Balance:
-    """Total debt without leases, cash with short-term investments, and shares outstanding."""
+    """Total debt without leases and cash with short-term investments in $ millions, and shares in millions."""
 
     debt: float
     cash: float
@@ -65,7 +56,7 @@ class ValueRange:
 
 
 class ValuationInputError(ValueError):
-    """An input makes a method give a misleading value."""
+    """An input makes a method give a misleading value, for example a non-positive base amount or share count."""
 
 
 type DiscountModel = Callable[[float, Growth, float, Balance], Valuation]
@@ -145,7 +136,7 @@ def dni20(net_income: float, growth: Growth, r: float, balance: Balance) -> Valu
 
 
 def _mean_multiple(history: Sequence[float], name: str) -> tuple[float, int]:
-    """The mean and the year count of the last MEAN_YEARS multiples. A loss year (multiple <= 0) raises."""
+    """The mean and the year count of the last MEAN_YEARS multiples, or all when fewer. A loss year (<= 0) raises."""
     window = history[-MEAN_YEARS:]
     if not window:
         raise ValuationInputError(f"{name} history is empty")

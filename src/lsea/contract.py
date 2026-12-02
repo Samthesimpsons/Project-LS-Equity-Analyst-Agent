@@ -1,9 +1,4 @@
-"""Data contract between the broker snapshot, the analyst agent, and the engine.
-
-Each model has one owner: IBKR (HoldingsSnapshot), the data layer (Fundamentals), the analyst agent (AnalystInputs),
-and lsea.analysis (StockAnalysis). All models reject unknown fields, so a typo in agent output fails validation.
-Source of the method rules: docs/cheap-or-expensive/part-2-notes.md:88-108.
-"""
+"""Data contract between the broker snapshot, the analyst agent, and the engine."""
 
 import re
 from datetime import date, datetime
@@ -19,6 +14,8 @@ TOTAL_TOLERANCE = 0.01
 
 
 class Strict(BaseModel):
+    """A model that rejects unknown fields, so a typo in agent output fails validation."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 

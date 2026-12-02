@@ -1,10 +1,4 @@
-"""Convert YouTube auto-caption VTT to deduplicated plain text with minute markers.
-
-Usage:
-    yt-dlp --skip-download --no-playlist --write-auto-subs --write-subs \
-        --sub-langs en-orig --sub-format vtt -o "%(id)s.%(ext)s" <video-url>
-    python3 scripts/vtt2txt.py <id>.en-orig.vtt <id>.txt
-"""
+"""Convert YouTube auto-caption VTT to deduplicated plain text with minute markers: vtt2txt.py <in.vtt> <out.txt>."""
 import re
 import sys
 

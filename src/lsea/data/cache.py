@@ -1,8 +1,4 @@
-"""Disk cache for downloaded data in the project folder .cache/, which git ignores.
-
-An entry is one JSON file {"fetched": <ISO time>, "data": <data>}, with no request headers.
-A name that ends in ".gz" gives a gzip file.
-"""
+"""Disk cache for downloaded data in the project folder .cache/, which git ignores."""
 
 import gzip
 import json
@@ -22,6 +18,7 @@ def cached(name: str, ttl: timedelta, refresh: bool, fetch: Callable[[], Any]) -
     """Return the data of entry `name` and its fetch time.
 
     Use the entry if it is younger than ttl and refresh is False. Else call fetch and replace the entry atomically.
+    An entry is one JSON file {"fetched": <ISO time>, "data": <data>}, with no request headers. ".gz": a gzip file.
     """
     path = CACHE_DIR / name
     now = datetime.now().astimezone()

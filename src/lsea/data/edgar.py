@@ -1,10 +1,4 @@
-"""SEC EDGAR company facts as a FinancialHistory: annual values as filed, with no split or unit change.
-
-Only annual forms count. A flow value must cover 350 to 380 days. For each tag and year, the latest filing wins.
-The fiscal year is the year of the period end. An end in the first 7 days of January counts for the year before.
-Per year, the first candidate in TAGS with values for all its tags gives the value. "A+B" is a sum of two tags.
-Sources: the TAGS order comes from the P3 live check of 10 test tickers.
-"""
+"""SEC EDGAR company facts as a FinancialHistory: annual values as filed, with no split or unit change."""
 
 import gzip
 import json
@@ -306,7 +300,10 @@ def load_industry(cik: int, refresh: bool = False) -> Industry:
 
 
 def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> FinancialHistory:
-    """Build a FinancialHistory from a companyfacts JSON document. The currency is the unit that most tags use."""
+    """Build a FinancialHistory from a companyfacts JSON document. The currency is the unit that most tags use.
+
+    Per year, the first candidate in TAGS with values for all its tags gives the value. "A+B" is a sum of two tags.
+    """
     facts = data.get("facts", {})
     taxonomy = max(TAGS, key=lambda t: len(facts.get(t, {})))
     tags = facts.get(taxonomy, {})
@@ -359,7 +356,11 @@ def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> Fin
 
 
 def _annual(raw: list[dict]) -> dict[int, dict]:
-    """The latest-filed annual value of one tag for each fiscal year."""
+    """The latest-filed annual value of one tag for each fiscal year.
+
+    Only annual forms count. A flow value must cover 350 to 380 days. The fiscal year is the year of the period end.
+    An end in the first 7 days of January counts for the year before.
+    """
     best: dict[int, dict] = {}
     for x in raw:
         if x.get("form") not in ANNUAL_FORMS:

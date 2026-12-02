@@ -1,13 +1,4 @@
-"""Quality checks for one company: debt gates, quality ranks, earnings-quality flags, and a business type.
-
-The business type is a suggestion. The analyst agent makes the final choice (plan §2). No function fetches data.
-Gates and flags use the latest fiscal year, not TTM. Ranks and business-type rules use the last WINDOW years.
-A gate or flag without all its inputs is "unknown", never a pass. Amounts are in millions of filing units.
-Sources: docs/stockoracle/stockoracle-notes.md (WINDOW :149, gates :336-341, STRONG_INTEREST_COVERAGE :340,
-ROE High :270) and docs/cheap-or-expensive/part-2-notes.md (business types :99-105, CAPEX_YEARS :101).
-Inferred values (no source): MIN_YEARS, the other STRONG_* and *_LEVELS, *_UP_SHARE, the flag levels, CAPEX_JUMP,
-SWING_FALL, MAX_LOSS_YEARS, OCF_TO_NET_INCOME, the *_SIC sets, and the interest coverage formula.
-"""
+"""Quality checks for one company: debt gates, quality ranks, earnings-quality flags, and a business type."""
 
 import math
 import statistics
@@ -74,6 +65,8 @@ CYCLICAL_SIC = (
 
 
 class Status(StrEnum):
+    """A gate or flag without all its inputs is UNKNOWN, never a pass."""
+
     PASS = "pass"
     FAIL = "fail"
     UNKNOWN = "unknown"
@@ -201,6 +194,7 @@ def assess(
 ) -> QualityReport:
     """Compute the gates, ranks, flags, and business-type suggestion of one company.
 
+    Gates and flags use the latest fiscal year, not TTM. Ranks and business-type rules use the last WINDOW years.
     industry: the SIC code for the industry rules. splits: (date, ratio) pairs for the dilution flag.
     """
     table = _table(history)

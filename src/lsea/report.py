@@ -1,9 +1,4 @@
-"""HTML report and journal for one run folder (plan P8).
-
-A run folder `runs/<date>/` holds `holdings.json` (the IBKR snapshot) and one stock folder per ticker.
-A stock folder that is not a US stock holding is an added stock (plan decision 16).
-The code computes each number and each action. Agent text and source text go in as written, HTML-escaped.
-"""
+"""HTML report and journal for one run folder (plan P8)."""
 
 import csv
 import html
@@ -64,6 +59,8 @@ class Card:
 def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSnapshot | None, list[Card]]:
     """The holdings snapshot (if any), one card per US stock holding, and one card per added stock.
 
+    A run folder holds holdings.json (the IBKR snapshot) and one stock folder per ticker.
+    A stock folder that is not a US stock holding is an added stock (plan decision 16).
     A stock folder has fundamentals.json, or refused.txt with the error of `lsea fundamentals`.
     previous: the cards of the last run. They set Card.previous (plan P11).
     """
@@ -284,7 +281,10 @@ LEGEND = (
 
 
 def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes: list[str] | None = None) -> str:
-    """The report as one offline HTML file: a stock grid with filters, and one detail card per stock."""
+    """The report as one offline HTML file: a stock grid with filters, and one detail card per stock.
+
+    The code computes each number and each action. Agent text and source text go in as written, HTML-escaped.
+    """
     rows = [(c, *action(c)) for c in cards]
     holdings = [r for r in rows if r[0].role != "added"]
     added = [r for r in rows if r[0].role == "added"]

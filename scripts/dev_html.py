@@ -1,11 +1,4 @@
-"""Serve a live preview of the report on 127.0.0.1.
-
-Usage: poe dev-html [--run runs/<date>] [--port 8000]
-
-Without --run, the preview shows the mock run of scripts/mock_run.py. Each page load uses the current code.
-The page reloads when a file in src/lsea/, scripts/, or tests/fixtures/ changes.
-The server never writes report.html or runs/journal.csv.
-"""
+"""Serve a live preview of the report on 127.0.0.1. It never writes report.html or the journal."""
 
 import argparse
 import html

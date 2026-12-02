@@ -1,8 +1,4 @@
-"""A mock run for the report preview: made-up stocks that show each action and each card state.
-
-The engine computes each file from the Mastercard fixtures in tests/fixtures/. No real holding goes in.
-BASE has swing lows near 505 and 545. ADD_CLOSE is in an add zone. TRADE_CLOSE gives a trade with a new entry.
-"""
+"""A mock run for the report preview: made-up stocks from the Mastercard fixtures that show each action and card."""
 
 import json
 from dataclasses import dataclass, field

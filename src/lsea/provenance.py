@@ -1,10 +1,4 @@
-"""Provenance check (plan D4): each number in the agent text comes from the engine files or a cited source.
-
-A number matches an engine value, also in display form: percent, billions, or 1 - ratio.
-It also matches a cited claim in the same base unit: "$80.9 billion" matches "80,922 million".
-The bear text can also use the inputs.json sources. Other numbers are "unmatched".
-The tolerance follows the shown decimals: "13%" matches 0.125 to 0.135. SMALL_COUNT is [inferred].
-"""
+"""Provenance check (plan D4): each number in the agent text comes from the engine files or a cited source."""
 
 import json
 import re
@@ -105,7 +99,13 @@ def _claims(data: dict) -> list[str]:
 
 
 def check(folder: Path) -> list[Finding]:
-    """Check the agent files in one stock folder. A missing engine or agent file is skipped."""
+    """Check the agent files in one stock folder. A missing engine or agent file is skipped.
+
+    A number matches an engine value, also in display form: percent, billions, or 1 - ratio.
+    It also matches a cited claim in the same base unit: "$80.9 billion" matches "80,922 million".
+    The bear text can also use the inputs.json sources. Other numbers are "unmatched".
+    The tolerance follows the shown decimals: "13%" matches 0.125 to 0.135.
+    """
     engine = [n for f in ENGINE_FILES if (folder / f).exists() for n in _numbers(json.loads((folder / f).read_text()))]
     findings = []
     claims: list[str] = []

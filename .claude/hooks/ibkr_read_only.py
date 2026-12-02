@@ -1,9 +1,4 @@
-"""PreToolUse hook for MCP tool calls: IBKR access is read-only. Exit code 2 blocks a call.
-
-An IBKR tool has "ibkr" or "interactive_brokers" in its name, in any case.
-The hook blocks each IBKR tool outside READ_TOOLS: the read and sign-in tools of the project `ibkr` server.
-It also blocks each claude.ai IBKR connector tool (that connector has order tools) and each input that it cannot read.
-"""
+"""PreToolUse hook for MCP calls: IBKR access is read-only. Exit code 2 blocks each IBKR tool outside READ_TOOLS."""
 
 import json
 import sys

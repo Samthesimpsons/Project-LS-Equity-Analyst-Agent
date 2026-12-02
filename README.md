@@ -159,4 +159,5 @@ poe dev-html               # report preview with mock data on 127.0.0.1
 | `src/lsea/pipeline.py` | Engine steps that the CLI and the daily refresh share |
 | `scripts/refresh_task.sh` | Windows Task Scheduler task for the daily refresh |
 | `docs/plans/portfolio-review-workflow-plan.md` | Plan, decisions, and phase results |
+| `docs/engine-sources.md` | Source of each engine value, or `[inferred]` |
 | `docs/` (other folders) | Method notes and source transcripts |
