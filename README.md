@@ -29,7 +29,7 @@ The workflow never trades. It is decision support, not advice.
 
 - It makes `runs/<today>-refresh/` from the latest run folder that has `holdings.json` and a report.
 - It copies the holdings snapshot, and for each stock the newest agent files (`inputs.json`, `bear.json`). These can come from a later `/stock-deep-dive`.
-- It downloads new prices and SEC data, computes the engine files, and writes the report and the journal.
+- It downloads new prices and SEC data, computes the engine files, and writes the report (`runs/report/refresh/<date>.html`) and the journal.
 - The report header shows the date of the analyst view. The agent text keeps the numbers of that day.
 - If a run of today exists, it does nothing.
 
@@ -74,12 +74,13 @@ Each stock uses 2 agents. A run with 5 stocks takes about 15 minutes.
 
 ```
 runs/
-├── report/<run>.html  the report of each run, for example 2026-12-02-refresh.html
-├── <run>/             the data of each run: <date> or <date>-refresh
-│   ├── holdings.json  IBKR snapshot
-│   └── <TICKER>/      one folder per stock
-├── journal.csv        one row per stock per run, for a later test of the levels
-└── refresh.log        the output of the daily refresh task
+├── report/<date>.html          the report of a full run
+├── report/refresh/<date>.html  the report of a daily refresh
+├── <run>/                      the data of each run: <date> or <date>-refresh
+│   ├── holdings.json           IBKR snapshot
+│   └── <TICKER>/               one folder per stock
+├── journal.csv                 one row per stock per run, for a later test of the levels
+└── refresh.log                 the output of the daily refresh task
 ```
 
 The refresh and the "what changed" section read the run folders. Keep at least the newest one.

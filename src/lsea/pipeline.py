@@ -15,13 +15,12 @@ from lsea.data.fundamentals import load_fundamentals
 from lsea.data.prices import load_prices
 from lsea.levels import LevelPlan, plan_levels
 from lsea.quality import QualityReport, assess
-from lsea.report import REFUSED, Card, changes, load_run, render, write_journal
+from lsea.report import REFUSED, Card, changes, load_run, render, report_path, write_journal
 from lsea.valuation import ValuationInputError
 
 BENCHMARK = "SPY"
 RUN_NAME = re.compile(r"(?P<day>\d{4}-\d{2}-\d{2})(?P<refresh>-refresh)?")
 AGENT_FILES = ("inputs.json", "bear.json")
-REPORTS = "report"
 
 
 def quality_report(ticker: str, refresh: bool = False) -> QualityReport:
@@ -46,18 +45,13 @@ def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, 
     )
 
 
-def report_path(run: Path) -> Path:
-    """The report of a run folder: runs/report/<run name>.html."""
-    return run.parent / REPORTS / f"{run.name}.html"
-
-
 def write_report(run: Path, previous: Path | None) -> tuple[list[Card], list[str] | None]:
     """Write the report of run and update the journal next to the run folders. Return the cards and the changes."""
     old = load_run(previous)[1] if previous else None
     snap, cards = load_run(run, previous=old)
     diff = changes(cards, old) if old is not None else None
     path = report_path(run)
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render(run, snap, cards, diff))
     write_journal(run.parent / "journal.csv", run, cards)
     return cards, diff

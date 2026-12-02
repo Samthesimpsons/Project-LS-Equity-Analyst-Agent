@@ -16,6 +16,7 @@ from lsea.quality import QualityReport, Status
 
 TITLE = "Stock review"
 REFUSED = "refused.txt"
+REFRESH = "-refresh"
 FILES = {
     "fundamentals": Fundamentals,
     "quality": QualityReport,
@@ -69,6 +70,13 @@ class Card:
     @property
     def unmatched(self) -> list[Finding]:
         return [f for f in self.findings if f.status == "unmatched"]
+
+
+def report_path(run: Path) -> Path:
+    """The report of a run folder: runs/report/<date>.html, or runs/report/refresh/<date>.html for a refresh."""
+    if run.name.endswith(REFRESH):
+        return run.parent / "report" / "refresh" / f"{run.name.removesuffix(REFRESH)}.html"
+    return run.parent / "report" / f"{run.name}.html"
 
 
 def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSnapshot | None, list[Card]]:
@@ -356,7 +364,7 @@ def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, an
         facts["Added stocks"] = str(added)
     return (
         '<header class="top"><div class="wrap top-in"><div>'
-        f'<p class="crumb">runs/report/{e(run.name)}.html</p><h1>{TITLE}</h1>'
+        f'<p class="crumb">runs/{e(report_path(run).relative_to(run.parent).as_posix())}</p><h1>{TITLE}</h1>'
         + table(list(facts), [list(facts.values())], "facts")
         + '<p class="meta">ETFs and non-US stocks are not analyzed. Decision support only: the workflow never trades.</p>'
         '</div><button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'

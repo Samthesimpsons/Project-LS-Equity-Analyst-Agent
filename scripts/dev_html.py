@@ -9,7 +9,7 @@ import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from lsea.pipeline import report_path
+from lsea.report import report_path
 
 ROOT = Path(__file__).resolve().parent.parent
 WATCH = [ROOT / "src" / "lsea", ROOT / "scripts", ROOT / "tests" / "fixtures"]
