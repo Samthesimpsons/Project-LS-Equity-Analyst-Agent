@@ -13,7 +13,7 @@ from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapsho
 from lsea.data.cache import DataError
 from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
-from lsea.pipeline import level_plan, quality_report, refresh_run, write_report
+from lsea.pipeline import level_plan, quality_report, refresh_run, report_path, write_report
 from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
 from lsea.report import summary_text
 from lsea.valuation import ValuationInputError
@@ -46,7 +46,9 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("validate", help="Validate an agent file: analyst inputs or a bear case.")
     v.add_argument("kind", choices=["inputs", "bear"])
     v.add_argument("path", type=Path)
-    rp = sub.add_parser("report", help="Write report.html for a run folder and update the journal (plan P8).")
+    rp = sub.add_parser(
+        "report", help="Write runs/report/<run>.html for a run folder and update the journal (plan P8)."
+    )
     rp.add_argument("run", type=Path, help="A run folder, for example runs/2026-11-29.")
     rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
     sub.add_parser(
@@ -98,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 run, previous = args.run, args.previous
             cards, diff = write_report(run, previous)
-            print(f"OK: {run / 'report.html'}: {len(cards)} stock cards; journal {run.parent / 'journal.csv'}")
+            print(f"OK: {report_path(run)}: {len(cards)} stock cards; journal {run.parent / 'journal.csv'}")
             print(summary_text(cards))
             if diff is not None:
                 print("WHAT CHANGED SINCE " + previous.name)

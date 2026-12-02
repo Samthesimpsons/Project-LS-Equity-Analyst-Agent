@@ -342,9 +342,9 @@ def test_the_journal_replaces_the_rows_of_the_same_run(tmp_path):
 def test_cli_report_writes_the_same_file_twice(tmp_path, capsys):
     run = make_run(tmp_path)
     assert main(["report", str(run)]) == 0
-    first = (run / "report.html").read_text(), (tmp_path / "journal.csv").read_text()
+    first = (tmp_path / f"report/{run.name}.html").read_text(), (tmp_path / "journal.csv").read_text()
     assert main(["report", str(run)]) == 0
-    assert ((run / "report.html").read_text(), (tmp_path / "journal.csv").read_text()) == first
+    assert ((tmp_path / f"report/{run.name}.html").read_text(), (tmp_path / "journal.csv").read_text()) == first
     out = capsys.readouterr().out
     assert "3 stock cards" in out
     ma = next(line for line in out.splitlines() if line.startswith("MA "))

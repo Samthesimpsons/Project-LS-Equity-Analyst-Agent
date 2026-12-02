@@ -356,7 +356,7 @@ def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, an
         facts["Added stocks"] = str(added)
     return (
         '<header class="top"><div class="wrap top-in"><div>'
-        f'<p class="crumb">runs/{e(run.name)}/report.html</p><h1>{TITLE}</h1>'
+        f'<p class="crumb">runs/report/{e(run.name)}.html</p><h1>{TITLE}</h1>'
         + table(list(facts), [list(facts.values())], "facts")
         + '<p class="meta">ETFs and non-US stocks are not analyzed. Decision support only: the workflow never trades.</p>'
         '</div><button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'

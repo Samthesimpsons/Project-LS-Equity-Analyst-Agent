@@ -27,7 +27,7 @@ The workflow never trades. It is decision support, not advice.
 
 `uv run lsea refresh` updates the latest run with new data. It uses no agent, no IBKR access, and no Claude tokens.
 
-- It makes `runs/<today>-refresh/` from the latest run folder that has `holdings.json` and `report.html`.
+- It makes `runs/<today>-refresh/` from the latest run folder that has `holdings.json` and a report.
 - It copies the holdings snapshot, and for each stock the newest agent files (`inputs.json`, `bear.json`). These can come from a later `/stock-deep-dive`.
 - It downloads new prices and SEC data, computes the engine files, and writes the report and the journal.
 - The report header shows the date of the analyst view. The agent text keeps the numbers of that day.
@@ -73,12 +73,16 @@ Each stock uses 2 agents. A run with 5 stocks takes about 15 minutes.
 ## Outputs
 
 ```
-runs/<date>/
-├── holdings.json      IBKR snapshot
-├── report.html        the report
-└── <TICKER>/          one folder per stock
-runs/journal.csv       one row per stock per run
+runs/
+├── report/<run>.html  the report of each run, for example 2026-12-02-refresh.html
+├── <run>/             the data of each run: <date> or <date>-refresh
+│   ├── holdings.json  IBKR snapshot
+│   └── <TICKER>/      one folder per stock
+├── journal.csv        one row per stock per run, for a later test of the levels
+└── refresh.log        the output of the daily refresh task
 ```
+
+The refresh and the "what changed" section read the run folders. Keep at least the newest one.
 
 | File in `<TICKER>/` | Written by | Content |
 |---|---|---|
@@ -90,7 +94,7 @@ runs/journal.csv       one row per stock per run
 | `bear.json` | red team | Verdict, summary, and points with severity and sources |
 | `refused.txt` | skill | The reason that the engine cannot analyze the stock |
 
-`report.html` is one offline file with no external resources. It contains:
+The report is one offline file with no external resources. It contains:
 
 - A grid of stock tiles, holdings first, then added stocks. Each tile has a value ruler. The ruler shows the price, the IV range, the base value, the add zones, and the trade levels.
 - A toolbar that filters the tiles by action, role, and text, and sorts them by action, ticker, or price ÷ IV.
@@ -107,7 +111,7 @@ Without JavaScript, the report shows all the details in one column. The claude.a
 - The open page reloads when a file in `src/lsea/`, `scripts/`, or `tests/fixtures/` changes.
 - `--port N` sets the first port to try (default 8000). A busy port moves to the next one.
 
-The preview never writes `report.html` or the journal.
+The preview never writes a report or the journal.
 
 ## Actions
 

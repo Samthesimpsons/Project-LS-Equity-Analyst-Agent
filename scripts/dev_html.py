@@ -1,4 +1,4 @@
-"""Serve a live preview of the report on 127.0.0.1. It never writes report.html or the journal."""
+"""Serve a live preview of the report on 127.0.0.1. It never writes a report or the journal."""
 
 import argparse
 import html
@@ -8,6 +8,8 @@ import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from lsea.pipeline import report_path
 
 ROOT = Path(__file__).resolve().parent.parent
 WATCH = [ROOT / "src" / "lsea", ROOT / "scripts", ROOT / "tests" / "fixtures"]
@@ -26,10 +28,8 @@ RELOAD = """<script>(() => {
 
 
 def previous_run(run: Path) -> Path | None:
-    """The latest earlier runs/<date>/ folder with a report.html, as in step 9 of /portfolio-review."""
-    earlier = [
-        d for d in run.parent.iterdir() if DATED.match(d.name) and d.name < run.name and (d / "report.html").exists()
-    ]
+    """The latest earlier runs/<date>/ folder with a report, as in step 10 of /portfolio-review."""
+    earlier = [d for d in run.parent.iterdir() if DATED.match(d.name) and d.name < run.name and report_path(d).exists()]
     return max(earlier, default=None)
 
 

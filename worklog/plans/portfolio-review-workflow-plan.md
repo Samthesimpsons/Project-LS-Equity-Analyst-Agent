@@ -101,7 +101,7 @@ src/lsea/                       # Python package (uv)
   broker.py  data/  quality.py  valuation.py  levels.py  portfolio.py  report/  journal.py
 config/rules.toml               # all thresholds (debt gates, margin of safety, caps). No personal data.
 tests/                          # golden tests, synthetic support tests, schema tests
-runs/                           # GITIGNORED: <date>/holdings.json, analysis/*.json, report.html, journal
+runs/                           # GITIGNORED: <run>/holdings.json, <run>/<TICKER>/*.json, report/<run>.html, journal
 ```
 
 ### 3.3 Components
@@ -140,7 +140,7 @@ Replaced by decision 16 (2026-11-29): the user adds stocks by ticker or company 
 
 ### 3.6 Report v1
 
-The report has these sections: action summary, portfolio dashboard, one card for each holding, added stocks (decision 16), method and assumptions, and a disclaimer. The output is `runs/<date>/report.html`. When you ask on a run, the workflow publishes it as a private claude.ai page.
+The report has these sections: action summary, portfolio dashboard, one card for each holding, added stocks (decision 16), method and assumptions, and a disclaimer. The output is `runs/report/<run>.html`. When you ask on a run, the workflow publishes it as a private claude.ai page.
 
 ---
 
@@ -329,7 +329,7 @@ Decision 15 (2026-11-29): the screen no longer filters on the debt gates. Rerun 
 | # | Decision | Status (2026-11-28) |
 |---|---|---|
 | 1 | IBKR access | **Decided:** the official IBKR connector. It works in Claude Chat now. P0 connects it to Claude Code. |
-| 2 | Report location | **Decided:** a private claude.ai page, published on request. The code first writes `runs/<date>/report.html` (git ignores it), because a publish needs a local file. |
+| 2 | Report location | **Decided:** a private claude.ai page, published on request. The code first writes `runs/<date>/report.html` (git ignores it), because a publish needs a local file. Update 2026-12-02: all reports are in one folder, `runs/report/<run>.html`. |
 | 3 | Data budget | **Decided:** free sources only: IBKR connector, SEC EDGAR, yfinance. |
 | 4 | Short side | **Decided:** none. The portfolio is long-only, always. |
 | 5 | SEC User-Agent | **Decided:** the user supplied a name and an email. They are in `.env`, which git ignores. |

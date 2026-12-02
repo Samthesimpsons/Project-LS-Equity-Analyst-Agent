@@ -21,6 +21,7 @@ from lsea.valuation import ValuationInputError
 BENCHMARK = "SPY"
 RUN_NAME = re.compile(r"(?P<day>\d{4}-\d{2}-\d{2})(?P<refresh>-refresh)?")
 AGENT_FILES = ("inputs.json", "bear.json")
+REPORTS = "report"
 
 
 def quality_report(ticker: str, refresh: bool = False) -> QualityReport:
@@ -45,12 +46,19 @@ def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, 
     )
 
 
+def report_path(run: Path) -> Path:
+    """The report of a run folder: runs/report/<run name>.html."""
+    return run.parent / REPORTS / f"{run.name}.html"
+
+
 def write_report(run: Path, previous: Path | None) -> tuple[list[Card], list[str] | None]:
-    """Write run/report.html and update the journal next to the run folders. Return the cards and the changes."""
+    """Write the report of run and update the journal next to the run folders. Return the cards and the changes."""
     old = load_run(previous)[1] if previous else None
     snap, cards = load_run(run, previous=old)
     diff = changes(cards, old) if old is not None else None
-    (run / "report.html").write_text(render(run, snap, cards, diff))
+    path = report_path(run)
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(render(run, snap, cards, diff))
     write_journal(run.parent / "journal.csv", run, cards)
     return cards, diff
 
@@ -62,8 +70,8 @@ def _run_folders(runs: Path) -> list[Path]:
 
 
 def latest_run(runs: Path) -> Path | None:
-    """The newest run folder with holdings.json and report.html."""
-    done = [f for f in _run_folders(runs) if (f / "holdings.json").exists() and (f / "report.html").exists()]
+    """The newest run folder with holdings.json and a report."""
+    done = [f for f in _run_folders(runs) if (f / "holdings.json").exists() and report_path(f).exists()]
     return done[-1] if done else None
 
 
@@ -77,11 +85,11 @@ def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
 
     Copy holdings.json of the latest run and the newest agent files of each stock. Use no agent and no IBKR access.
     Return None when the latest run is from today. The caller writes the report.
-    Raise DataError when no run is complete or all stocks fail. The next refresh replaces a folder without report.html.
+    Raise DataError when no run is complete or all stocks fail. The next refresh replaces a folder without a report.
     """
     source = latest_run(runs) if runs.is_dir() else None
     if source is None:
-        raise DataError(f"No folder in {runs}/ has holdings.json and report.html. Run /portfolio-review first.")
+        raise DataError(f"No folder in {runs}/ has holdings.json and a report. Run /portfolio-review first.")
     if source.name.startswith(today.isoformat()):
         return None
     load_prices(BENCHMARK, refresh=True)  # one download; the stocks then read it from the cache

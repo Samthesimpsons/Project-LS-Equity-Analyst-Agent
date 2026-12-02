@@ -79,24 +79,25 @@ def test_refresh_copies_the_snapshot_and_agent_files_and_computes_the_engine_fil
     assert LevelPlan.model_validate_json((new / "MA/levels.json").read_text()).close == old_close + NEW
     assert ("fundamentals", "MA", True) in fake_data and ("prices", "SPY", True) in fake_data
     assert "ZZZ" not in {ticker for _, ticker, _ in fake_data}
-    page = (new / "report.html").read_text()
+    page = (runs / f"report/{TODAY}-refresh.html").read_text()
     assert f"<td>{TODAY}-refresh</td><td>2026-08-21</td><td>2026-11-29</td>" in page
     assert f"{TODAY}-refresh,MA," in (runs / "journal.csv").read_text()
     out = capsys.readouterr().out
-    assert f"OK: runs/{TODAY}-refresh/report.html: 3 stock cards" in out
+    assert f"OK: runs/report/{TODAY}-refresh.html: 3 stock cards" in out
     assert "WHAT CHANGED SINCE 2026-11-29" in out
 
 
 def test_a_second_refresh_on_the_same_day_changes_nothing(runs, fake_data, capsys):
     assert main(["refresh"]) == 0
-    report = (runs / f"{TODAY}-refresh/report.html").read_text()
+    report = (runs / f"report/{TODAY}-refresh.html").read_text()
     assert main(["refresh"]) == 0
     assert "Up to date" in capsys.readouterr().out
-    assert (runs / f"{TODAY}-refresh/report.html").read_text() == report
+    assert (runs / f"report/{TODAY}-refresh.html").read_text() == report
 
 
 def test_no_refresh_after_a_full_run_of_today(runs, fake_data):
     (runs / "2026-11-29").rename(runs / TODAY.isoformat())
+    (runs / "report/2026-11-29.html").rename(runs / f"report/{TODAY}.html")
     assert refresh_run(runs, TODAY) is None
     assert fake_data == []
 
@@ -106,7 +107,7 @@ def test_a_refresh_folder_without_a_report_is_replaced(runs, fake_data):
     leftover.mkdir()
     (leftover / "half.json").write_text("{")
     assert main(["refresh"]) == 0
-    assert not (leftover / "half.json").exists() and (leftover / "report.html").exists()
+    assert not (leftover / "half.json").exists() and (runs / f"report/{TODAY}-refresh.html").exists()
 
 
 def test_when_every_stock_fails_no_folder_is_left(runs, fake_data, capsys):
@@ -135,11 +136,12 @@ def test_a_failed_stock_keeps_its_agent_files_and_the_next_refresh_tries_again(r
 
 
 def test_the_latest_run_is_a_full_run_before_a_refresh_of_the_same_day(tmp_path):
+    (tmp_path / "report").mkdir()
     for name in ("2026-11-29", "2026-11-30-refresh", "2026-11-30", "eval-2026-12-01", "2026-12-02"):
         (tmp_path / name).mkdir()
-        if name != "2026-12-02":  # no report: not a finished run
-            for file in ("holdings.json", "report.html"):
-                (tmp_path / name / file).write_text("")
+        (tmp_path / name / "holdings.json").write_text("")
+        if name != "2026-12-02":
+            (tmp_path / "report" / f"{name}.html").write_text("")
     assert latest_run(tmp_path) == tmp_path / "2026-11-30"
 
 
