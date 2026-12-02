@@ -120,7 +120,9 @@ def check(folder: Path) -> list[Finding]:
                 s = SCALE.get(unit, 1.0)
                 if _in(value, tolerance, unit, engine):
                     status = "matched"
-                elif any(abs(raw - value) <= tolerance or abs(base - value * s) <= tolerance * s for raw, base in cited):
+                elif any(
+                    abs(raw - value) <= tolerance or abs(base - value * s) <= tolerance * s for raw, base in cited
+                ):
                     status = "cited"
                 else:
                     status = "unmatched"

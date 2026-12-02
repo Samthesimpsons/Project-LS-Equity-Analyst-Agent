@@ -28,9 +28,7 @@ def test_mastercard_analysis_reproduces_the_three_screen_values():
 
 
 def test_temporary_capex_uses_normalized_fcf_not_reported_fcf():
-    fund = Fundamentals.model_validate(
-        MA_FUND | {"fcf": 400, "ocf": 1000, "capex_history": [100, 100, 100, 100, 600]}
-    )
+    fund = Fundamentals.model_validate(MA_FUND | {"fcf": 400, "ocf": 1000, "capex_history": [100, 100, 100, 100, 600]})
     temporary = analyze(fund, inputs(business_type="temporary_capex"))
     with_800 = analyze(Fundamentals.model_validate(MA_FUND | {"fcf": 800}), inputs())
     assert temporary.base == pytest.approx(with_800.base)
@@ -52,12 +50,20 @@ def test_mastercard_analysis_has_grid_reverse_dcf_and_missing_secondary_data():
     assert round(result.sensitivity["values"][2][2], 2) == 607.17
     assert result.implied_growth == pytest.approx(0.1329, abs=0.0001)
     assert {v.method for v in result.secondary} == {
-        Method.MEAN_PE, Method.MEAN_PS, Method.MEAN_PB, Method.NORMALIZED_PE, Method.PEG}
+        Method.MEAN_PE,
+        Method.MEAN_PS,
+        Method.MEAN_PB,
+        Method.NORMALIZED_PE,
+        Method.PEG,
+    }
     assert all(v.value is None and "missing" in v.note for v in result.secondary)
 
 
-CYCLE = {"margin_history": [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50],
-         "pe_history": [10, 12, -5, 14, 16, 18, 20, 22, 24, 100], "sales_per_share": 50.0}
+CYCLE = {
+    "margin_history": [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50],
+    "pe_history": [10, 12, -5, 14, 16, 18, 20, 22, 24, 100],
+    "sales_per_share": 50.0,
+}
 CYCLICAL = {"business_type": "cyclical", "primary_method": "Normalized P/E", "discount_rate": None}
 
 
@@ -76,8 +82,10 @@ def test_a_cyclical_gets_the_normalized_pe_range_and_a_note():
     result = analyze(Fundamentals.model_validate(MA_FUND | CYCLE), inputs(**CYCLICAL))
     assert (result.bear, result.base, result.bull) == pytest.approx((146.25, 247.5, 348.75))
     assert result.implied_growth is None and result.sensitivity is None
-    assert any("median net margin 27.5% of 10 years" in n and "median P/E 18.0" in n
-               and "latest net margin is 50.0%" in n for n in result.notes)
+    assert any(
+        "median net margin 27.5% of 10 years" in n and "median P/E 18.0" in n and "latest net margin is 50.0%" in n
+        for n in result.notes
+    )
     assert Method.NORMALIZED_PE not in {v.method for v in result.secondary}
 
 
@@ -138,9 +146,7 @@ def test_relative_method_and_outside_method_take_no_discount_rate():
 
 
 def test_relative_method_range_uses_lowest_mean_and_highest_multiple():
-    fund = Fundamentals.model_validate(
-        MA_FUND | {"book_per_share": 10.0, "pb_history": [9.0, 1.0, 1.2, 1.4, 1.3, 1.1]}
-    )
+    fund = Fundamentals.model_validate(MA_FUND | {"book_per_share": 10.0, "pb_history": [9.0, 1.0, 1.2, 1.4, 1.3, 1.1]})
     bank = inputs(business_type="bank", primary_method="Mean P/B", discount_rate=None, bear=None, base=None, bull=None)
     result = analyze(fund, bank)
     assert (result.bear, result.base, result.bull) == pytest.approx((10.0, 12.0, 14.0))
@@ -150,7 +156,9 @@ def test_relative_method_range_uses_lowest_mean_and_highest_multiple():
 def test_outside_method_gives_no_value():
     result = analyze(
         Fundamentals.model_validate(MA_FUND),
-        inputs(business_type="outside_method", primary_method=None, discount_rate=None, bear=None, base=None, bull=None),
+        inputs(
+            business_type="outside_method", primary_method=None, discount_rate=None, bear=None, base=None, bull=None
+        ),
     )
     assert result.base is None and result.price_to_value is None
 
@@ -166,9 +174,7 @@ def test_analysis_rejects_a_ticker_mismatch():
         pytest.param({"business_type": "bank"}, id="bank-cannot-use-dfcf"),
         pytest.param({"business_type": "outside_method"}, id="outside-method-needs-null-method"),
         pytest.param({"bear": None}, id="discounted-method-needs-scenarios"),
-        pytest.param(
-            {"bear": {"stage1": 0.1565, "stage2": 0.13, "stage3": 0.04}}, id="bear-above-base"
-        ),
+        pytest.param({"bear": {"stage1": 0.1565, "stage2": 0.13, "stage3": 0.04}}, id="bear-above-base"),
         pytest.param({"kill_criteria": []}, id="needs-kill-criteria"),
         pytest.param({"sources": []}, id="needs-sources"),
         pytest.param({"intrinsic_value": 700.0}, id="agent-cannot-add-a-number-field"),
@@ -194,12 +200,39 @@ def snapshot(**changes) -> dict:
         "gross_position_value": 3900.0,
         "fx_to_base": {"USD": 1.3},
         "positions": [
-            {"contract_id": 1, "symbol": "AAA", "kind": "us_stock", "quantity": 10, "currency": "USD",
-             "market_price": 100.0, "market_value": 1000.0, "average_price": 90.0, "unrealized_pnl": 100.0},
-            {"contract_id": 2, "symbol": "BBB", "kind": "index_etf", "quantity": 20, "currency": "USD",
-             "market_price": 50.0, "market_value": 1000.0, "average_price": 55.0, "unrealized_pnl": -100.0},
-            {"contract_id": 3, "symbol": "CCC", "kind": "sg_stock", "quantity": 100, "currency": "SGD",
-             "market_price": 13.0, "market_value": 1300.0, "average_price": 12.0, "unrealized_pnl": 100.0},
+            {
+                "contract_id": 1,
+                "symbol": "AAA",
+                "kind": "us_stock",
+                "quantity": 10,
+                "currency": "USD",
+                "market_price": 100.0,
+                "market_value": 1000.0,
+                "average_price": 90.0,
+                "unrealized_pnl": 100.0,
+            },
+            {
+                "contract_id": 2,
+                "symbol": "BBB",
+                "kind": "index_etf",
+                "quantity": 20,
+                "currency": "USD",
+                "market_price": 50.0,
+                "market_value": 1000.0,
+                "average_price": 55.0,
+                "unrealized_pnl": -100.0,
+            },
+            {
+                "contract_id": 3,
+                "symbol": "CCC",
+                "kind": "sg_stock",
+                "quantity": 100,
+                "currency": "SGD",
+                "market_price": 13.0,
+                "market_value": 1300.0,
+                "average_price": 12.0,
+                "unrealized_pnl": 100.0,
+            },
         ],
     }
     return data | changes
@@ -228,32 +261,65 @@ def test_snapshot_rejects_a_total_that_does_not_match_the_broker():
 
 
 def test_cli_analyze_prints_a_valid_stock_analysis(capsys):
-    code = main(["analyze", "--fundamentals", str(FIXTURES / "ma_fundamentals.json"),
-                 "--inputs", str(FIXTURES / "ma_inputs.json")])
+    code = main(
+        [
+            "analyze",
+            "--fundamentals",
+            str(FIXTURES / "ma_fundamentals.json"),
+            "--inputs",
+            str(FIXTURES / "ma_inputs.json"),
+        ]
+    )
     assert code == 0
     result = StockAnalysis.model_validate_json(capsys.readouterr().out)
     assert round(result.base, 2) == 607.17
 
 
 def test_cli_analyze_discount_rate_override_changes_only_the_rate(tmp_path, capsys):
-    args = ["analyze", "--fundamentals", str(FIXTURES / "ma_fundamentals.json"),
-            "--inputs", str(FIXTURES / "ma_inputs.json")]
+    args = [
+        "analyze",
+        "--fundamentals",
+        str(FIXTURES / "ma_fundamentals.json"),
+        "--inputs",
+        str(FIXTURES / "ma_inputs.json"),
+    ]
     assert main([*args, "--discount-rate", "0.0679"]) == 0
     result = StockAnalysis.model_validate_json(capsys.readouterr().out)
     assert result.inputs.discount_rate == 0.0679 and round(result.bull, 2) == 644.65
     assert result.inputs.base == AnalystInputs.model_validate(MA_INPUTS).base
     bank = tmp_path / "bank.json"
-    bank.write_text(json.dumps(MA_INPUTS | {"business_type": "bank", "primary_method": "Mean P/B",
-                                            "discount_rate": None, "bear": None, "base": None, "bull": None}))
+    bank.write_text(
+        json.dumps(
+            MA_INPUTS
+            | {
+                "business_type": "bank",
+                "primary_method": "Mean P/B",
+                "discount_rate": None,
+                "bear": None,
+                "base": None,
+                "bull": None,
+            }
+        )
+    )
     assert main(["analyze", "--fundamentals", args[2], "--inputs", str(bank), "--discount-rate", "0.08"]) == 1
     assert "uses no discount rate" in capsys.readouterr().err
 
 
 def test_cli_us_stocks_lists_only_us_stocks_with_cost_and_ticker(tmp_path, capsys):
     data = snapshot()
-    data["positions"].append({"contract_id": 4, "symbol": "BRK B", "kind": "us_stock", "quantity": 1, "currency": "USD",
-                              "market_price": 500.0, "market_value": 500.0, "average_price": 450.0,
-                              "unrealized_pnl": 50.0})
+    data["positions"].append(
+        {
+            "contract_id": 4,
+            "symbol": "BRK B",
+            "kind": "us_stock",
+            "quantity": 1,
+            "currency": "USD",
+            "market_price": 500.0,
+            "market_value": 500.0,
+            "average_price": 450.0,
+            "unrealized_pnl": 50.0,
+        }
+    )
     data["gross_position_value"] = 3900.0 + 500.0 * 1.3
     path_ = tmp_path / "holdings.json"
     path_.write_text(json.dumps(data))

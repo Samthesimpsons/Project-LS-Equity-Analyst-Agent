@@ -19,20 +19,36 @@ def call(tool: str) -> int:
     return run(json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {}}))
 
 
-@pytest.mark.parametrize("tool", [
-    "mcp__ibkr__get_account_summary", "mcp__ibkr__get_account_positions", "mcp__ibkr__get_price_snapshot",
-    "mcp__ibkr__search_contracts", "mcp__ibkr__authenticate", "mcp__ibkr__complete_authentication",
-])
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "mcp__ibkr__get_account_summary",
+        "mcp__ibkr__get_account_positions",
+        "mcp__ibkr__get_price_snapshot",
+        "mcp__ibkr__search_contracts",
+        "mcp__ibkr__authenticate",
+        "mcp__ibkr__complete_authentication",
+    ],
+)
 def test_the_read_tools_of_the_project_server_run(tool):
     assert call(tool) == 0
 
 
-@pytest.mark.parametrize("tool", [
-    "mcp__ibkr__create_order_instruction", "mcp__ibkr__delete_order_instruction", "mcp__ibkr__create_alert",
-    "mcp__ibkr__edit_watchlist", "mcp__ibkr__set_alert_status", "mcp__ibkr__provide_customer_feedback",
-    "mcp__ibkr__place_order", "mcp__ibkr__transfer_funds",
-    "mcp__IBKR__get_account_summary", "mcp__ibkr_2__get_account_summary",
-])
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "mcp__ibkr__create_order_instruction",
+        "mcp__ibkr__delete_order_instruction",
+        "mcp__ibkr__create_alert",
+        "mcp__ibkr__edit_watchlist",
+        "mcp__ibkr__set_alert_status",
+        "mcp__ibkr__provide_customer_feedback",
+        "mcp__ibkr__place_order",
+        "mcp__ibkr__transfer_funds",
+        "mcp__IBKR__get_account_summary",
+        "mcp__ibkr_2__get_account_summary",
+    ],
+)
 def test_every_other_tool_of_an_ibkr_server_is_blocked(tool):
     assert call(tool) == 2
 

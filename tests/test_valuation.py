@@ -116,8 +116,13 @@ def test_normalized_pe_uses_the_median_margin_and_the_median_positive_pe():
     assert rng.base.value == pytest.approx(0.275 * 50 * 18)
     assert rng.bear.value == pytest.approx(0.1625 * 50 * 18)
     assert rng.bull.value == pytest.approx(0.3875 * 50 * 18)
-    assert rng.base.inputs == {"margin": pytest.approx(0.275), "pe": 18, "years": 10, "pe_years": 9,
-                               "sales_per_share": 50.0}
+    assert rng.base.inputs == {
+        "margin": pytest.approx(0.275),
+        "pe": 18,
+        "years": 10,
+        "pe_years": 9,
+        "sales_per_share": 50.0,
+    }
 
 
 def test_normalized_pe_uses_the_last_10_years_only():
@@ -129,8 +134,7 @@ def test_normalized_pe_uses_the_last_10_years_only():
     [
         pytest.param(MARGINS[:6], PE, "7 years", id="six-margin-years"),
         pytest.param(MARGINS, [10, 12, 14, 16, -1, -1, -1, -1, -1, -1], "5 positive", id="four-positive-pe"),
-        pytest.param([-0.2, -0.1, -0.05, 0.01, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], PE, "mean P/B",
-                     id="three-loss-years"),
+        pytest.param([-0.2, -0.1, -0.05, 0.01, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], PE, "mean P/B", id="three-loss-years"),
     ],
 )
 def test_normalized_pe_needs_a_cycle_of_data_and_profits(margins, pe, message):

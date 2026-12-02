@@ -40,8 +40,7 @@ SMA_DAYS = (50, 150, 200)
 MOS_WIDE = 0.15
 MOS_OTHER = 0.30
 CYCLICAL_MOS = (
-    "cyclical: the margin of safety is 30% for any moat, because the cycle can cut the earnings "
-    "(plan decision 17)"
+    "cyclical: the margin of safety is 30% for any moat, because the cycle can cut the earnings (plan decision 17)"
 )
 TRANCHE = 1 / 3
 MAX_ADD_ZONES = 3
@@ -75,7 +74,7 @@ TRADE = (
 NO_ZONE = (
     f"No intact support zone lies below the close, so the stop is {VOLATILITY_STOP_ATR:g} x ATR below the close: "
     "the widest stop that the trade rules allow (report line 193). It is no new entry: Khoo does not buy "
-    "without support, because \"cheap can get cheaper\" (report line 48)."
+    'without support, because "cheap can get cheaper" (report line 48).'
 )
 
 
@@ -270,8 +269,7 @@ def _pivot_lows(bars: Sequence[Bar], k: int) -> list[int]:
     """Indices of confirmed pivot lows: the low is below the k lows before it and not above the k lows after it."""
     lows = [b.low for b in bars]
     return [
-        i for i in range(k, len(lows) - k)
-        if lows[i] < min(lows[i - k:i]) and lows[i] <= min(lows[i + 1:i + k + 1])
+        i for i in range(k, len(lows) - k) if lows[i] < min(lows[i - k : i]) and lows[i] <= min(lows[i + 1 : i + k + 1])
     ]
 
 
@@ -279,8 +277,9 @@ def _pivot_highs(bars: Sequence[Bar], k: int) -> list[int]:
     """Indices of confirmed pivot highs: the mirror of _pivot_lows."""
     highs = [b.high for b in bars]
     return [
-        i for i in range(k, len(highs) - k)
-        if highs[i] > max(highs[i - k:i]) and highs[i] >= max(highs[i + 1:i + k + 1])
+        i
+        for i in range(k, len(highs) - k)
+        if highs[i] > max(highs[i - k : i]) and highs[i] >= max(highs[i + 1 : i + k + 1])
     ]
 
 
@@ -314,7 +313,7 @@ def _zone(cut: list[Bar], group: list[int], atr: float, major: set[int]) -> Zone
         touches=[cut[i].day for i in group],
         major_touches=sum(i in major for i in group),
         score=sum(math.exp(-(last - i) / DECAY_DAYS) for i in group),
-        broken_on=_break(cut[group[-1] + 1:], bottom, atr),
+        broken_on=_break(cut[group[-1] + 1 :], bottom, atr),
     )
 
 
@@ -448,8 +447,11 @@ def plan_levels(
         if cyclical:
             notes.append(CYCLICAL_MOS)
         value = ValueLevels(
-            base=analysis.base, bull=analysis.bull, moat=analysis.inputs.moat,
-            margin_of_safety=mos, mos_price=analysis.base * (1 - mos),
+            base=analysis.base,
+            bull=analysis.bull,
+            moat=analysis.inputs.moat,
+            margin_of_safety=mos,
+            mos_price=analysis.base * (1 - mos),
         )
         add_zones, reason = _add_zones(close, zones, value, trend.clear_downtrend)
         value_exit = _value_exit(close, analysis.bull)
@@ -509,8 +511,11 @@ def _thesis_exit(history: FinancialHistory | None, inputs: AnalystInputs) -> lis
     """
     moat = inputs.moat
     flow = Concept.NET_INCOME if inputs.business_type in INCOME_TYPES else Concept.OCF
-    name, rule = ("revenue_and_net_income_fall", INCOME_FALL_RULE) if flow is Concept.NET_INCOME else (
-        "revenue_and_ocf_fall", FALL_RULE)
+    name, rule = (
+        ("revenue_and_net_income_fall", INCOME_FALL_RULE)
+        if flow is Concept.NET_INCOME
+        else ("revenue_and_ocf_fall", FALL_RULE)
+    )
     if history is None:
         code = [
             Trigger(name=n, status=TriggerStatus.UNKNOWN, rule=r, values={}, note="no FinancialHistory")
@@ -520,13 +525,18 @@ def _thesis_exit(history: FinancialHistory | None, inputs: AnalystInputs) -> lis
         code = [_falls(history, flow, name, rule), _leverage(history)]
     return code + [
         Trigger(
-            name="moat_downgrade", status=TriggerStatus.AGENT_CHECK, rule="the moat rank falls (plan line 128)",
-            values={}, note=f"needs judgment; the moat in this analysis is {moat}",
+            name="moat_downgrade",
+            status=TriggerStatus.AGENT_CHECK,
+            rule="the moat rank falls (plan line 128)",
+            values={},
+            note=f"needs judgment; the moat in this analysis is {moat}",
         ),
         Trigger(
-            name="value_trap", status=TriggerStatus.UNKNOWN,
+            name="value_trap",
+            status=TriggerStatus.UNKNOWN,
             rule="the value falls on each run, a value trap (plan line 128)",
-            values={}, note="needs the values of earlier runs (journal, plan phase P8)",
+            values={},
+            note="needs the values of earlier runs (journal, plan phase P8)",
         ),
     ]
 
@@ -553,7 +563,9 @@ def _falls(history: FinancialHistory, flow: Concept, name: str, rule: str) -> Tr
 def _leverage(history: FinancialHistory) -> Trigger:
     gate = debt_gates(history)[GateName.DEBT_TO_EBITDA]
     status = {
-        Status.FAIL: TriggerStatus.TRIGGERED, Status.PASS: TriggerStatus.CLEAR, Status.UNKNOWN: TriggerStatus.UNKNOWN,
+        Status.FAIL: TriggerStatus.TRIGGERED,
+        Status.PASS: TriggerStatus.CLEAR,
+        Status.UNKNOWN: TriggerStatus.UNKNOWN,
     }[gate.status]
     values = dict(gate.inputs) | ({"debt_to_ebitda": gate.value} if gate.value is not None else {})
     return Trigger(name="debt_to_ebitda", status=status, rule=LEVERAGE_RULE, values=values, note=gate.note)
@@ -579,7 +591,10 @@ def _review(cut: list[Bar], bench: list[Bar] | None, cost: float, held_since: da
         r = _return(cut, bench, cut[-1 - YEAR_DAYS].day, "12m") if len(cut) > YEAR_DAYS else None
     if r is None or r.relative is None:
         relative = Trigger(
-            name="relative_return", status=TriggerStatus.UNKNOWN, rule=rule, values={},
+            name="relative_return",
+            status=TriggerStatus.UNKNOWN,
+            rule=rule,
+            values={},
             note=f"needs a stock close and a benchmark close on or before the start. {REVIEW}",
         )
     else:

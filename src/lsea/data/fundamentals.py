@@ -13,11 +13,13 @@ YEARS = 10
 MILLION = 1e6
 EPS_GROWTH_YEARS = 5
 STALE_DAYS = 490
-CASH_ONLY = frozenset({
-    "us-gaap:CashAndCashEquivalentsAtCarryingValue",
-    "us-gaap:Cash",
-    "ifrs-full:CashAndCashEquivalents",
-})
+CASH_ONLY = frozenset(
+    {
+        "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+        "us-gaap:Cash",
+        "ifrs-full:CashAndCashEquivalents",
+    }
+)
 
 
 def load_fundamentals(ticker: str, refresh: bool = False) -> Fundamentals:

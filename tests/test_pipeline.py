@@ -17,8 +17,9 @@ from lsea.report import load_run
 from test_report import FIXTURES, MA_FUND, bars, make_run
 
 TODAY = date.today()
-MA_HISTORY = parse_companyfacts(json.loads((FIXTURES / "companyfacts_ma.json").read_text()), "MA",
-                                "https://data.sec.gov/test", date(2026, 11, 29))
+MA_HISTORY = parse_companyfacts(
+    json.loads((FIXTURES / "companyfacts_ma.json").read_text()), "MA", "https://data.sec.gov/test", date(2026, 11, 29)
+)
 NEW = 10.0
 
 
@@ -35,8 +36,15 @@ def fake_data(monkeypatch) -> Calls:
     def prices(symbol, refresh=False):
         calls.append(("prices", symbol, refresh))
         b = [Bar(x.day, x.open + NEW, x.high + NEW, x.low + NEW, x.close + NEW, x.volume) for x in bars()]
-        return PriceHistory(symbol=symbol.upper(), currency="USD", url="https://example.test", accessed=TODAY,
-                            closes=[(x.day, x.close) for x in b], splits=[], bars=b)
+        return PriceHistory(
+            symbol=symbol.upper(),
+            currency="USD",
+            url="https://example.test",
+            accessed=TODAY,
+            closes=[(x.day, x.close) for x in b],
+            splits=[],
+            bars=b,
+        )
 
     def fundamentals(ticker, refresh=False):
         calls.append(("fundamentals", ticker, refresh))
@@ -116,7 +124,9 @@ def test_a_failed_stock_keeps_its_agent_files_and_the_next_refresh_tries_again(r
     fake_data.fail.add("MB")
     run, _ = refresh_run(runs, TODAY)
     write_report(run, None)
-    assert (run / "MB/refused.txt").read_text() == "Refresh failed: MB: no data. Run /portfolio-review to analyze it again.\n"
+    assert (
+        run / "MB/refused.txt"
+    ).read_text() == "Refresh failed: MB: no data. Run /portfolio-review to analyze it again.\n"
     assert (run / "MB/inputs.json").exists() and (run / "MA/levels.json").exists()
     fake_data.fail.clear()
     tomorrow, source = refresh_run(runs, TODAY + timedelta(days=1))

@@ -87,9 +87,7 @@ def _discount(flow: float, growth: Growth, r: float) -> float:
     return pv
 
 
-def _per_share(
-    method: Method, pv: float, flow: float, growth: Growth, r: float, balance: Balance
-) -> Valuation:
+def _per_share(method: Method, pv: float, flow: float, growth: Growth, r: float, balance: Balance) -> Valuation:
     """Subtract debt, add cash, and divide by shares."""
     return Valuation(
         method=method,
@@ -107,9 +105,7 @@ def _per_share(
     )
 
 
-def _discounted_20(
-    method: Method, flow: float, growth: Growth, r: float, balance: Balance
-) -> Valuation:
+def _discounted_20(method: Method, flow: float, growth: Growth, r: float, balance: Balance) -> Valuation:
     _require_positive(flow=flow, discount_rate=r, shares=balance.shares)
     return _per_share(method, _discount(flow, growth, r), flow, growth, r, balance)
 
@@ -198,10 +194,17 @@ def normalized_pe(margin_history: Sequence[float], pe_history: Sequence[float], 
     multiple = statistics.median(pe)
 
     def value(margin: float) -> Valuation:
-        return Valuation(Method.NORMALIZED_PE, margin * sales_per_share * multiple, {
-            "margin": margin, "pe": multiple, "years": len(margins), "pe_years": len(pe),
-            "sales_per_share": sales_per_share,
-        })
+        return Valuation(
+            Method.NORMALIZED_PE,
+            margin * sales_per_share * multiple,
+            {
+                "margin": margin,
+                "pe": multiple,
+                "years": len(margins),
+                "pe_years": len(pe),
+                "sales_per_share": sales_per_share,
+            },
+        )
 
     return ValueRange(bear=value(low), base=value(mid), bull=value(high))
 
@@ -232,9 +235,7 @@ def normalized_fcf(ocf: float, capex_history: Sequence[float]) -> float:
     return ocf - sum(window) / len(window)
 
 
-def reverse_dcf(
-    price: float, fcf: float, r: float, stage3: float, balance: Balance
-) -> float | None:
+def reverse_dcf(price: float, fcf: float, r: float, stage3: float, balance: Balance) -> float | None:
     """Reverse DCF: the one growth rate g for years 1-10 at which dfcf20 equals the price.
 
     Years 11-20 grow at stage3. The value rises with g (FCF > 0), so bisection in IMPLIED_GROWTH_BRACKET finds g.

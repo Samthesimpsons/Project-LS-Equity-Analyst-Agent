@@ -36,7 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("quality", help="Compute debt gates, quality ranks, earnings flags, and a business type.")
     q.add_argument("ticker")
     q.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
-    lv = sub.add_parser("levels", help="Compute support zones, trend, add zones, the value exit, and exit and review triggers.")
+    lv = sub.add_parser(
+        "levels", help="Compute support zones, trend, add zones, the value exit, and exit and review triggers."
+    )
     lv.add_argument("ticker")
     lv.add_argument("--cost", type=float, help="Cost basis per share. Adds the review triggers.")
     lv.add_argument("--analysis", type=Path, help="StockAnalysis JSON (lsea analyze). Adds the value levels.")
@@ -47,7 +49,9 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("report", help="Write report.html for a run folder and update the journal (plan P8).")
     rp.add_argument("run", type=Path, help="A run folder, for example runs/2026-11-29.")
     rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
-    sub.add_parser("refresh", help="Make runs/<today>-refresh from the latest run: new data, the same agent files, no agent.")
+    sub.add_parser(
+        "refresh", help="Make runs/<today>-refresh from the latest run: new data, the same agent files, no agent."
+    )
     rs = sub.add_parser("resolve", help="Find the ticker for each ticker or company name (SEC ticker list, JSON).")
     rs.add_argument("queries", nargs="+", help='Tickers or company names, for example INTU "Allstate".')
     pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
@@ -79,7 +83,9 @@ def main(argv: list[str] | None = None) -> int:
             unmatched = [f for f in findings if f.status == "unmatched"]
             for f in unmatched:
                 print(f"UNMATCHED {f.file} {f.field}: {f.text}")
-            print(f"{len(findings)} numbers: {len(findings) - len(unmatched)} matched or cited, {len(unmatched)} unmatched")
+            print(
+                f"{len(findings)} numbers: {len(findings) - len(unmatched)} matched or cited, {len(unmatched)} unmatched"
+            )
             if unmatched:
                 return 1
         elif args.command in ("report", "refresh"):
@@ -102,10 +108,16 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps([resolve(q, rows) for q in args.queries], indent=2))
         elif args.command == "us-stocks":
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
-            print(json.dumps([
-                {"symbol": p.symbol, "ticker": p.ticker, "cost": p.average_price}
-                for p in snap.positions if p.kind is Kind.US_STOCK
-            ], indent=2))
+            print(
+                json.dumps(
+                    [
+                        {"symbol": p.symbol, "ticker": p.ticker, "cost": p.average_price}
+                        for p in snap.positions
+                        if p.kind is Kind.US_STOCK
+                    ],
+                    indent=2,
+                )
+            )
         else:
             snap = HoldingsSnapshot.model_validate_json(args.path.read_text())
             kinds = sorted({p.kind.value for p in snap.positions})

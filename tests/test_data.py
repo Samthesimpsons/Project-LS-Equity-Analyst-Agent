@@ -37,8 +37,11 @@ TSM_FACTS = json.loads((FIXTURES / "companyfacts_tsm.json").read_text())
 MA_CIK = 1141391
 AGENT = "Test Agent sentinel-agent@example.com"
 MA_SUBMISSIONS = {
-    "cik": "1141391", "sic": "7389", "sicDescription": "Services-Business Services, NEC",
-    "name": "Mastercard Inc", "filings": {"recent": {"accessionNumber": ["0001141391-26-000013"]}},
+    "cik": "1141391",
+    "sic": "7389",
+    "sicDescription": "Services-Business Services, NEC",
+    "name": "Mastercard Inc",
+    "filings": {"recent": {"accessionNumber": ["0001141391-26-000013"]}},
 }
 
 
@@ -145,17 +148,22 @@ def values(history: FinancialHistory, concept: Concept) -> dict[int, tuple[float
 
 
 def test_each_year_comes_from_the_first_candidate_tag_with_a_value():
-    history = parse({
-        "Revenues": [fact(10, "2018-12-31", "2019-02-01"), fact(20, "2019-12-31", "2020-02-01")],
-        "RevenueFromContractWithCustomerExcludingAssessedTax": [
-            fact(19, "2019-12-31", "2020-02-01"),
-            fact(30, "2020-12-31", "2021-02-01"),
-            fact(40, "2021-12-31", "2022-02-01"),
-        ],
-    })
+    history = parse(
+        {
+            "Revenues": [fact(10, "2018-12-31", "2019-02-01"), fact(20, "2019-12-31", "2020-02-01")],
+            "RevenueFromContractWithCustomerExcludingAssessedTax": [
+                fact(19, "2019-12-31", "2020-02-01"),
+                fact(30, "2020-12-31", "2021-02-01"),
+                fact(40, "2021-12-31", "2022-02-01"),
+            ],
+        }
+    )
     rfc = "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
     assert values(history, Concept.REVENUE) == {
-        2018: (10, "us-gaap:Revenues"), 2019: (20, "us-gaap:Revenues"), 2020: (30, rfc), 2021: (40, rfc),
+        2018: (10, "us-gaap:Revenues"),
+        2019: (20, "us-gaap:Revenues"),
+        2020: (30, rfc),
+        2021: (40, rfc),
     }
 
 
@@ -168,52 +176,69 @@ def test_mastercard_net_income_changes_tag_after_2013():
 
 
 def test_net_income_is_the_share_of_the_common_holders_not_the_consolidated_profit():
-    history = parse({
-        "ProfitLoss": [fact(4357, "2025-12-31", "2026-02-20")],
-        "NetIncomeLossAvailableToCommonStockholdersBasic": [fact(984, "2025-12-31", "2026-02-20")],
-    })
+    history = parse(
+        {
+            "ProfitLoss": [fact(4357, "2025-12-31", "2026-02-20")],
+            "NetIncomeLossAvailableToCommonStockholdersBasic": [fact(984, "2025-12-31", "2026-02-20")],
+        }
+    )
     assert values(history, Concept.NET_INCOME) == {
         2025: (984, "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic"),
     }
 
 
 def test_revenue_of_a_financial_firm_is_net_of_interest_expense():
-    history = parse({
-        "Revenues": [fact(2580, "2019-12-31", "2020-02-20")],
-        "RevenuesNetOfInterestExpense": [fact(1937, "2019-12-31", "2020-02-20"), fact(6205, "2025-12-31", "2026-02-20")],
-        "RevenueFromContractWithCustomerExcludingAssessedTax": [fact(2440, "2025-12-31", "2026-02-20")],
-    })
+    history = parse(
+        {
+            "Revenues": [fact(2580, "2019-12-31", "2020-02-20")],
+            "RevenuesNetOfInterestExpense": [
+                fact(1937, "2019-12-31", "2020-02-20"),
+                fact(6205, "2025-12-31", "2026-02-20"),
+            ],
+            "RevenueFromContractWithCustomerExcludingAssessedTax": [fact(2440, "2025-12-31", "2026-02-20")],
+        }
+    )
     net = "us-gaap:RevenuesNetOfInterestExpense"
     assert values(history, Concept.REVENUE) == {2019: (1937, net), 2025: (6205, net)}
 
 
 def test_a_restated_value_from_a_later_filing_wins():
-    history = parse({"Revenues": [
-        fact(100, "2020-12-31", "2021-02-10", accn="0000000001-21-000005"),
-        fact(90, "2020-12-31", "2022-02-10", accn="0000000001-22-000007"),
-    ]})
+    history = parse(
+        {
+            "Revenues": [
+                fact(100, "2020-12-31", "2021-02-10", accn="0000000001-21-000005"),
+                fact(90, "2020-12-31", "2022-02-10", accn="0000000001-22-000007"),
+            ]
+        }
+    )
     [restated] = history.series[Concept.REVENUE]
     assert (restated.value, restated.filed) == (90, date(2022, 2, 10))
     assert restated.url.endswith("/000000000122000007/0000000001-22-000007-index.htm")
 
 
 def test_quarterly_values_and_quarterly_forms_do_not_count():
-    history = parse({"Revenues": [
-        fact(100, "2020-12-31", "2021-02-10"),
-        fact(50, "2020-12-31", "2021-05-01", form="10-Q"),
-        fact(25, "2020-12-31", "2021-06-01", days=91),
-    ]})
+    history = parse(
+        {
+            "Revenues": [
+                fact(100, "2020-12-31", "2021-02-10"),
+                fact(50, "2020-12-31", "2021-05-01", form="10-Q"),
+                fact(25, "2020-12-31", "2021-06-01", days=91),
+            ]
+        }
+    )
     assert values(history, Concept.REVENUE) == {2020: (100, "us-gaap:Revenues")}
 
 
 def test_a_sum_candidate_needs_a_value_for_each_of_its_tags():
-    history = parse({
-        "LongTermDebt": [
-            fact(1000, "2024-12-31", "2025-02-10", days=None),
-            fact(1100, "2025-12-31", "2026-02-10", days=None),
-        ],
-        "CommercialPaper": [fact(50, "2024-12-31", "2025-02-10", days=None)],
-    })
+    history = parse(
+        {
+            "LongTermDebt": [
+                fact(1000, "2024-12-31", "2025-02-10", days=None),
+                fact(1100, "2025-12-31", "2026-02-10", days=None),
+            ],
+            "CommercialPaper": [fact(50, "2024-12-31", "2025-02-10", days=None)],
+        }
+    )
     assert values(history, Concept.TOTAL_DEBT) == {
         2024: (1050, "us-gaap:LongTermDebt+us-gaap:CommercialPaper"),
         2025: (1100, "us-gaap:LongTermDebt"),
@@ -222,27 +247,32 @@ def test_a_sum_candidate_needs_a_value_for_each_of_its_tags():
 
 def test_leases_long_term_securities_and_preferred_stock_parse_from_their_tags():
     instant = {"days": None}
-    history = parse({
-        "FinanceLeaseLiability": [fact(2387, "2026-09-03", "2026-10-20", **instant)],
-        "FinanceLeaseLiabilityCurrent": [fact(491, "2026-09-03", "2026-10-20", **instant)],
-        "FinanceLeaseLiabilityNoncurrent": [fact(1896, "2026-09-03", "2026-10-20", **instant)],
-        "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent": [fact(30019, "2026-09-03", "2026-10-20", **instant)],
-        "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount": [
-            fact(20045, "2026-09-03", "2026-10-20", **instant)
-        ],
-    })
+    history = parse(
+        {
+            "FinanceLeaseLiability": [fact(2387, "2026-09-03", "2026-10-20", **instant)],
+            "FinanceLeaseLiabilityCurrent": [fact(491, "2026-09-03", "2026-10-20", **instant)],
+            "FinanceLeaseLiabilityNoncurrent": [fact(1896, "2026-09-03", "2026-10-20", **instant)],
+            "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent": [fact(30019, "2026-09-03", "2026-10-20", **instant)],
+            "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount": [
+                fact(20045, "2026-09-03", "2026-10-20", **instant)
+            ],
+        }
+    )
     assert values(history, Concept.FINANCE_LEASES) == {2026: (2387, "us-gaap:FinanceLeaseLiability")}
     assert values(history, Concept.LONG_TERM_INVESTMENTS)[2026][0] == 30019
     assert values(history, Concept.PREFERRED_STOCK)[2026][0] == 20045
 
 
-
 def test_the_fiscal_year_is_the_year_of_the_period_end():
     """A 52/53-week year that ends in early January belongs to the year before."""
-    history = parse({"Revenues": [
-        fact(1, "2026-01-25", "2026-02-25"),
-        fact(2, "2021-01-02", "2021-02-25"),
-    ]})
+    history = parse(
+        {
+            "Revenues": [
+                fact(1, "2026-01-25", "2026-02-25"),
+                fact(2, "2021-01-02", "2021-02-25"),
+            ]
+        }
+    )
     assert set(values(history, Concept.REVENUE)) == {2026, 2020}
 
 
@@ -267,12 +297,24 @@ def test_total_assets_parse_from_us_gaap_and_ifrs_full_facts():
 def history(series: dict[Concept, dict[int, float]], *, currency="USD", form="10-K") -> FinancialHistory:
     """A FinancialHistory with fiscal years that end on 31 December and filings on 15 February."""
     return FinancialHistory(
-        ticker="TEST", cik=1, name="Test Co", taxonomy="us-gaap", currency=currency,
-        url="https://data.sec.gov/test", accessed=date(2026, 11, 29),
+        ticker="TEST",
+        cik=1,
+        name="Test Co",
+        taxonomy="us-gaap",
+        currency=currency,
+        url="https://data.sec.gov/test",
+        accessed=date(2026, 11, 29),
         series={
             concept: [
-                Fact(fy=fy, end=date(fy, 12, 31), value=v, tag="us-gaap:Test", form=form,
-                     filed=date(fy + 1, 2, 15), url="https://www.sec.gov/test")
+                Fact(
+                    fy=fy,
+                    end=date(fy, 12, 31),
+                    value=v,
+                    tag="us-gaap:Test",
+                    form=form,
+                    filed=date(fy + 1, 2, 15),
+                    url="https://www.sec.gov/test",
+                )
                 for fy, v in sorted(years.items())
             ]
             for concept, years in series.items()
@@ -283,7 +325,9 @@ def history(series: dict[Concept, dict[int, float]], *, currency="USD", form="10
 def prices(currency="USD") -> PriceHistory:
     frame = year_end_frame().dropna()
     return PriceHistory(
-        symbol="TEST", currency=currency, url="https://finance.yahoo.com/quote/TEST/history/",
+        symbol="TEST",
+        currency=currency,
+        url="https://finance.yahoo.com/quote/TEST/history/",
         accessed=date(2026, 11, 29),
         closes=[(d.date(), c) for d, c in frame["Close"].items()],
         splits=[(date(2020, 6, 1), 2.0)],
@@ -316,7 +360,9 @@ def test_no_share_count_and_no_eps_gives_a_clear_refusal():
 
 def test_eps_growth_is_the_5_year_growth_rate_of_diluted_eps_on_the_split_basis():
     eps = SPLIT_COMPANY[Concept.EPS_DILUTED] | {2025: 1.1**5}
-    assert to_fundamentals(history(SPLIT_COMPANY | {Concept.EPS_DILUTED: eps}), prices()).eps_growth == pytest.approx(0.10)
+    assert to_fundamentals(history(SPLIT_COMPANY | {Concept.EPS_DILUTED: eps}), prices()).eps_growth == pytest.approx(
+        0.10
+    )
     assert to_fundamentals(history(SPLIT_COMPANY), prices()).eps_growth == pytest.approx(0.0)
 
 
@@ -417,8 +463,15 @@ def test_a_20f_filer_is_refused_even_in_the_price_currency():
 def test_mastercard_fixture_gives_the_fy2025_values_with_provenance():
     ma = parse_companyfacts(MA_FACTS, "MA", FACTS_URL.format(cik=MA_CIK), date(2026, 11, 29))
     fund = to_fundamentals(ma, prices())
-    expected = {"shares": 906.0, "debt": 19000.0, "cash": 10566.0, "ocf": 17648.0, "fcf": 17648.0 - 489.0,
-                "net_income": 14968.0, "eps_without_nri": 16.52}
+    expected = {
+        "shares": 906.0,
+        "debt": 19000.0,
+        "cash": 10566.0,
+        "ocf": 17648.0,
+        "fcf": 17648.0 - 489.0,
+        "net_income": 14968.0,
+        "eps_without_nri": 16.52,
+    }
     assert {k: getattr(fund, k) for k in expected} == expected
     assert fund.book_per_share == pytest.approx(7737 / 906)
     urls = {s.url for s in fund.sources}
@@ -510,7 +563,9 @@ def test_a_cache_entry_without_bars_is_downloaded_again(yahoo):
     entry = {"currency": "USD", "closes": [["2026-11-27", 300.0]], "splits": []}
     path = cache.CACHE_DIR / "prices/TEST.json.gz"
     path.parent.mkdir(parents=True)
-    path.write_bytes(gzip.compress(json.dumps({"fetched": datetime.now().astimezone().isoformat(), "data": entry}).encode()))
+    path.write_bytes(
+        gzip.compress(json.dumps({"fetched": datetime.now().astimezone().isoformat(), "data": entry}).encode())
+    )
     history = load_prices("TEST")
     assert yahoo.calls == 1 and len(history.bars) == len(history.closes) > 1
     load_prices("TEST")
@@ -611,18 +666,21 @@ ROWS = [
 ]
 
 
-@pytest.mark.parametrize("query, status, tickers", [
-    ("intu", "ok", ["INTU"]),
-    ("brk.b", "ok", ["BRK-B"]),
-    ("Intuit", "ok", ["INTU"]),
-    ("allstate corp", "ok", ["ALL"]),
-    ("ALL-PH", "ok", ["ALL-PH"]),
-    ("Apple", "ok", ["AAPL"]),
-    ("Alphabet", "ambiguous", ["GOOGL", "GOOG"]),
-    ("berkshire", "ambiguous", ["BRK-B", "BRK-A"]),
-    ("apple hosp", "ok", ["APLE"]),
-    ("Nonexistent Widgets", "not_found", []),
-])
+@pytest.mark.parametrize(
+    "query, status, tickers",
+    [
+        ("intu", "ok", ["INTU"]),
+        ("brk.b", "ok", ["BRK-B"]),
+        ("Intuit", "ok", ["INTU"]),
+        ("allstate corp", "ok", ["ALL"]),
+        ("ALL-PH", "ok", ["ALL-PH"]),
+        ("Apple", "ok", ["AAPL"]),
+        ("Alphabet", "ambiguous", ["GOOGL", "GOOG"]),
+        ("berkshire", "ambiguous", ["BRK-B", "BRK-A"]),
+        ("apple hosp", "ok", ["APLE"]),
+        ("Nonexistent Widgets", "not_found", []),
+    ],
+)
 def test_resolve_a_ticker_or_a_company_name(query, status, tickers):
     result = resolve(query, ROWS)
     assert (result["status"], [m["ticker"] for m in result["matches"]]) == (status, tickers)
@@ -632,7 +690,9 @@ def test_the_resolve_command_prints_one_result_per_query(sec, capsys):
     assert main(["resolve", "mastercard", "MA", "nothing here"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert [(r["query"], r["status"]) for r in out] == [
-        ("mastercard", "ok"), ("MA", "ok"), ("nothing here", "not_found"),
+        ("mastercard", "ok"),
+        ("MA", "ok"),
+        ("nothing here", "not_found"),
     ]
     assert out[0]["matches"] == [{"ticker": "MA", "name": "Mastercard Inc", "cik": MA_CIK}]
 
@@ -641,7 +701,9 @@ def test_a_new_filer_without_10k_facts_gives_a_clear_refusal(sec):
     """XOM on 2026-11-29: the ticker maps to a new holding company (CIK 2115436) that has filed only 10-Qs."""
     quarter = fact(100, "2026-09-30", "2026-11-01", form="10-Q", days=90)
     sec.docs[FACTS_URL.format(cik=MA_CIK)] = {
-        "cik": MA_CIK, "entityName": "New Holdings Corp", "facts": {"us-gaap": {"Revenues": {"units": {"USD": [quarter]}}}},
+        "cik": MA_CIK,
+        "entityName": "New Holdings Corp",
+        "facts": {"us-gaap": {"Revenues": {"units": {"USD": [quarter]}}}},
     }
     with pytest.raises(DataError, match="MA: no 10-K facts in SEC companyfacts for New Holdings Corp .*spin-off"):
         load_history("MA")

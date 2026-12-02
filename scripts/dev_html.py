@@ -27,8 +27,9 @@ RELOAD = """<script>(() => {
 
 def previous_run(run: Path) -> Path | None:
     """The latest earlier runs/<date>/ folder with a report.html, as in step 9 of /portfolio-review."""
-    earlier = [d for d in run.parent.iterdir() if DATED.match(d.name) and d.name < run.name
-               and (d / "report.html").exists()]
+    earlier = [
+        d for d in run.parent.iterdir() if DATED.match(d.name) and d.name < run.name and (d / "report.html").exists()
+    ]
     return max(earlier, default=None)
 
 

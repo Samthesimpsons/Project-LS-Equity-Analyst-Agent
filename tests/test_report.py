@@ -40,7 +40,9 @@ def bars() -> list[Bar]:
 
 def bear() -> dict:
     return {
-        "ticker": "MA", "as_of": "2026-11-29", "verdict": "thesis_at_risk",
+        "ticker": "MA",
+        "as_of": "2026-11-29",
+        "verdict": "thesis_at_risk",
         "summary": "The price already implies strong growth.",
         "points": [
             {"claim": "The implied growth leaves little room for error.", "severity": "high"},
@@ -51,17 +53,37 @@ def bear() -> dict:
 
 
 def position(cid: int, symbol: str, kind: str, price: float, cost: float) -> dict:
-    return {"contract_id": cid, "symbol": symbol, "kind": kind, "quantity": 1, "currency": "USD",
-            "market_price": price, "market_value": price, "average_price": cost, "unrealized_pnl": price - cost}
+    return {
+        "contract_id": cid,
+        "symbol": symbol,
+        "kind": kind,
+        "quantity": 1,
+        "currency": "USD",
+        "market_price": price,
+        "market_value": price,
+        "average_price": cost,
+        "unrealized_pnl": price - cost,
+    }
 
 
 def make_run(tmp_path: Path, inputs: dict | None = None) -> Path:
     """A run with MA (complete), ZZZ (refused by lsea fundamentals), YYY (no folder), and one ETF."""
     run = tmp_path / "2026-11-29"
-    positions = [position(1, "MA", "us_stock", 573.85, 500.0), position(2, "ZZZ", "us_stock", 100.0, 90.0),
-                 position(3, "YYY", "us_stock", 50.0, 60.0), position(4, "QQQM", "index_etf", 200.0, 150.0)]
-    snap = {"as_of": "2026-11-29T09:00:00+08:00", "base_currency": "USD", "net_liquidation": 923.85,
-            "total_cash": 0.0, "gross_position_value": 923.85, "fx_to_base": {}, "positions": positions}
+    positions = [
+        position(1, "MA", "us_stock", 573.85, 500.0),
+        position(2, "ZZZ", "us_stock", 100.0, 90.0),
+        position(3, "YYY", "us_stock", 50.0, 60.0),
+        position(4, "QQQM", "index_etf", 200.0, 150.0),
+    ]
+    snap = {
+        "as_of": "2026-11-29T09:00:00+08:00",
+        "base_currency": "USD",
+        "net_liquidation": 923.85,
+        "total_cash": 0.0,
+        "gross_position_value": 923.85,
+        "fx_to_base": {},
+        "positions": positions,
+    }
     (run / "MA").mkdir(parents=True)
     (run / "ZZZ").mkdir()
     (run / "holdings.json").write_text(json.dumps(snap))
@@ -69,8 +91,12 @@ def make_run(tmp_path: Path, inputs: dict | None = None) -> Path:
     ma = run / "MA"
     inp = AnalystInputs.model_validate(inputs or MA_INPUTS)
     analysis = analyze(MA_FUND, inp)
-    history = parse_companyfacts(json.loads((FIXTURES / "companyfacts_ma.json").read_text()), "MA",
-                                 "https://data.sec.gov/test", date(2026, 11, 29))
+    history = parse_companyfacts(
+        json.loads((FIXTURES / "companyfacts_ma.json").read_text()),
+        "MA",
+        "https://data.sec.gov/test",
+        date(2026, 11, 29),
+    )
     b = bars()
     levels = plan_levels("MA", b, b[-1].day, analysis=analysis, history=history, cost=500.0)
     (ma / "fundamentals.json").write_text(MA_FUND.model_dump_json())
@@ -102,7 +128,11 @@ def test_stock_folders_that_are_not_holdings_are_added_stocks(tmp_path):
     (run / "EMPTY").mkdir()  # no engine file: not a stock folder
     snap, cards = load_run(run)
     assert [(c.ticker, c.role) for c in cards] == [
-        ("MA", "holding"), ("ZZZ", "holding"), ("YYY", "holding"), ("ADDA", "added"), ("NOPE", "added"),
+        ("MA", "holding"),
+        ("ZZZ", "holding"),
+        ("YYY", "holding"),
+        ("ADDA", "added"),
+        ("NOPE", "added"),
     ]
     page = render(run, snap, cards)
     assert "<h2>Added stocks" in page and page.count('class="card"') == 5
@@ -136,7 +166,7 @@ def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
 def test_the_run_facts_are_a_table_at_the_top(tmp_path):
     run = make_run(tmp_path)
     page = render(run, *load_run(run))
-    top = page[page.index('<header class="top">'):page.index("</header>")]
+    top = page[page.index('<header class="top">') : page.index("</header>")]
     head = ["Run", "Analyst view", "IBKR snapshot", "US stock holdings"]
     assert "<thead><tr>" + "".join(f"<th>{h}</th>" for h in head) + "</tr></thead>" in top
     assert "<td>2026-11-29</td><td>2026-08-21</td><td>2026-11-29</td><td>3</td>" in top
@@ -156,8 +186,11 @@ def test_each_stock_has_one_tile_that_links_to_its_detail(tmp_path):
     assert page.count('class="tile"') == len(cards) == 3
     for c in cards:
         label = action(c)[0]
-        assert re.search(rf'<a href="#{c.ticker}" class="tile" data-ticker="{c.ticker}" data-role="holding" '
-                         rf'data-action="{label}"', page)
+        assert re.search(
+            rf'<a href="#{c.ticker}" class="tile" data-ticker="{c.ticker}" data-role="holding" '
+            rf'data-action="{label}"',
+            page,
+        )
         assert f'<section class="card" id="{c.ticker}">' in page
     assert re.search(r'data-filter-action="NOT ANALYZED"[^>]*>.*?<b>2</b>', page)
 
@@ -179,7 +212,10 @@ def test_the_value_ruler_shows_the_price_the_iv_range_and_the_add_zones(tmp_path
 def test_a_file_that_breaks_a_changed_rule_asks_for_a_rerun(tmp_path):
     run = make_run(tmp_path)
     old = json.loads((run / "MA" / "inputs.json").read_text()) | {
-        "business_type": "cyclical", "primary_method": "Mean P/S", "discount_rate": None}
+        "business_type": "cyclical",
+        "primary_method": "Mean P/S",
+        "discount_rate": None,
+    }
     (run / "MA" / "inputs.json").write_text(json.dumps(old))
     snap, cards = load_run(run)
     label, reason = action(cards[0])
@@ -220,27 +256,64 @@ def test_a_review_note_after_a_hold_without_add_zones_starts_a_new_sentence(tmp_
     _, cards = load_run(make_run(tmp_path))
     lv = cards[0].levels.model_dump()
     review = [t | {"status": TriggerStatus.TRIGGERED} if t["name"] == "relative_return" else t for t in lv["review"]]
-    card = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(
-        lv | {"add_zones": [], "no_add_reason": "no intact support zone", "review": review})}))
+    card = Card(
+        **(
+            vars(cards[0])
+            | {
+                "levels": LevelPlan.model_validate(
+                    lv | {"add_zones": [], "no_add_reason": "no intact support zone", "review": review}
+                )
+            }
+        )
+    )
     label, reason = action(card)
     assert label == "HOLD"
     assert reason.startswith("No add zone: no intact support zone. Review trigger: relative_return.")
 
 
-@pytest.mark.parametrize("risk_atr, zone, text", [
-    (2.0, True, "Stop 520.00, target 681.55."),
-    (3.0, True, "Stop 520.00, target 681.55. No new entry: the risk is 3.00 × ATR, above 2 × ATR."),
-    (2.0, False, "No support zone below the price. Volatility stop 520.00 (2 × ATR), target 681.55. "
-                 "No new entry: no support below the price."),
-])
+@pytest.mark.parametrize(
+    "risk_atr, zone, text",
+    [
+        (2.0, True, "Stop 520.00, target 681.55."),
+        (3.0, True, "Stop 520.00, target 681.55. No new entry: the risk is 3.00 × ATR, above 2 × ATR."),
+        (
+            2.0,
+            False,
+            "No support zone below the price. Volatility stop 520.00 (2 × ATR), target 681.55. "
+            "No new entry: no support below the price.",
+        ),
+    ],
+)
 def test_trade_mode_action_shows_the_stop_and_whether_a_new_entry_is_valid(tmp_path, risk_atr, zone, text):
     _, cards = load_run(make_run(tmp_path))
     lv = cards[0].levels.model_dump()
-    trade = {"entry": 573.85, "stop": 520.0, "risk": 53.85, "risk_atr": risk_atr, "target": 681.55,
-             "zone": lv["zones"][0] if zone else None, "note": "test"}
-    card = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(
-        lv | {"mode": Mode.TRADE, "value": None, "value_exit": None, "add_zones": [], "trade": trade,
-              "no_add_reason": "stop-managed: outside the method"})}))
+    trade = {
+        "entry": 573.85,
+        "stop": 520.0,
+        "risk": 53.85,
+        "risk_atr": risk_atr,
+        "target": 681.55,
+        "zone": lv["zones"][0] if zone else None,
+        "note": "test",
+    }
+    card = Card(
+        **(
+            vars(cards[0])
+            | {
+                "levels": LevelPlan.model_validate(
+                    lv
+                    | {
+                        "mode": Mode.TRADE,
+                        "value": None,
+                        "value_exit": None,
+                        "add_zones": [],
+                        "trade": trade,
+                        "no_add_reason": "stop-managed: outside the method",
+                    }
+                )
+            }
+        )
+    )
     assert action(card) == ("STOP-MANAGED", text)
 
 
@@ -253,7 +326,11 @@ def test_the_journal_replaces_the_rows_of_the_same_run(tmp_path):
     write_journal(journal, run, cards)
     rows = list(csv.DictReader(journal.open()))
     assert [(r["run"], r["ticker"]) for r in rows] == [
-        ("2026-11-22", "MA"), ("2026-11-29", "MA"), ("2026-11-29", "YYY"), ("2026-11-29", "ZZZ")]
+        ("2026-11-22", "MA"),
+        ("2026-11-29", "MA"),
+        ("2026-11-29", "YYY"),
+        ("2026-11-29", "ZZZ"),
+    ]
     ma = cards[0]
     assert rows[1]["base"] == f"{ma.analysis.base:.4f}" and rows[1]["value_exit"] == f"{ma.analysis.bull:.4f}"
 
@@ -307,8 +384,15 @@ def test_a_moat_downgrade_since_the_last_run_is_a_thesis_exit(tmp_path):
 def test_a_close_below_the_last_trade_stop_is_a_review_note_not_a_sell(tmp_path):
     _, cards = load_run(make_run(tmp_path))
     lv = cards[0].levels.model_dump()
-    trade = {"entry": 640.0, "stop": 600.0, "risk": 40.0, "risk_atr": 1.5, "target": 720.0,
-             "zone": lv["zones"][0], "note": "test"}
+    trade = {
+        "entry": 640.0,
+        "stop": 600.0,
+        "risk": 40.0,
+        "risk_atr": 1.5,
+        "target": 720.0,
+        "zone": lv["zones"][0],
+        "note": "test",
+    }
     last = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(lv | {"trade": trade})}))
     now = Card(**(vars(cards[0]) | {"previous": last}))
     label, reason = action(now)

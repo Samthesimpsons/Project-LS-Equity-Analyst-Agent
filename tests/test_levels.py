@@ -64,24 +64,55 @@ def series(*points: float) -> list[Bar]:
 
 
 def analysis(
-    base: float | None, bull: float | None = None, moat: str = "wide", outside: bool = False, cyclical: bool = False,
+    base: float | None,
+    bull: float | None = None,
+    moat: str = "wide",
+    outside: bool = False,
+    cyclical: bool = False,
     business: str | None = None,
 ):
     data = MA_INPUTS | {"ticker": "TEST", "moat": moat}
     if business == "bank":
-        data |= {"business_type": "bank", "primary_method": "Mean P/B", "discount_rate": None,
-                 "bear": None, "base": None, "bull": None}
+        data |= {
+            "business_type": "bank",
+            "primary_method": "Mean P/B",
+            "discount_rate": None,
+            "bear": None,
+            "base": None,
+            "bull": None,
+        }
     if business == "financial":
         data |= {"business_type": "financial", "primary_method": "DNI-20"}
     if outside:
-        data |= {"business_type": "outside_method", "primary_method": None, "discount_rate": None,
-                 "bear": None, "base": None, "bull": None}
+        data |= {
+            "business_type": "outside_method",
+            "primary_method": None,
+            "discount_rate": None,
+            "bear": None,
+            "base": None,
+            "bull": None,
+        }
     if cyclical:
-        data |= {"business_type": "cyclical", "primary_method": "Normalized P/E", "discount_rate": None,
-                 "bear": None, "base": None, "bull": None}
+        data |= {
+            "business_type": "cyclical",
+            "primary_method": "Normalized P/E",
+            "discount_rate": None,
+            "bear": None,
+            "base": None,
+            "bull": None,
+        }
     return StockAnalysis(
-        ticker="TEST", as_of=date(2026, 11, 27), price=95.0, inputs=AnalystInputs.model_validate(data),
-        bear=None, base=base, bull=bull, price_to_value=None, implied_growth=None, sensitivity=None, secondary=[],
+        ticker="TEST",
+        as_of=date(2026, 11, 27),
+        price=95.0,
+        inputs=AnalystInputs.model_validate(data),
+        bear=None,
+        base=base,
+        bull=bull,
+        price_to_value=None,
+        implied_growth=None,
+        sensitivity=None,
+        secondary=[],
     )
 
 
@@ -131,7 +162,7 @@ def test_pivots_older_than_250_bars_do_not_count():
 def test_zones_at_a_date_ignore_every_bar_after_it():
     past = series(*SUPPORT)
     future = series(95, 80, 95, 70)[1:]
-    full = past + [Bar(d, *rest) for d, (_, *rest) in zip(days(len(past) + len(future))[len(past):], future)]
+    full = past + [Bar(d, *rest) for d, (_, *rest) in zip(days(len(past) + len(future))[len(past) :], future)]
     t = past[-1].day
     assert support_zones(full, t) == support_zones(past, t)
     assert plan_levels("TEST", full, t) == plan_levels("TEST", past, t)
@@ -363,18 +394,36 @@ def test_a_trade_is_a_new_entry_only_with_support_below_and_a_risk_of_at_most_2_
 def test_a_price_only_plan_has_zones_and_trend_only():
     result = plan(series(*SUPPORT))
     assert result.mode is Mode.PRICE_ONLY and len(result.zones) == 1
-    assert (result.value, result.value_exit, result.trade, result.thesis_exit, result.review) == (None, None, None, [], [])
+    assert (result.value, result.value_exit, result.trade, result.thesis_exit, result.review) == (
+        None,
+        None,
+        None,
+        [],
+        [],
+    )
     assert len(plan(series(*SUPPORT), cost=100.0).review) == 2
 
 
 def history(series: dict[Concept, dict[int, float]]) -> FinancialHistory:
     return FinancialHistory(
-        ticker="TEST", cik=1, name="Test Co", taxonomy="us-gaap", currency="USD",
-        url="https://data.sec.gov/test", accessed=date(2026, 11, 29),
+        ticker="TEST",
+        cik=1,
+        name="Test Co",
+        taxonomy="us-gaap",
+        currency="USD",
+        url="https://data.sec.gov/test",
+        accessed=date(2026, 11, 29),
         series={
             concept: [
-                Fact(fy=fy, end=date(fy, 12, 31), value=v * 1e6, tag="us-gaap:Test", form="10-K",
-                     filed=date(fy + 1, 2, 15), url="https://www.sec.gov/test")
+                Fact(
+                    fy=fy,
+                    end=date(fy, 12, 31),
+                    value=v * 1e6,
+                    tag="us-gaap:Test",
+                    form="10-K",
+                    filed=date(fy + 1, 2, 15),
+                    url="https://www.sec.gov/test",
+                )
                 for fy, v in sorted(years.items())
             ]
             for concept, years in series.items()
@@ -415,11 +464,15 @@ def test_thesis_exit_triggers_from_the_financial_history():
 @pytest.mark.parametrize("business", ["bank", "financial"])
 def test_banks_and_financial_firms_use_net_income_in_place_of_ocf(business):
     """The OCF of a bank or an insurer holds loan, deposit, and float flows, so it means little."""
+
     def statuses(company):
         result = plan(series(*SUPPORT), analysis=analysis(base=100.0, business=business), history=history(company))
         return {t.name: t for t in result.thesis_exit}
 
-    falling = FALLING | {Concept.OCF: {2023: 50, 2024: 60, 2025: 70}, Concept.NET_INCOME: {2023: 20, 2024: 15, 2025: 10}}
+    falling = FALLING | {
+        Concept.OCF: {2023: 50, 2024: 60, 2025: 70},
+        Concept.NET_INCOME: {2023: 20, 2024: 15, 2025: 10},
+    }
     trigger = statuses(falling)["revenue_and_net_income_fall"]
     assert trigger.status is TriggerStatus.TRIGGERED and "net income" in trigger.rule
     assert trigger.values["net_income_fy2025"] == 10
@@ -453,8 +506,14 @@ class FakeTicker:
     def history(self, **kwargs):
         b = series(*SUPPORT)
         index = pd.DatetimeIndex([x.day.isoformat() for x in b], tz="America/New_York")
-        columns = {"Open": [x.open for x in b], "High": [x.high for x in b], "Low": [x.low for x in b],
-                   "Close": [x.close for x in b], "Volume": [x.volume for x in b], "Stock Splits": [0.0] * len(b)}
+        columns = {
+            "Open": [x.open for x in b],
+            "High": [x.high for x in b],
+            "Low": [x.low for x in b],
+            "Close": [x.close for x in b],
+            "Volume": [x.volume for x in b],
+            "Stock Splits": [0.0] * len(b),
+        }
         return pd.DataFrame(columns, index=index)
 
 

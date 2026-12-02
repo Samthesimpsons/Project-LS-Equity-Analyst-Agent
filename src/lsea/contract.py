@@ -177,7 +177,9 @@ class AnalystInputs(Strict):
             raise ValueError(f"{self.business_type} allows {names}, not {self.primary_method}")
         if self.primary_method not in DISCOUNTED_METHODS:
             if self.discount_rate is not None:
-                raise ValueError(f"{self.primary_method or 'outside_method'} uses no discount rate; set discount_rate null")
+                raise ValueError(
+                    f"{self.primary_method or 'outside_method'} uses no discount rate; set discount_rate null"
+                )
         else:
             if self.discount_rate is None:
                 raise ValueError(f"{self.primary_method} needs a discount rate")

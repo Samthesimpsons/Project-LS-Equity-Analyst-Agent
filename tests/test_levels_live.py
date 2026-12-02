@@ -26,20 +26,28 @@ def show(result: LevelPlan) -> None:
     print(f"  trend: from 52w high {high}; {rel}\n  {sma}\n  clear downtrend: {t.clear_downtrend} ({t.downtrend_note})")
     for z in result.zones:
         state = f"broken {z.broken_on}" if z.broken_on else "intact"
-        print(f"  zone {z.bottom:.2f}-{z.top:.2f}: {len(z.touches)} touches ({z.strength}), "
-              f"score {z.score:.2f}, last {z.touches[-1]}, {state}")
+        print(
+            f"  zone {z.bottom:.2f}-{z.top:.2f}: {len(z.touches)} touches ({z.strength}), "
+            f"score {z.score:.2f}, last {z.touches[-1]}, {state}"
+        )
     if result.value:
         v = result.value
-        print(f"  value: base {v.base:.2f}, bull {v.bull:.2f}, moat {v.moat}, MoS {v.margin_of_safety:.0%} "
-              f"-> MoS price {v.mos_price:.2f}")
+        print(
+            f"  value: base {v.base:.2f}, bull {v.bull:.2f}, moat {v.moat}, MoS {v.margin_of_safety:.0%} "
+            f"-> MoS price {v.mos_price:.2f}"
+        )
     for a in result.add_zones:
-        print(f"  add zone {a.zone.bottom:.2f}-{a.zone.top:.2f} ({a.from_close:+.1%}), tranche {a.tranche:.2f}, "
-              f"demand sign first: {a.needs_demand_sign}")
+        print(
+            f"  add zone {a.zone.bottom:.2f}-{a.zone.top:.2f} ({a.from_close:+.1%}), tranche {a.tranche:.2f}, "
+            f"demand sign first: {a.needs_demand_sign}"
+        )
     if result.no_add_reason:
         print(f"  no add zone: {result.no_add_reason}")
     if result.value_exit:
-        print(f"  value exit at {result.value_exit.price:.2f} ({result.value_exit.from_close:+.1%}), "
-              f"reached: {result.value_exit.reached}")
+        print(
+            f"  value exit at {result.value_exit.price:.2f} ({result.value_exit.from_close:+.1%}), "
+            f"reached: {result.value_exit.reached}"
+        )
     for trigger in result.thesis_exit + result.review:
         print(f"  {trigger.name}: {trigger.status} {trigger.values} {trigger.note}")
 
@@ -56,8 +64,9 @@ def test_ma_value_levels_from_the_fixture_inputs(capsys, tmp_path):
     fundamentals = tmp_path / "ma_fundamentals.json"
     fundamentals.write_text(run(capsys, "fundamentals", "MA", "--refresh"))
     analysis = tmp_path / "ma_analysis.json"
-    analysis.write_text(run(capsys, "analyze", "--fundamentals", str(fundamentals),
-                            "--inputs", str(FIXTURES / "ma_inputs.json")))
+    analysis.write_text(
+        run(capsys, "analyze", "--fundamentals", str(fundamentals), "--inputs", str(FIXTURES / "ma_inputs.json"))
+    )
     result = LevelPlan.model_validate_json(run(capsys, "levels", "MA", "--analysis", str(analysis)))
     show(result)
     assert result.mode is Mode.INVESTMENT and result.value.moat == "wide"

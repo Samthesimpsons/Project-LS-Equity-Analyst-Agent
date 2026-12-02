@@ -1,4 +1,5 @@
 """Convert YouTube auto-caption VTT to deduplicated plain text with minute markers: vtt2txt.py <in.vtt> <out.txt>."""
+
 import re
 import sys
 

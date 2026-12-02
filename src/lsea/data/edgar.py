@@ -253,7 +253,8 @@ def resolve(query: str, rows: list[dict]) -> dict:
             break
     status = "not_found" if not matches else "ok" if len(matches) == 1 else "ambiguous"
     return {
-        "query": query, "status": status,
+        "query": query,
+        "status": status,
         "matches": [{"ticker": r["ticker"], "name": r["title"], "cik": r["cik_str"]} for r in matches[:8]],
     }
 

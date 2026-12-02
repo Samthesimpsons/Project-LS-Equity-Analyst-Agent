@@ -35,8 +35,13 @@ def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, 
     benchmark = load_prices(BENCHMARK, refresh=refresh)
     history = None if analysis is None else load_history(prices.symbol, refresh=refresh)
     return plan_levels(
-        prices.symbol, prices.bars, prices.bars[-1].day, benchmark=benchmark.bars,
-        analysis=analysis, history=history, cost=cost,
+        prices.symbol,
+        prices.bars,
+        prices.bars[-1].day,
+        benchmark=benchmark.bars,
+        analysis=analysis,
+        history=history,
+        cost=cost,
     )
 
 
@@ -127,7 +132,9 @@ def _refresh_stock(ticker: str, agent: Path | None, out: Path, cost: float | Non
             files["analysis"] = analysis
         files["levels"] = level_plan(ticker, analysis, cost)
     except (DataError, ValuationInputError, ValueError) as e:
-        (out / REFUSED).write_text(f"Refresh failed: {str(e).rstrip('.')}. Run /portfolio-review to analyze it again.\n")
+        (out / REFUSED).write_text(
+            f"Refresh failed: {str(e).rstrip('.')}. Run /portfolio-review to analyze it again.\n"
+        )
         return str(e)
     for name, model in files.items():
         (out / f"{name}.json").write_text(model.model_dump_json(indent=2) + "\n")

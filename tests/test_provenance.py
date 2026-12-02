@@ -32,14 +32,20 @@ def bear(**changes) -> dict:
 
 def folder(tmp_path: Path, inputs: dict | None = None, bear_case: dict | None = None) -> Path:
     tmp_path.mkdir(parents=True, exist_ok=True)
-    (tmp_path / "analysis.json").write_text(json.dumps(
-        {"base": 607.1729, "price_to_value": 0.94513, "implied_growth": 0.13289, "price": 573.85}
-    ))
+    (tmp_path / "analysis.json").write_text(
+        json.dumps({"base": 607.1729, "price_to_value": 0.94513, "implied_growth": 0.13289, "price": 573.85})
+    )
     (tmp_path / "fundamentals.json").write_text(json.dumps({"fcf": 15763.0, "debt": 24643.0, "shares": 883.0}))
-    (tmp_path / "quality.json").write_text(json.dumps({
-        "ranks": {"growth": {"value": 0.147, "flag": True}},
-        "suggestion": {"reasons": ["FY2025 CapEx 91,447 against the mean 25,868 of FY2020-FY2024: a CapEx jump"]},
-    }))
+    (tmp_path / "quality.json").write_text(
+        json.dumps(
+            {
+                "ranks": {"growth": {"value": 0.147, "flag": True}},
+                "suggestion": {
+                    "reasons": ["FY2025 CapEx 91,447 against the mean 25,868 of FY2020-FY2024: a CapEx jump"]
+                },
+            }
+        )
+    )
     if inputs is not None:
         (tmp_path / "inputs.json").write_text(json.dumps(inputs))
     if bear_case is not None:
@@ -170,10 +176,17 @@ def test_provenance_fails_on_a_folder_without_agent_files(tmp_path, capsys):
     assert "inputs.json" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("argv", [
-    ["report", "{x}"], ["report", "{run}", "--previous", "{x}"], ["validate", "inputs", "{x}"],
-    ["check-snapshot", "{x}"], ["us-stocks", "{x}"], ["analyze", "--fundamentals", "{x}", "--inputs", "{x}"],
-])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["report", "{x}"],
+        ["report", "{run}", "--previous", "{x}"],
+        ["validate", "inputs", "{x}"],
+        ["check-snapshot", "{x}"],
+        ["us-stocks", "{x}"],
+        ["analyze", "--fundamentals", "{x}", "--inputs", "{x}"],
+    ],
+)
 def test_a_missing_path_is_a_clear_error_not_a_traceback(tmp_path, capsys, argv):
     run = tmp_path / "run"
     run.mkdir()

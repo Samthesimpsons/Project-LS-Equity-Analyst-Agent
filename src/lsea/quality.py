@@ -111,9 +111,7 @@ GATE_RULES = {
 FLAG_RULES = {
     FlagName.SBC_SHARE_OF_FCF: f"raise when sbc / (ocf - capex) > {SBC_SHARE_MAX}, or when FCF <= 0",
     FlagName.ACCRUALS_RATIO: f"raise when (net_income - ocf) / mean total_assets of 2 years > {ACCRUALS_MAX}",
-    FlagName.SHARE_DILUTION: (
-        f"raise when diluted shares grow by more than {DILUTION_MAX} in {DILUTION_YEARS} years"
-    ),
+    FlagName.SHARE_DILUTION: (f"raise when diluted shares grow by more than {DILUTION_MAX} in {DILUTION_YEARS} years"),
     FlagName.FCF_CONVERSION: f"raise when (ocf - capex) / net_income < {FCF_CONVERSION_MIN}",
 }
 
@@ -256,9 +254,7 @@ def debt_gates(history: FinancialHistory) -> dict[GateName, Gate]:
         GateName.CURRENT_RATIO: ((Concept.CURRENT_ASSETS, Concept.CURRENT_LIABILITIES), _current_ratio),
         GateName.DEBT_SERVICING: ((Concept.INTEREST_EXPENSE, Concept.OCF), _debt_servicing),
         GateName.INTEREST_COVERAGE: ((Concept.OPERATING_INCOME, Concept.INTEREST_EXPENSE), _interest_coverage),
-        GateName.DEBT_TO_EBITDA: (
-            (Concept.TOTAL_DEBT, Concept.OPERATING_INCOME, Concept.D_AND_A), _debt_to_ebitda
-        ),
+        GateName.DEBT_TO_EBITDA: ((Concept.TOTAL_DEBT, Concept.OPERATING_INCOME, Concept.D_AND_A), _debt_to_ebitda),
     }
     gates = {}
     for name, (concepts, measure) in specs.items():
@@ -327,23 +323,29 @@ def quality_ranks(history: FinancialHistory) -> dict[RankName, Rank]:
     fcf = _window(_fcf(table), fy)
     gates = debt_gates(history)
     return {
-        RankName.PREDICTABILITY: _rank({
-            "revenue": _consistency(col[Concept.REVENUE]),
-            "operating_income": _consistency(col[Concept.OPERATING_INCOME]),
-            "ocf": _consistency(col[Concept.OCF]),
-        }),
-        RankName.PROFITABILITY: _rank({
-            "roe": _median_ratio(col[Concept.NET_INCOME], col[Concept.EQUITY], ROE_LEVELS),
-            "operating_margin": _median_ratio(
-                col[Concept.OPERATING_INCOME], col[Concept.REVENUE], OPERATING_MARGIN_LEVELS
-            ),
-            "fcf_margin": _median_ratio(fcf, col[Concept.REVENUE], FCF_MARGIN_LEVELS),
-        }),
-        RankName.GROWTH: _rank({
-            "revenue": _growth(col[Concept.REVENUE]),
-            "net_income": _growth(col[Concept.NET_INCOME]),
-            "ocf": _growth(col[Concept.OCF]),
-        }),
+        RankName.PREDICTABILITY: _rank(
+            {
+                "revenue": _consistency(col[Concept.REVENUE]),
+                "operating_income": _consistency(col[Concept.OPERATING_INCOME]),
+                "ocf": _consistency(col[Concept.OCF]),
+            }
+        ),
+        RankName.PROFITABILITY: _rank(
+            {
+                "roe": _median_ratio(col[Concept.NET_INCOME], col[Concept.EQUITY], ROE_LEVELS),
+                "operating_margin": _median_ratio(
+                    col[Concept.OPERATING_INCOME], col[Concept.REVENUE], OPERATING_MARGIN_LEVELS
+                ),
+                "fcf_margin": _median_ratio(fcf, col[Concept.REVENUE], FCF_MARGIN_LEVELS),
+            }
+        ),
+        RankName.GROWTH: _rank(
+            {
+                "revenue": _growth(col[Concept.REVENUE]),
+                "net_income": _growth(col[Concept.NET_INCOME]),
+                "ocf": _growth(col[Concept.OCF]),
+            }
+        ),
         RankName.FINANCIAL_STRENGTH: _rank({name.value: _strength(name, gate) for name, gate in gates.items()}),
     }
 
@@ -468,8 +470,10 @@ def earnings_flags(
         note = f"{span}: no split data, and filings before a split give share counts on another basis"
         flags[FlagName.SHARE_DILUTION] = _flag(FlagName.SHARE_DILUTION, None, None, dil, note)
     else:
-        dil = {k: f.value * math.prod(r for day, r in splits if day > f.filed) / MILLION
-               for k, f in (("diluted_shares", new), ("diluted_shares_before", old))}
+        dil = {
+            k: f.value * math.prod(r for day, r in splits if day > f.filed) / MILLION
+            for k, f in (("diluted_shares", new), ("diluted_shares_before", old))
+        }
         change = dil["diluted_shares"] / dil["diluted_shares_before"] - 1
         note = f"{span}, on the current share basis"
         flags[FlagName.SHARE_DILUTION] = _flag(FlagName.SHARE_DILUTION, change > DILUTION_MAX, change, dil, note)
@@ -535,9 +539,7 @@ def suggest_business_type(
     fcf_ok, why = _grows("FCF", _window(_fcf(table), fy))
     reasons.append(why)
     if fcf_ok:
-        return BusinessType.CONSISTENT_FCF, [
-            *reasons, "Consistently growing FCF allows DFCF (part-2-notes.md:95,100)."
-        ]
+        return BusinessType.CONSISTENT_FCF, [*reasons, "Consistently growing FCF allows DFCF (part-2-notes.md:95,100)."]
 
     ocf_ok, why = _grows("OCF", ocf)
     reasons.append(why)
@@ -584,7 +586,8 @@ def suggest_business_type(
             "check pe_history in fundamentals.json (part-2-notes.md:90).",
         ]
     return BusinessType.OUTSIDE_METHOD, [
-        *reasons, "No rule fits. The agent decides, or marks the stock outside the method (plan LS-8)."
+        *reasons,
+        "No rule fits. The agent decides, or marks the stock outside the method (plan LS-8).",
     ]
 
 

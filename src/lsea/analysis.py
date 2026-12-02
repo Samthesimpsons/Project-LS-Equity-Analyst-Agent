@@ -75,7 +75,7 @@ def _expansion(fund: Fundamentals, method: Method) -> str:
     if len(history) < 2 * MEAN_YEARS:
         return ""
     recent = sum(history[-MEAN_YEARS:]) / MEAN_YEARS
-    before = sum(history[-2 * MEAN_YEARS:-MEAN_YEARS]) / MEAN_YEARS
+    before = sum(history[-2 * MEAN_YEARS : -MEAN_YEARS]) / MEAN_YEARS
     if before <= 0 or recent < MULTIPLE_EXPANSION * before:
         return ""
     name = MULTIPLE_NAMES[history_name]

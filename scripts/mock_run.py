@@ -38,16 +38,31 @@ class Mock:
     refused: str = ""
 
 
-OUTSIDE = {"business_type": "outside_method", "primary_method": None, "discount_rate": None,
-           "method_reason": "Mock. No method fits, so the stock is stop-managed."}
-CYCLICAL = {"business_type": "cyclical", "primary_method": "Normalized P/E", "discount_rate": None,
-            "method_reason": "Mock. Profits follow a cycle, so the value uses mid-cycle earnings."}
-CYCLE = {"margin_history": [0.30, 0.42, 0.36, 0.45, 0.38, 0.40, 0.47, 0.35, 0.44, 0.48],
-         "pe_history": [18, 30, 22, 35, -1, 25, 20, 28, 24, 26], "sales_per_share": 60.0}
+OUTSIDE = {
+    "business_type": "outside_method",
+    "primary_method": None,
+    "discount_rate": None,
+    "method_reason": "Mock. No method fits, so the stock is stop-managed.",
+}
+CYCLICAL = {
+    "business_type": "cyclical",
+    "primary_method": "Normalized P/E",
+    "discount_rate": None,
+    "method_reason": "Mock. Profits follow a cycle, so the value uses mid-cycle earnings.",
+}
+CYCLE = {
+    "margin_history": [0.30, 0.42, 0.36, 0.45, 0.38, 0.40, 0.47, 0.35, 0.44, 0.48],
+    "pe_history": [18, 30, 22, 35, -1, 25, 20, 28, 24, 26],
+    "sales_per_share": 60.0,
+}
 
 CURRENT = [
-    Mock("HOLD", "Mock Hold Corp", cost=500.0,
-         inputs={"variant_view": "Payment volume grows 23.4% a year, a number with no source."}),
+    Mock(
+        "HOLD",
+        "Mock Hold Corp",
+        cost=500.0,
+        inputs={"variant_view": "Payment volume grows 23.4% a year, a number with no source."},
+    ),
     Mock("VEXT", "Mock Value Exit Inc.", [p * 1.3 for p in BASE], cost=420.0),
     Mock("BRKN", "Mock Broken Thesis Co.", cost=560.0, verdict="thesis_broken"),
     Mock("MOAT", "Mock Moat Loss Inc.", cost=530.0, inputs={"moat": "narrow"}),
@@ -58,9 +73,13 @@ CURRENT = [
     Mock("NOPE", "", cost=90.0, refused="NOPE: FY2025 forms ['20-F']. v1 analyzes only 10-K filers."),
     Mock("WAIT", "Mock Watchlist Co."),
     Mock("ADDN", "Mock New Idea Corp", BASE[:-1] + [ADD_CLOSE]),
-    Mock("NEWF", "", refused="NEWF: no 10-K facts in SEC companyfacts for Mock Spin-Off Corp (CIK 0000000000). "
-                             "A new filer, for example after a spin-off or a holding-company change, has no annual "
-                             "history yet."),
+    Mock(
+        "NEWF",
+        "",
+        refused="NEWF: no 10-K facts in SEC companyfacts for Mock Spin-Off Corp (CIK 0000000000). "
+        "A new filer, for example after a spin-off or a holding-company change, has no annual "
+        "history yet.",
+    ),
 ]
 PREVIOUS = [
     Mock("HOLD", "Mock Hold Corp", cost=500.0, inputs={"variant_view": CURRENT[0].inputs["variant_view"]}),
@@ -87,9 +106,17 @@ def bars(points: list[float], end: date) -> list[Bar]:
 
 
 def _position(i: int, symbol: str, kind: str, price: float, cost: float) -> dict:
-    return {"contract_id": i, "symbol": symbol, "kind": kind, "quantity": 10, "currency": "USD",
-            "market_price": price, "market_value": price * 10, "average_price": cost,
-            "unrealized_pnl": (price - cost) * 10}
+    return {
+        "contract_id": i,
+        "symbol": symbol,
+        "kind": kind,
+        "quantity": 10,
+        "currency": "USD",
+        "market_price": price,
+        "market_value": price * 10,
+        "average_price": cost,
+        "unrealized_pnl": (price - cost) * 10,
+    }
 
 
 def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
@@ -98,8 +125,9 @@ def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
     run.mkdir(parents=True)
     fund = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
     base_inputs = json.loads((FIXTURES / "ma_inputs.json").read_text())
-    history = parse_companyfacts(json.loads((FIXTURES / "companyfacts_ma.json").read_text()), "MA",
-                                 "https://data.sec.gov/test", day)
+    history = parse_companyfacts(
+        json.loads((FIXTURES / "companyfacts_ma.json").read_text()), "MA", "https://data.sec.gov/test", day
+    )
     quality = assess(history)
     positions = [_position(0, "QQQM", "index_etf", 200.0, 150.0)]
     for m in mocks:
@@ -116,22 +144,34 @@ def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
         inputs = AnalystInputs.model_validate(base_inputs | {"ticker": m.ticker} | m.inputs)
         analysis = analyze(f, inputs)
         levels = plan_levels(m.ticker, b, b[-1].day, analysis=analysis, history=history, cost=m.cost)
-        bear = {"ticker": m.ticker, "as_of": day.isoformat(), "verdict": m.verdict,
-                "summary": "Mock red team. The price already implies strong growth.",
-                "points": [{"claim": "The implied growth leaves little room for error.", "severity": "high"},
-                           {"claim": "Regulation can cut interchange fees.", "severity": "medium"},
-                           {"claim": "Stablecoins can take payment volume.", "severity": "low"}]}
+        bear = {
+            "ticker": m.ticker,
+            "as_of": day.isoformat(),
+            "verdict": m.verdict,
+            "summary": "Mock red team. The price already implies strong growth.",
+            "points": [
+                {"claim": "The implied growth leaves little room for error.", "severity": "high"},
+                {"claim": "Regulation can cut interchange fees.", "severity": "medium"},
+                {"claim": "Stablecoins can take payment volume.", "severity": "low"},
+            ],
+        }
         (folder / "fundamentals.json").write_text(f.model_dump_json())
-        (folder / "quality.json").write_text(quality.model_copy(update={"ticker": m.ticker, "name": m.name})
-                                             .model_dump_json())
+        (folder / "quality.json").write_text(
+            quality.model_copy(update={"ticker": m.ticker, "name": m.name}).model_dump_json()
+        )
         (folder / "inputs.json").write_text(inputs.model_dump_json())
         (folder / "analysis.json").write_text(analysis.model_dump_json())
         (folder / "levels.json").write_text(levels.model_dump_json())
         (folder / "bear.json").write_text(json.dumps(bear))
-    snap = {"as_of": f"{day.isoformat()}T09:00:00+08:00", "base_currency": "USD",
-            "net_liquidation": sum(p["market_value"] for p in positions), "total_cash": 0.0,
-            "gross_position_value": sum(p["market_value"] for p in positions), "fx_to_base": {},
-            "positions": positions}
+    snap = {
+        "as_of": f"{day.isoformat()}T09:00:00+08:00",
+        "base_currency": "USD",
+        "net_liquidation": sum(p["market_value"] for p in positions),
+        "total_cash": 0.0,
+        "gross_position_value": sum(p["market_value"] for p in positions),
+        "fx_to_base": {},
+        "positions": positions,
+    }
     (run / "holdings.json").write_text(json.dumps(snap))
     return run
 

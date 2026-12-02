@@ -25,8 +25,23 @@ FILES = {
     "bear": BearCase,
 }
 JOURNAL_FIELDS = [
-    "run", "ticker", "role", "as_of", "price", "bear", "base", "bull", "price_to_iv", "value_exit",
-    "mos_price", "add_zones", "mode", "trade_stop", "action", "verdict", "unmatched",
+    "run",
+    "ticker",
+    "role",
+    "as_of",
+    "price",
+    "bear",
+    "base",
+    "bull",
+    "price_to_iv",
+    "value_exit",
+    "mos_price",
+    "add_zones",
+    "mode",
+    "trade_stop",
+    "action",
+    "verdict",
+    "unmatched",
 ]
 
 
@@ -139,8 +154,9 @@ def action(card: Card) -> tuple[str, str]:
         if stop := _stop_break(card):
             review.append(stop)
     if review and label != "EXIT":
-        reason += (f" Review trigger: {', '.join(review)}. It is not a sell signal. "
-                   "The deep dive in this run is the review.")
+        reason += (
+            f" Review trigger: {', '.join(review)}. It is not a sell signal. The deep dive in this run is the review."
+        )
     return label, reason
 
 
@@ -235,8 +251,10 @@ def ruler_marks(card: Card) -> list[Mark]:
     if a and a.bear is not None and a.base is not None and a.bull is not None:
         marks.append(Mark("band", a.bear, a.bull, f"IV range {money(a.bear)}–{money(a.bull)}"))
         marks.append(Mark("base", a.base, a.base, f"IV (base) {money(a.base)}"))
-    marks += [Mark("zone", z.zone.bottom, z.zone.top, f"Add zone {money(z.zone.bottom)}–{money(z.zone.top)}")
-              for z in lv.add_zones]
+    marks += [
+        Mark("zone", z.zone.bottom, z.zone.top, f"Add zone {money(z.zone.bottom)}–{money(z.zone.top)}")
+        for z in lv.add_zones
+    ]
     if lv.trade:
         marks.append(Mark("stop", lv.trade.stop, lv.trade.stop, f"Stop {money(lv.trade.stop)}"))
         marks.append(Mark("target", lv.trade.target, lv.trade.target, f"Target {money(lv.trade.target)}"))
@@ -299,12 +317,17 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
         parts.append(_grid("Added stocks", added))
     if changes is not None:
         items = "".join(f"<li>{e(c)}</li>" for c in changes) or "<li>No change.</li>"
-        parts.append(f'<section class="panel"><h2>What changed since the last run '
-                     f'<span class="count">{len(changes)}</span></h2><ul class="changes">{items}</ul></section>')
-    parts += [_method(), "</main>",
-              '<div id="scrim"></div><section id="details" aria-label="Stock details">',
-              *(_card(c, label, reason) for c, label, reason in rows),
-              '</section><div id="tip" role="tooltip" hidden></div>']
+        parts.append(
+            f'<section class="panel"><h2>What changed since the last run '
+            f'<span class="count">{len(changes)}</span></h2><ul class="changes">{items}</ul></section>'
+        )
+    parts += [
+        _method(),
+        "</main>",
+        '<div id="scrim"></div><section id="details" aria-label="Stock details">',
+        *(_card(c, label, reason) for c, label, reason in rows),
+        '</section><div id="tip" role="tooltip" hidden></div>',
+    ]
     body = "\n".join(parts)
     return (
         f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
@@ -337,16 +360,23 @@ def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, an
 
 def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
     counts = Counter(label for _, label, _ in rows)
-    chips = [f'<button type="button" class="chip" data-filter-action="" aria-pressed="true">All <b>{len(rows)}</b>'
-             "</button>"]
-    chips += [f'<button type="button" class="chip" data-filter-action="{e(a)}" aria-pressed="false">{icon(a)}{e(a)} '
-              f"<b>{counts[a]}</b></button>" for a in ACTION_ORDER if counts[a]]
+    chips = [
+        f'<button type="button" class="chip" data-filter-action="" aria-pressed="true">All <b>{len(rows)}</b></button>'
+    ]
+    chips += [
+        f'<button type="button" class="chip" data-filter-action="{e(a)}" aria-pressed="false">{icon(a)}{e(a)} '
+        f"<b>{counts[a]}</b></button>"
+        for a in ACTION_ORDER
+        if counts[a]
+    ]
     roles = ""
     if has_added:
-        roles = ('<span class="seg" role="group" aria-label="Role">'
-                 '<button type="button" data-filter-role="" aria-pressed="true">All</button>'
-                 '<button type="button" data-filter-role="holding" aria-pressed="false">Holdings</button>'
-                 '<button type="button" data-filter-role="added" aria-pressed="false">Added</button></span>')
+        roles = (
+            '<span class="seg" role="group" aria-label="Role">'
+            '<button type="button" data-filter-role="" aria-pressed="true">All</button>'
+            '<button type="button" data-filter-role="holding" aria-pressed="false">Holdings</button>'
+            '<button type="button" data-filter-role="added" aria-pressed="false">Added</button></span>'
+        )
     return (
         '<div class="toolbar"><div class="wrap bar">'
         '<input id="q" class="search" type="search" placeholder="Filter: ticker, name, or method   ( / )" '
@@ -361,8 +391,10 @@ def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
 
 def _grid(title: str, rows: list[tuple[Card, str, str]]) -> str:
     tiles = "".join(_tile(c, label, reason) for c, label, reason in rows)
-    return (f'<section class="group"><h2>{e(title)} <span class="count">{len(rows)}</span></h2>'
-            f'<div class="grid">{tiles}</div><p class="empty" hidden>No stock matches the filters.</p></section>')
+    return (
+        f'<section class="group"><h2>{e(title)} <span class="count">{len(rows)}</span></h2>'
+        f'<div class="grid">{tiles}</div><p class="empty" hidden>No stock matches the filters.</p></section>'
+    )
 
 
 def _exit_stat(lv: LevelPlan | None) -> tuple[str, str]:
@@ -382,8 +414,11 @@ def _tile(c: Card, label: str, reason: str) -> str:
     if lv and c.cost:
         gain = lv.close / c.cost - 1
         price += f'<span class="pl {"up" if gain >= 0 else "down"}">{pct(gain, sign=True)} vs cost</span>'
-    stats = [("Price ÷ IV", money(ptv)), _exit_stat(lv),
-             ("Red team", c.bear.verdict.value.replace("thesis_", "").replace("_", " ") if c.bear else "—")]
+    stats = [
+        ("Price ÷ IV", money(ptv)),
+        _exit_stat(lv),
+        ("Red team", c.bear.verdict.value.replace("thesis_", "").replace("_", " ") if c.bear else "—"),
+    ]
     dl = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in stats)
     n = len(c.unmatched)
     flag = f'<p class="flag">{n} {"number" if n == 1 else "numbers"} without a source</p>' if n else ""
@@ -424,13 +459,15 @@ def _card(c: Card, label: str, reason: str) -> str:
     if lv:
         panes += [("exit", _exit(lv, inp)), ("add", _add(lv))]
     if inp:
-        cats = "".join(f"<li>{e(x.event)} <span class=\"muted\">({e(x.expected)})</span></li>" for x in inp.catalysts)
+        cats = "".join(f'<li>{e(x.event)} <span class="muted">({e(x.expected)})</span></li>' for x in inp.catalysts)
         panes.append(("thesis", f"<h3>Thesis</h3><p>{e(inp.variant_view)}</p><h4>Catalysts</h4><ul>{cats}</ul>"))
     if c.bear:
-        pts = "".join(f'<li><span class="sev {p.severity.value}">{e(p.severity.value)}</span> {e(p.claim)}</li>'
-                      for p in c.bear.points)
+        pts = "".join(
+            f'<li><span class="sev {p.severity.value}">{e(p.severity.value)}</span> {e(p.claim)}</li>'
+            for p in c.bear.points
+        )
         verdict = c.bear.verdict.value.replace("_", " ")
-        panes.append(("red", f"<h3>Red team: {e(verdict)}</h3><p>{e(c.bear.summary)}</p><ul class=\"points\">{pts}</ul>"))
+        panes.append(("red", f'<h3>Red team: {e(verdict)}</h3><p>{e(c.bear.summary)}</p><ul class="points">{pts}</ul>'))
     panes.append(("data", _quality(c) + _sources(c)))
     tabs = "".join(f'<button type="button" role="tab" data-tab="{k}">{TABS[k]}</button>' for k, _ in panes)
     body = "".join(f'<div class="pane" role="tabpanel" data-pane="{k}">{v}</div>' for k, v in panes)
@@ -442,13 +479,18 @@ def _trade_text(lv: LevelPlan) -> str:
     if t is None:  # a levels.json file from before the volatility stop
         return "No intact zone below the price, so no stop."
     if t.zone is None:
-        text = (f"No support zone below the price. Volatility stop {money(t.stop)} ({VOLATILITY_STOP_ATR:g} × ATR), "
-                f"target {money(t.target)}.")
+        text = (
+            f"No support zone below the price. Volatility stop {money(t.stop)} ({VOLATILITY_STOP_ATR:g} × ATR), "
+            f"target {money(t.target)}."
+        )
     else:
         text = f"Stop {money(t.stop)}, target {money(t.target)}."
     if not t.new_entry:
-        text += " No new entry: " + ("no support below the price." if t.zone is None else
-                                     f"the risk is {t.risk_atr:.2f} × ATR, above {MAX_RISK_ATR:g} × ATR.")
+        text += " No new entry: " + (
+            "no support below the price."
+            if t.zone is None
+            else f"the risk is {t.risk_atr:.2f} × ATR, above {MAX_RISK_ATR:g} × ATR."
+        )
     return text
 
 
@@ -456,16 +498,26 @@ def _value(a: StockAnalysis, inp: AnalystInputs) -> str:
     method = inp.primary_method.value if inp.primary_method else "none (outside the method)"
     rate = pct(inp.discount_rate) if inp.discount_rate is not None else "not used"
     rows = [
-        ["Business type", f"<code>{e(inp.business_type.value)}</code>"], ["Method", e(method)],
-        ["Discount rate", rate], ["Moat", e(inp.moat.value)],
+        ["Business type", f"<code>{e(inp.business_type.value)}</code>"],
+        ["Method", e(method)],
+        ["Discount rate", rate],
+        ["Moat", e(inp.moat.value)],
         ["IV range (bear / base / bull)", f"{money(a.bear)} / <b>{money(a.base)}</b> / {money(a.bull)}"],
-        ["Price ÷ IV", money(a.price_to_value)], ["Implied growth, years 1–10", pct(a.implied_growth)],
+        ["Price ÷ IV", money(a.price_to_value)],
+        ["Implied growth, years 1–10", pct(a.implied_growth)],
     ]
-    rows += [[e(f"Cross-check: {s.method.value}"), money(s.value) + (f'<div class="small">{e(s.note)}</div>'
-             if s.note else "")] for s in a.secondary]
+    rows += [
+        [
+            e(f"Cross-check: {s.method.value}"),
+            money(s.value) + (f'<div class="small">{e(s.note)}</div>' if s.note else ""),
+        ]
+        for s in a.secondary
+    ]
     notes = "".join(f"<p><b>Engine note:</b> {e(n)}</p>" for n in a.notes)
-    return (f"<h3>Intrinsic value</h3>{table(['Item', 'Value'], rows, 'kv')}{notes}"
-            f"<h4>Method reason</h4><p>{e(inp.method_reason)}</p>")
+    return (
+        f"<h3>Intrinsic value</h3>{table(['Item', 'Value'], rows, 'kv')}{notes}"
+        f"<h4>Method reason</h4><p>{e(inp.method_reason)}</p>"
+    )
 
 
 def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:
@@ -476,14 +528,20 @@ def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:
         out.append(f"<p><b>Value exit: {money(x.price)}</b> ({e(state)}). {e(x.note)}</p>")
     if lv.trade:
         t = lv.trade
-        out.append(f"<p><b>Stop-managed:</b> {e(_trade_text(lv))} Risk {t.risk_atr:.2f} × ATR.</p>"
-                   f'<p class="small">{e(t.note)}</p>')
+        out.append(
+            f"<p><b>Stop-managed:</b> {e(_trade_text(lv))} Risk {t.risk_atr:.2f} × ATR.</p>"
+            f'<p class="small">{e(t.note)}</p>'
+        )
     rows = [[f"<code>{e(t.name)}</code>", _status(t.status.value), e(t.rule)] for t in lv.thesis_exit]
     if rows:
         out.append(table(["Thesis-exit trigger", "Status", "Rule"], rows))
     if lv.review:
-        out.append(table(["Review trigger", "Status", "Rule"],
-                         [[f"<code>{e(t.name)}</code>", _status(t.status.value), e(t.rule)] for t in lv.review]))
+        out.append(
+            table(
+                ["Review trigger", "Status", "Rule"],
+                [[f"<code>{e(t.name)}</code>", _status(t.status.value), e(t.rule)] for t in lv.review],
+            )
+        )
     if inp:
         out.append("<h4>Kill criteria</h4><ul>" + "".join(f"<li>{e(k)}</li>" for k in inp.kill_criteria) + "</ul>")
     return "".join(out)
@@ -497,19 +555,32 @@ def _add(lv: LevelPlan) -> str:
     out = ["<h3>Where to add</h3>"]
     if lv.value:
         v = lv.value
-        out.append(f"<p>Margin-of-safety price {money(v.mos_price)}: IV {money(v.base)} × (1 − {pct(v.margin_of_safety)}), "
-                   f"moat {e(v.moat.value)}{", cyclical" if CYCLICAL_MOS in lv.notes else ""}.</p>")
+        out.append(
+            f"<p>Margin-of-safety price {money(v.mos_price)}: IV {money(v.base)} × (1 − {pct(v.margin_of_safety)}), "
+            f"moat {e(v.moat.value)}{', cyclical' if CYCLICAL_MOS in lv.notes else ''}.</p>"
+        )
     if lv.add_zones:
-        rows = [[f"{money(z.zone.bottom)}–{money(z.zone.top)}", pct(z.from_close, sign=True), pct(z.tranche),
-                 e(z.zone.strength.value), "yes" if z.needs_demand_sign else "no"] for z in lv.add_zones]
+        rows = [
+            [
+                f"{money(z.zone.bottom)}–{money(z.zone.top)}",
+                pct(z.from_close, sign=True),
+                pct(z.tranche),
+                e(z.zone.strength.value),
+                "yes" if z.needs_demand_sign else "no",
+            ]
+            for z in lv.add_zones
+        ]
         out.append(table(["Add zone", "From close", "Tranche", "Strength", "Wait for a demand sign"], rows))
     else:
         out.append(f"<p>No add zone: {e(lv.no_add_reason)}</p>")
     t = lv.trend
     downtrend = {True: "yes", False: "no", None: "unknown"}[t.clear_downtrend]
-    rows = [["52-week high", f"{money(t.high_52w)} ({pct(t.from_52w_high, sign=True)})"],
-            ["Clear downtrend", downtrend], *([f"SMA{k}", money(v)] for k, v in sorted(t.sma.items()))]
-    out.append(f"<h4>Trend</h4>{table(['Item', 'Value'], rows, 'kv')}<p class=\"small\">{e(HEURISTIC)}</p>")
+    rows = [
+        ["52-week high", f"{money(t.high_52w)} ({pct(t.from_52w_high, sign=True)})"],
+        ["Clear downtrend", downtrend],
+        *([f"SMA{k}", money(v)] for k, v in sorted(t.sma.items())),
+    ]
+    out.append(f'<h4>Trend</h4>{table(["Item", "Value"], rows, "kv")}<p class="small">{e(HEURISTIC)}</p>')
     return "".join(out)
 
 
@@ -517,8 +588,10 @@ def _quality(c: Card) -> str:
     out = []
     if c.quality:
         q = c.quality
-        gates = [[f"<code>{e(n.value)}</code>", _status(g.status.value), money(g.value), e(g.rule)]
-                 for n, g in q.gates.items()]
+        gates = [
+            [f"<code>{e(n.value)}</code>", _status(g.status.value), money(g.value), e(g.rule)]
+            for n, g in q.gates.items()
+        ]
         out.append(f"<h3>Quality</h3>{table(['Gate', 'Status', 'Value', 'Rule'], gates)}")
         ranks = ", ".join(f"{n.value} {r.level.value}" for n, r in q.ranks.items())
         raised = [n.value for n, f in q.flags.items() if f.raised]
@@ -533,19 +606,28 @@ def _quality(c: Card) -> str:
 
 def _sources(c: Card) -> str:
     seen, items = set(), []
-    groups = [c.inputs.sources if c.inputs else [], *(p.sources for p in (c.bear.points if c.bear else [])),
-              c.fundamentals.sources if c.fundamentals else []]
+    groups = [
+        c.inputs.sources if c.inputs else [],
+        *(p.sources for p in (c.bear.points if c.bear else [])),
+        c.fundamentals.sources if c.fundamentals else [],
+    ]
     for s in (s for g in groups for s in g):
         if (key := (s.claim, str(s.url))) not in seen:
             seen.add(key)
             items.append(link(s))
     checked = len(c.findings)
-    prov = (f"Provenance: {checked} numbers in the agent text, all matched or cited." if not c.unmatched else
-            f"Provenance: {len(c.unmatched)} of {checked} numbers have no source: "
-            + ", ".join(f"{f.file} {f.field} {f.text}" for f in c.unmatched) + ".")
+    prov = (
+        f"Provenance: {checked} numbers in the agent text, all matched or cited."
+        if not c.unmatched
+        else f"Provenance: {len(c.unmatched)} of {checked} numbers have no source: "
+        + ", ".join(f"{f.file} {f.field} {f.text}" for f in c.unmatched)
+        + "."
+    )
     cls = "small" if not c.unmatched else "warn"
-    return (f'<h3>Sources <span class="count">{len(items)}</span></h3><p class="{cls}">{e(prov)}</p>'
-            f'<ul class="sources">{"".join(items)}</ul>')
+    return (
+        f'<h3>Sources <span class="count">{len(items)}</span></h3><p class="{cls}">{e(prov)}</p>'
+        f'<ul class="sources">{"".join(items)}</ul>'
+    )
 
 
 def _method() -> str:
@@ -849,8 +931,10 @@ def changes(cards: list[Card], old: list[Card]) -> list[str]:
         if p.inputs and c.inputs:
             m0, m1 = p.inputs.primary_method, c.inputs.primary_method
             if p.inputs.business_type != c.inputs.business_type or m0 != m1:
-                out.append(f"{t}: method {p.inputs.business_type.value} {m0.value if m0 else 'none'} → "
-                           f"{c.inputs.business_type.value} {m1.value if m1 else 'none'}.")
+                out.append(
+                    f"{t}: method {p.inputs.business_type.value} {m0.value if m0 else 'none'} → "
+                    f"{c.inputs.business_type.value} {m1.value if m1 else 'none'}."
+                )
             if p.inputs.moat != c.inputs.moat:
                 out.append(f"{t}: moat {p.inputs.moat.value} → {c.inputs.moat.value}.")
         if p.bear and c.bear and p.bear.verdict != c.bear.verdict:
@@ -872,8 +956,11 @@ def summary_text(cards: list[Card]) -> str:
         label, reason = action(c)
         a, lv = c.analysis, c.levels
         iv = f"{money(a.bear)}/{money(a.base)}/{money(a.bull)}" if a and a.base is not None else "—"
-        exit_ = money(lv.value_exit.price) if lv and lv.value_exit else (
-            f"stop {money(lv.trade.stop)}" if lv and lv.trade else "—")
+        exit_ = (
+            money(lv.value_exit.price)
+            if lv and lv.value_exit
+            else (f"stop {money(lv.trade.stop)}" if lv and lv.trade else "—")
+        )
         zones = zones_text(lv) if lv and lv.add_zones else "none"
         lines.append(f"{c.ticker:<7}{label:<14}{money(lv.close) if lv else '—':>10}  {iv:<28}{exit_:>12}  {zones}")
         lines.append(f"{'':<7}{reason}")
@@ -890,17 +977,27 @@ def journal_rows(run: Path, cards: list[Card]) -> list[dict[str, str]]:
         def num(v: float | None) -> str:
             return "" if v is None else f"{v:.4f}"
 
-        rows.append({
-            "run": run.name, "ticker": c.ticker, "role": c.role, "as_of": str(lv.as_of) if lv else "",
-            "price": num(lv.close if lv else None), "bear": num(a.bear if a else None),
-            "base": num(a.base if a else None), "bull": num(a.bull if a else None),
-            "price_to_iv": num(a.price_to_value if a else None),
-            "value_exit": num(lv.value_exit.price if lv and lv.value_exit else None),
-            "mos_price": num(lv.value.mos_price if lv and lv.value else None),
-            "add_zones": ";".join(f"{z.zone.bottom:.2f}-{z.zone.top:.2f}" for z in lv.add_zones) if lv else "",
-            "mode": lv.mode.value if lv else "", "trade_stop": num(lv.trade.stop if lv and lv.trade else None),
-            "action": label, "verdict": c.bear.verdict.value if c.bear else "", "unmatched": str(len(c.unmatched)),
-        })
+        rows.append(
+            {
+                "run": run.name,
+                "ticker": c.ticker,
+                "role": c.role,
+                "as_of": str(lv.as_of) if lv else "",
+                "price": num(lv.close if lv else None),
+                "bear": num(a.bear if a else None),
+                "base": num(a.base if a else None),
+                "bull": num(a.bull if a else None),
+                "price_to_iv": num(a.price_to_value if a else None),
+                "value_exit": num(lv.value_exit.price if lv and lv.value_exit else None),
+                "mos_price": num(lv.value.mos_price if lv and lv.value else None),
+                "add_zones": ";".join(f"{z.zone.bottom:.2f}-{z.zone.top:.2f}" for z in lv.add_zones) if lv else "",
+                "mode": lv.mode.value if lv else "",
+                "trade_stop": num(lv.trade.stop if lv and lv.trade else None),
+                "action": label,
+                "verdict": c.bear.verdict.value if c.bear else "",
+                "unmatched": str(len(c.unmatched)),
+            }
+        )
     return rows
 
 
