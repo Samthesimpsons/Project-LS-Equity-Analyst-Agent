@@ -32,131 +32,110 @@ uv run lsea report --help     # the arguments of one step
 
 The development tasks (`setup`, `check`, `format`, `dev-html`) are [poe](https://poethepoet.natn.io) tasks: `uv run poe --help`.
 
-## Run
+## How it works
 
 ```
 /portfolio-review [TICKERS OR COMPANY NAMES] [--rate PERCENT] [--only TICKER,TICKER]
 /stock-deep-dive TICKER [--cost PRICE] [--rate PERCENT]
 ```
 
-- `/portfolio-review` analyzes your US stock holdings and the stocks that you add, for example `/portfolio-review INTU, Coca-Cola`. Without names, it asks you.
-- `--rate` replaces the default discount rate (8%).
-- `--only` limits the run to some holdings.
-- `/stock-deep-dive` analyzes one stock.
+`/portfolio-review` analyzes your US stock holdings and the stocks that you name, for example `/portfolio-review INTU, Coca-Cola`. Without names, it asks you. `/stock-deep-dive` analyzes one stock. `--rate` replaces the default discount rate (8%), and `--only` limits the run to some holdings.
 
-## Daily refresh
+```mermaid
+flowchart LR
+    subgraph inputs [Inputs]
+        direction TB
+        ibkr[("IBKR positions<br/>read-only")] --> snap["holdings.json<br/>check-snapshot · us-stocks"]
+        names(["Stocks that you name"]) --> resolve["resolve"]
+    end
+    subgraph stock [Per stock, in parallel]
+        direction TB
+        data["fundamentals · quality<br/>SEC EDGAR · Yahoo Finance"] --> analyst["equity-analyst<br/>method · growth · moat · thesis"]
+        analyst --> levels["analyze · levels<br/>IV range · add zones · exits"]
+        levels --> bear["bear-analyst<br/>red-team verdict"]
+        bear --> prov["provenance<br/>each number has a source"]
+    end
+    inputs --> stock --> report["report · journal"]
 
-`uv run lsea refresh` updates the latest run with new data. It uses no agent, no IBKR access, and no Claude tokens.
-
-- It makes `runs/data/refresh/<today>/` from the latest run folder that has `holdings.json` and a report.
-- It copies the holdings snapshot, and for each stock the newest agent files (`inputs.json`, `bear.json`). These can come from a later `/stock-deep-dive`.
-- It downloads new prices and SEC data, computes the engine files, and writes the report (`runs/report/refresh/<date>.html`) and the journal (`runs/journal/refresh/<date>.csv`).
-- The report header shows the date of the analyst view. The agent text keeps the numbers of that day.
-- If a run of today exists, it does nothing.
-
-On WSL, a Windows Task Scheduler task runs the refresh from Tuesday to Saturday at 07:00, after each US close:
-
-```
-bash scripts/refresh_task.sh install   # register the task
-bash scripts/refresh_task.sh status    # last run and next run
-bash scripts/refresh_task.sh remove    # delete the task
-```
-
-The output goes to `runs/log/refresh/<date>.log`. The task wakes the PC from sleep, and it runs a missed refresh when the PC is on again. After you buy or sell, run `/portfolio-review`: the refresh does not read IBKR.
-
-## Roles
-
-| Part | Job |
-|---|---|
-| `lsea` engine (`src/lsea/`) | Gets the data and computes every number: values, levels, triggers, and actions. |
-| `equity-analyst` agent | Researches the business. Chooses the business type, method, growth scenarios, discount rate, and moat. Writes the thesis and kill criteria. |
-| `bear-analyst` agent | Red team. Finds the strongest case against the stock and gives a verdict. |
-| Skills (`.claude/skills/`) | Run the steps in order and check each output. |
-
-The agents write judgment only. The rules for the agents are in `.claude/skills/stock-deep-dive/references/rules.md`.
-
-Data sources: IBKR positions (read-only), SEC EDGAR annual 10-K data and SIC codes, and Yahoo Finance daily prices. During US market hours, the engine uses the last close: it leaves out the bar of the open session. The engine caches SEC data for 7 days and prices for 1 day in `.cache/`.
-
-## Steps of `/portfolio-review`
-
-1. Read the IBKR positions into `holdings.json`. `lsea check-snapshot` checks them against the broker totals.
-2. Select the US stocks and their cost (`lsea us-stocks`).
-3. Ask for added stocks. `lsea resolve` finds the ticker for each name. If a name has more than one match, you choose.
-4. Get the data for each stock (`lsea fundamentals`, `lsea quality`).
-5. Start one `equity-analyst` agent per stock, in parallel. Each agent runs `lsea analyze`.
-6. Compute the levels for each stock (`lsea levels`).
-7. Start one `bear-analyst` agent per stock, in parallel.
-8. Check that each number in the agent text comes from an engine file or a cited source (`lsea provenance`). A failure gets one fix round.
-9. Write the report and compare it with the last run (`lsea report --previous`).
-
-Each stock uses 2 agents. A run with 5 stocks takes about 15 minutes.
-
-## Outputs
-
-Each kind of output has one folder. A full run (`/portfolio-review` or `/stock-deep-dive`) writes `<date>`, and a daily refresh writes `refresh/<date>`:
-
-```
-runs/
-├── report/<date>.html            the report
-├── report/refresh/<date>.html
-├── data/<date>/                  the data: holdings.json (IBKR snapshot) and one <TICKER>/ folder per stock
-├── data/refresh/<date>/
-├── journal/<date>.csv            one row per stock, for a later test of the levels
-├── journal/refresh/<date>.csv
-└── log/refresh/<date>.log        the output of the daily refresh task
+    classDef engine fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef agent fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef source fill:#f3f4f6,stroke:#6b7280,color:#111827
+    class snap,resolve,data,levels,prov,report engine
+    class analyst,bear agent
+    class ibkr,names source
+    style inputs fill:none,stroke:#9ca3af,stroke-dasharray:4 3
+    style stock fill:none,stroke:#9ca3af,stroke-dasharray:4 3
 ```
 
-The refresh and the "what changed" section read the data folders. Keep at least the newest one.
+- **Blue** steps are the `lsea` engine. It computes every number.
+- **Amber** steps are agents. They write judgment only, with the rules in `.claude/skills/stock-deep-dive/references/rules.md`.
+- Each stock uses 2 agents, and the agents of all stocks run in parallel. A run with 5 stocks takes about 15 minutes.
+- Data: IBKR positions (read-only), SEC EDGAR 10-K data and SIC codes, and Yahoo Finance daily prices. During US market hours, the engine uses the last close.
 
-| File in `<TICKER>/` | Written by | Content |
-|---|---|---|
-| `fundamentals.json` | engine | Price, shares, debt, cash, cash flows, EPS and its 5-year growth, 10 years of P/E, P/S, P/B, and net margin, sources, data flags |
-| `quality.json` | engine | Debt checks, quality ranks, earnings-quality flags, suggested business type (with a fallback type when CapEx does not level off) |
-| `inputs.json` | analyst | Business type, method, growth scenarios, discount rate, moat, thesis, catalysts, kill criteria, sources |
-| `analysis.json` | engine | IV range (bear, base, bull), price ÷ IV, implied growth, sensitivity grid, cross-checks (mean multiples, normalized P/E, PEG), engine notes |
-| `levels.json` | engine | Support zones, trend, add zones, value exit, thesis-exit and review triggers, stop and target of a stop-managed stock |
-| `bear.json` | red team | Verdict, summary, and points with severity and sources |
-| `refused.txt` | skill | The reason that the engine cannot analyze the stock |
+### Daily refresh
 
-The report is one offline file with no external resources. It contains:
+```mermaid
+flowchart LR
+    latest[("latest data folder")] -->|"holdings + newest agent files"| new["data/refresh/DATE<br/>engine files again"]
+    web[("SEC EDGAR · Yahoo Finance")] -->|"new data"| new
+    new --> out["report · journal"]
 
-- A grid of stock tiles, holdings first, then added stocks. Each tile has a value ruler. The ruler shows the price, the IV range, the base value, the add zones, and the trade levels.
-- A toolbar that filters the tiles by action, role, and text, and sorts them by action, ticker, or price ÷ IV.
-- A detail view per stock, with tabs: Value, Exit, Add, Thesis, Red team, and Data. The arrow keys go to the next or previous stock. Esc closes the view.
-- The changes since the last run, and the method notes.
+    classDef engine fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef source fill:#f3f4f6,stroke:#6b7280,color:#111827
+    class new,out engine
+    class latest,web source
+```
 
-Without JavaScript, the report shows all the details in one column. The claude.ai page is published only on request.
+`uv run lsea refresh` makes a new run from the latest run, with new data. It uses no agent, no IBKR access, and no Claude tokens. The agent text keeps the numbers of its own day, and the report header shows that date. When a run of today exists, the refresh does nothing.
 
-`poe dev-html` serves a report preview on 127.0.0.1:
+A Windows Task Scheduler task runs the refresh from Tuesday to Saturday at 07:00, after each US close. It wakes the PC, and it runs a missed refresh later. After you buy or sell, run `/portfolio-review`: the refresh does not read IBKR.
 
-- Without options, it shows a mock run from `scripts/mock_run.py`. The made-up stocks show each action and each card state.
-- `--run runs/data/<date>` shows a real run folder.
-- Each page load renders the report in a new process from the current code.
-- The open page reloads when a file in `src/lsea/`, `scripts/`, or `tests/fixtures/` changes.
-- `--port N` sets the first port to try (default 8000). A busy port moves to the next one.
+```
+bash scripts/refresh_task.sh install   # register the task (also: status, remove)
+```
 
-The preview never writes a report or the journal.
+### Outputs
 
-## Actions
+```
+runs/                              a full run writes <date>, a daily refresh writes refresh/<date>
+├── report/[refresh/]<date>.html   the report: one offline HTML file
+├── data/[refresh/]<date>/         holdings.json (IBKR snapshot) and one folder per stock
+│   └── <TICKER>/                  fundamentals, quality, analysis, levels (engine); inputs (analyst); bear (red team)
+├── journal/[refresh/]<date>.csv   one row per stock, for a later test of the levels
+└── log/refresh/<date>.log         the output of the daily refresh task
+```
 
-The engine gives each stock one action. The first rule that matches wins:
+The report has one tile per stock with a value ruler, and a detail view with the tabs Value, Exit, Add, Thesis, Red team, and Data. The refresh and the "what changed" section read the data folders, so keep at least the newest one.
 
-1. **NOT ANALYZED**: the data failed, or a file is missing. "Rerun needed" means that a file from the run breaks a rule that changed after the run.
-2. **EXIT**: a thesis-exit trigger fired, the red team finds the thesis broken, or the price is at or above the bull value. A stock that you do not hold gets WAIT.
-3. **STOP-MANAGED**: no method fits (`outside_method`), so the stock has no value. The card gives a stop and a target. It never gets ADD. "No new entry" means that no support lies below the price, or the risk is above 2 × ATR.
-4. **ADD**: the price is in an add zone. Add zones are support zones below base value × (1 − margin of safety). The margin is 15% for a wide moat and 30% for other moats. A cyclical stock always uses 30%.
-5. **HOLD** or **WAIT**: no rule above matches.
+### Actions
 
-The final IV is the base value. A cyclical stock uses normalized P/E: the median net margin of 10 years × the latest sales per share × the median P/E of 10 years. With more than 2 loss years in 10, it uses mean P/B.
+```mermaid
+flowchart TD
+    stock(["Each stock"]) --> q1{"Data failed or<br/>a file is missing?"}
+    q1 -->|yes| na["NOT ANALYZED"]
+    q1 -->|no| q2{"Thesis-exit trigger,<br/>thesis broken, or<br/>price ≥ bull value?"}
+    q2 -->|yes| exit["EXIT<br/>WAIT if not held"]
+    q2 -->|no| q3{"No method fits?"}
+    q3 -->|yes| sm["STOP-MANAGED<br/>stop and target, never ADD"]
+    q3 -->|no| q4{"Price in an<br/>add zone?"}
+    q4 -->|yes| add["ADD"]
+    q4 -->|no| hold["HOLD<br/>WAIT if not held"]
 
-Thesis-exit triggers:
-- Revenue and operating cash flow fall 2 years in a row. Banks and insurers use net income.
-- Debt/EBITDA is above 3.
-- The moat is lower than in the last run.
+    classDef red fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef green fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef amber fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef grey fill:#f3f4f6,stroke:#6b7280,color:#111827
+    class exit red
+    class add green
+    class sm amber
+    class na,hold grey
+```
 
-A review trigger adds a note, not a sell signal. The review triggers are −20% from cost, −15% against SPY, and a close below the last trade stop.
+- The IV is the base value. An add zone is a support zone below base value × (1 − margin of safety). The margin is 15% for a wide moat, and 30% for other moats and for each cyclical stock.
+- Thesis-exit triggers: revenue and operating cash flow fall 2 years in a row (net income for banks and insurers), Debt/EBITDA is above 3, or the moat is lower than in the last run.
+- Review triggers add a note, not a sell signal: −20% from cost, −15% against SPY, or a close below the last trade stop.
 
-## Safety
+## Safety Guardrails
 
 - IBKR access is read-only. Three layers make sure of it, and none depends on Claude's judgment:
   1. The project `ibkr` server (`.mcp.json`) signs in with the scope `mcp.read`, which gives only read tools.
