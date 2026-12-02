@@ -21,13 +21,16 @@ Then:
 
 The pre-commit hook blocks `runs/`, `.env`, holdings files, and IBKR account IDs. The pre-push hook runs `poe check` (lint, format check, type check, and tests) before each push from `main`.
 
-### Tasks
+### Commands
 
-Each pipeline step is a [poe](https://poethepoet.natn.io) task. This command shows all tasks, with their outputs and arguments:
+Each pipeline step is an `lsea` command. The skills and the daily refresh run them. You can also run each step by hand:
 
 ```sh
-uv run poe --help
+uv run lsea --help            # all steps
+uv run lsea report --help     # the arguments of one step
 ```
+
+The development tasks (`setup`, `check`, `format`, `dev-html`) are [poe](https://poethepoet.natn.io) tasks: `uv run poe --help`.
 
 ## Run
 

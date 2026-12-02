@@ -35,18 +35,7 @@ markers = ["live: downloads from SEC EDGAR and Yahoo Finance"]
 
 [tool.poe.tasks]
 setup = { cmd = "lefthook install", help = "Install the git hooks: the private-data check before a commit, poe check before a push" }
-resolve = { cmd = "lsea resolve", help = "NAME... -> JSON: the SEC ticker of each ticker or company name" }
-check-snapshot = { cmd = "lsea check-snapshot", help = "HOLDINGS_JSON -> OK, or the copy errors against the broker totals" }
-us-stocks = { cmd = "lsea us-stocks", help = "HOLDINGS_JSON -> JSON: the US stocks of the snapshot, with their cost" }
-fundamentals = { cmd = "lsea fundamentals", help = "TICKER [--refresh] -> fundamentals.json on stdout (SEC EDGAR, Yahoo Finance)" }
-quality = { cmd = "lsea quality", help = "TICKER [--refresh] -> quality.json on stdout: debt gates, ranks, flags, business type" }
-validate = { cmd = "lsea validate", help = "inputs|bear FILE -> OK, or the errors of an agent file" }
-analyze = { cmd = "lsea analyze", help = "--fundamentals FILE --inputs FILE [--discount-rate R] -> analysis.json on stdout" }
-levels = { cmd = "lsea levels", help = "TICKER [--analysis FILE] [--cost PRICE] [--refresh] -> levels.json on stdout" }
-provenance = { cmd = "lsea provenance", help = "STOCK_FOLDER -> the numbers in the agent text with no source" }
-report = { cmd = "lsea report", help = "RUN_FOLDER [--previous RUN_FOLDER] -> runs/report/<date>.html, runs/journal/<date>.csv" }
-refresh = { cmd = "lsea refresh", help = "-> runs/data/refresh/<today>/ and its report and journal: new data, no agent" }
-dev-html = { cmd = "python scripts/dev_html.py", help = "[--run RUN_FOLDER] [--port N] -> a live report preview on 127.0.0.1" }
+dev-html = { cmd = "python scripts/dev_html.py", help = "Serve a live report preview on 127.0.0.1: mock data, or a real run with --run" }
 
 [tool.poe.tasks.check]
 sequence = ["ruff check .", "ruff format --check .", "ty check", "pytest -q"]
