@@ -16,7 +16,8 @@ from lsea.quality import QualityReport, Status
 
 TITLE = "Stock review"
 REFUSED = "refused.txt"
-REFRESH = "-refresh"
+DATA = "data"
+REFRESH = "refresh"
 FILES = {
     "fundamentals": Fundamentals,
     "quality": QualityReport,
@@ -72,11 +73,36 @@ class Card:
         return [f for f in self.findings if f.status == "unmatched"]
 
 
+def is_refresh(run: Path) -> bool:
+    """A run folder is runs/data/<date> (a full run or a deep dive) or runs/data/refresh/<date> (a daily refresh)."""
+    return run.parent.name == REFRESH
+
+
+def run_label(run: Path) -> str:
+    """The name of a run in the report and the journal: <date>, or <date>-refresh."""
+    return f"{run.name}-{REFRESH}" if is_refresh(run) else run.name
+
+
+def runs_root(run: Path) -> Path:
+    """The runs/ folder of a run folder."""
+    data = run.parent.parent if is_refresh(run) else run.parent
+    if data.name != DATA:
+        raise ValueError(f"{run} is not a run folder: use runs/{DATA}/<date> or runs/{DATA}/{REFRESH}/<date>")
+    return data.parent
+
+
+def artifact(run: Path, kind: str, suffix: str) -> Path:
+    """The file of one kind for a run: runs/<kind>/<date><suffix>, or runs/<kind>/refresh/<date><suffix>."""
+    folder = runs_root(run) / kind
+    return (folder / REFRESH if is_refresh(run) else folder) / f"{run.name}{suffix}"
+
+
 def report_path(run: Path) -> Path:
-    """The report of a run folder: runs/report/<date>.html, or runs/report/refresh/<date>.html for a refresh."""
-    if run.name.endswith(REFRESH):
-        return run.parent / "report" / "refresh" / f"{run.name.removesuffix(REFRESH)}.html"
-    return run.parent / "report" / f"{run.name}.html"
+    return artifact(run, "report", ".html")
+
+
+def journal_path(run: Path) -> Path:
+    return artifact(run, "journal", ".csv")
 
 
 def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSnapshot | None, list[Card]]:
@@ -346,13 +372,13 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
     return (
         f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{TITLE} · {e(run.name)}</title>\n<script>{HEAD_JS}</script>\n<style>{CSS}</style>\n</head>\n"
+        f"<title>{TITLE} · {e(run_label(run))}</title>\n<script>{HEAD_JS}</script>\n<style>{CSS}</style>\n</head>\n"
         f"<body>\n{body}\n<script>{JS}</script>\n</body>\n</html>\n"
     )
 
 
 def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, analyst: date | None) -> str:
-    facts = {"Run": e(run.name)}
+    facts = {"Run": e(run_label(run))}
     if analyst:
         facts["Analyst view"] = e(analyst)
     if snap:
@@ -364,7 +390,7 @@ def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, an
         facts["Added stocks"] = str(added)
     return (
         '<header class="top"><div class="wrap top-in"><div>'
-        f'<p class="crumb">runs/{e(report_path(run).relative_to(run.parent).as_posix())}</p><h1>{TITLE}</h1>'
+        f'<p class="crumb">runs/{e(report_path(run).relative_to(runs_root(run)).as_posix())}</p><h1>{TITLE}</h1>'
         + table(list(facts), [list(facts.values())], "facts")
         + '<p class="meta">ETFs and non-US stocks are not analyzed. Decision support only: the workflow never trades.</p>'
         '</div><button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
@@ -996,7 +1022,7 @@ def journal_rows(run: Path, cards: list[Card]) -> list[dict[str, str]]:
 
         rows.append(
             {
-                "run": run.name,
+                "run": run_label(run),
                 "ticker": c.ticker,
                 "role": c.role,
                 "as_of": str(lv.as_of) if lv else "",
@@ -1018,14 +1044,12 @@ def journal_rows(run: Path, cards: list[Card]) -> list[dict[str, str]]:
     return rows
 
 
-def write_journal(path: Path, run: Path, cards: list[Card]) -> None:
-    """Replace the rows of this run in the journal, and keep the rows of other runs."""
-    old = []
-    if path.exists():
-        with path.open(newline="") as f:
-            old = [r for r in csv.DictReader(f) if r["run"] != run.name]
-    rows = sorted(old + journal_rows(run, cards), key=lambda r: (r["run"], r["ticker"]))
+def write_journal(run: Path, cards: list[Card]) -> Path:
+    """Write the journal of a run: one row per stock, in ticker order. Return its path."""
+    path = journal_path(run)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=JOURNAL_FIELDS)
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(sorted(journal_rows(run, cards), key=lambda r: r["ticker"]))
+    return path

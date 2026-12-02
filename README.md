@@ -27,9 +27,9 @@ The workflow never trades. It is decision support, not advice.
 
 `uv run lsea refresh` updates the latest run with new data. It uses no agent, no IBKR access, and no Claude tokens.
 
-- It makes `runs/<today>-refresh/` from the latest run folder that has `holdings.json` and a report.
+- It makes `runs/data/refresh/<today>/` from the latest run folder that has `holdings.json` and a report.
 - It copies the holdings snapshot, and for each stock the newest agent files (`inputs.json`, `bear.json`). These can come from a later `/stock-deep-dive`.
-- It downloads new prices and SEC data, computes the engine files, and writes the report (`runs/report/refresh/<date>.html`) and the journal.
+- It downloads new prices and SEC data, computes the engine files, and writes the report (`runs/report/refresh/<date>.html`) and the journal (`runs/journal/refresh/<date>.csv`).
 - The report header shows the date of the analyst view. The agent text keeps the numbers of that day.
 - If a run of today exists, it does nothing.
 
@@ -41,7 +41,7 @@ bash scripts/refresh_task.sh status    # last run and next run
 bash scripts/refresh_task.sh remove    # delete the task
 ```
 
-The output goes to `runs/refresh.log`. The task wakes the PC from sleep, and it runs a missed refresh when the PC is on again. After you buy or sell, run `/portfolio-review`: the refresh does not read IBKR.
+The output goes to `runs/log/refresh/<date>.log`. The task wakes the PC from sleep, and it runs a missed refresh when the PC is on again. After you buy or sell, run `/portfolio-review`: the refresh does not read IBKR.
 
 ## Roles
 
@@ -72,18 +72,20 @@ Each stock uses 2 agents. A run with 5 stocks takes about 15 minutes.
 
 ## Outputs
 
+Each kind of output has one folder. A full run (`/portfolio-review` or `/stock-deep-dive`) writes `<date>`, and a daily refresh writes `refresh/<date>`:
+
 ```
 runs/
-├── report/<date>.html          the report of a full run
-├── report/refresh/<date>.html  the report of a daily refresh
-├── <run>/                      the data of each run: <date> or <date>-refresh
-│   ├── holdings.json           IBKR snapshot
-│   └── <TICKER>/               one folder per stock
-├── journal.csv                 one row per stock per run, for a later test of the levels
-└── refresh.log                 the output of the daily refresh task
+├── report/<date>.html            the report
+├── report/refresh/<date>.html
+├── data/<date>/                  the data: holdings.json (IBKR snapshot) and one <TICKER>/ folder per stock
+├── data/refresh/<date>/
+├── journal/<date>.csv            one row per stock, for a later test of the levels
+├── journal/refresh/<date>.csv
+└── log/refresh/<date>.log        the output of the daily refresh task
 ```
 
-The refresh and the "what changed" section read the run folders. Keep at least the newest one.
+The refresh and the "what changed" section read the data folders. Keep at least the newest one.
 
 | File in `<TICKER>/` | Written by | Content |
 |---|---|---|
@@ -107,7 +109,7 @@ Without JavaScript, the report shows all the details in one column. The claude.a
 `poe dev-html` serves a report preview on 127.0.0.1:
 
 - Without options, it shows a mock run from `scripts/mock_run.py`. The made-up stocks show each action and each card state.
-- `--run runs/<date>` shows a real run folder.
+- `--run runs/data/<date>` shows a real run folder.
 - Each page load renders the report in a new process from the current code.
 - The open page reloads when a file in `src/lsea/`, `scripts/`, or `tests/fixtures/` changes.
 - `--port N` sets the first port to try (default 8000). A busy port moves to the next one.

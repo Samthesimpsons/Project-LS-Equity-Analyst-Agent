@@ -12,7 +12,7 @@ The portfolio is long-only. The `lsea` engine computes every number. The agents 
 
 ## Steps
 
-1. **Folder.** Upper-case the ticker `T`. Set `F=runs/$(date +%F)/T` and run `mkdir -p F`.
+1. **Folder.** Upper-case the ticker `T`. Set `F=runs/data/$(date +%F)/T` and run `mkdir -p F`.
 2. **Data.** Run:
    - `uv run lsea fundamentals T > F/fundamentals.json`
    - `uv run lsea quality T > F/quality.json`

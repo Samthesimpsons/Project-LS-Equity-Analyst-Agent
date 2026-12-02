@@ -101,7 +101,7 @@ src/lsea/                       # Python package (uv)
   broker.py  data/  quality.py  valuation.py  levels.py  portfolio.py  report/  journal.py
 config/rules.toml               # all thresholds (debt gates, margin of safety, caps). No personal data.
 tests/                          # golden tests, synthetic support tests, schema tests
-runs/                           # GITIGNORED: <run>/holdings.json, <run>/<TICKER>/*.json, report/[refresh/]<date>.html, journal
+runs/                           # GITIGNORED: report/, data/, journal/, log/; each with <date> and refresh/<date>
 ```
 
 ### 3.3 Components
@@ -116,7 +116,7 @@ runs/                           # GITIGNORED: <run>/holdings.json, <run>/<TICKER
 | `levels` | Build support zones with the detector parameters in the support report `[source]`. Derive add zones, trim levels, and exit triggers (§3.4). | Prices, value range | Levels table |
 | `portfolio` | Calculate weights, sector exposure, concentration, and cash. | Holdings and analyses | Portfolio view |
 | `report` | Render one self-contained HTML file. Each holding gets a price chart with support zones and the value band. | All JSON | `report.html` |
-| `journal` | Add one row per recommendation for each run. | Analyses | `runs/journal.csv` |
+| `journal` | Add one row per recommendation for each run. | Analyses | `runs/journal/<date>.csv` |
 
 ### 3.4 Level rules v1
 
@@ -329,7 +329,7 @@ Decision 15 (2026-11-29): the screen no longer filters on the debt gates. Rerun 
 | # | Decision | Status (2026-11-28) |
 |---|---|---|
 | 1 | IBKR access | **Decided:** the official IBKR connector. It works in Claude Chat now. P0 connects it to Claude Code. |
-| 2 | Report location | **Decided:** a private claude.ai page, published on request. The code first writes `runs/<date>/report.html` (git ignores it), because a publish needs a local file. Update 2026-12-03: all reports are in one folder: `runs/report/<date>.html` for a full run, `runs/report/refresh/<date>.html` for a daily refresh. |
+| 2 | Report location | **Decided:** a private claude.ai page, published on request. The code first writes `runs/<date>/report.html` (git ignores it), because a publish needs a local file. Update 2026-12-03: each kind of output has one folder in `runs/`: `report/`, `data/`, `journal/`, and `log/`. A full run writes `<date>`, and a daily refresh writes `refresh/<date>`. |
 | 3 | Data budget | **Decided:** free sources only: IBKR connector, SEC EDGAR, yfinance. |
 | 4 | Short side | **Decided:** none. The portfolio is long-only, always. |
 | 5 | SEC User-Agent | **Decided:** the user supplied a name and an email. They are in `.env`, which git ignores. |

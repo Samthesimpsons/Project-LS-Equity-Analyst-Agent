@@ -69,7 +69,7 @@ def position(cid: int, symbol: str, kind: str, price: float, cost: float) -> dic
 
 def make_run(tmp_path: Path, inputs: dict | None = None) -> Path:
     """A run with MA (complete), ZZZ (refused by lsea fundamentals), YYY (no folder), and one ETF."""
-    run = tmp_path / "2026-11-29"
+    run = tmp_path / "data" / "2026-11-29"
     positions = [
         position(1, "MA", "us_stock", 573.85, 500.0),
         position(2, "ZZZ", "us_stock", 100.0, 90.0),
@@ -198,13 +198,14 @@ def test_each_stock_has_one_tile_that_links_to_its_detail(tmp_path):
 
 
 def test_the_value_ruler_shows_the_price_the_iv_range_and_the_add_zones(tmp_path):
-    _, cards = load_run(make_run(tmp_path))
+    run = make_run(tmp_path)
+    _, cards = load_run(run)
     ma = cards[0]
     marks = {m.kind: m for m in ruler_marks(ma)}
     a, lv = ma.analysis, ma.levels
     assert (marks["band"].low, marks["band"].high, marks["base"].low) == (a.bear, a.bull, a.base)
     assert marks["price"].low == lv.close and marks["zone"].low == lv.add_zones[0].zone.bottom
-    page = render(Path("run"), None, cards)
+    page = render(run, None, cards)
     ruler = re.search(r'<div class="ruler" role="img" aria-label="([^"]+)">(.*?)</div>', page)
     assert f"Price {lv.close:,.2f}" in ruler[1] and "IV (base) 607.17" in ruler[1]
     lefts = [float(x) for x in re.findall(r"left:([\d.]+)%", ruler[2])]
@@ -321,30 +322,28 @@ def test_trade_mode_action_shows_the_stop_and_whether_a_new_entry_is_valid(tmp_p
     assert action(card) == ("STOP-MANAGED", text)
 
 
-def test_the_journal_replaces_the_rows_of_the_same_run(tmp_path):
+def test_the_journal_of_a_run_has_one_row_per_stock(tmp_path):
     run = make_run(tmp_path)
-    journal = tmp_path / "journal.csv"
-    journal.write_text("run,ticker\n2026-11-22,MA\n")
     _, cards = load_run(run)
-    write_journal(journal, run, cards)
-    write_journal(journal, run, cards)
+    journal = write_journal(run, cards)
+    assert journal == tmp_path / "journal" / "2026-11-29.csv"
     rows = list(csv.DictReader(journal.open()))
     assert [(r["run"], r["ticker"]) for r in rows] == [
-        ("2026-11-22", "MA"),
         ("2026-11-29", "MA"),
         ("2026-11-29", "YYY"),
         ("2026-11-29", "ZZZ"),
     ]
     ma = cards[0]
-    assert rows[1]["base"] == f"{ma.analysis.base:.4f}" and rows[1]["value_exit"] == f"{ma.analysis.bull:.4f}"
+    assert rows[0]["base"] == f"{ma.analysis.base:.4f}" and rows[0]["value_exit"] == f"{ma.analysis.bull:.4f}"
 
 
 def test_cli_report_writes_the_same_file_twice(tmp_path, capsys):
     run = make_run(tmp_path)
     assert main(["report", str(run)]) == 0
-    first = (tmp_path / f"report/{run.name}.html").read_text(), (tmp_path / "journal.csv").read_text()
+    files = (tmp_path / "report/2026-11-29.html", tmp_path / "journal/2026-11-29.csv")
+    first = [f.read_text() for f in files]
     assert main(["report", str(run)]) == 0
-    assert ((tmp_path / f"report/{run.name}.html").read_text(), (tmp_path / "journal.csv").read_text()) == first
+    assert [f.read_text() for f in files] == first
     out = capsys.readouterr().out
     assert "3 stock cards" in out
     ma = next(line for line in out.splitlines() if line.startswith("MA "))

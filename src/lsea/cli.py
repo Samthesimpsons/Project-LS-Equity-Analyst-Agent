@@ -15,7 +15,7 @@ from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
 from lsea.pipeline import level_plan, quality_report, refresh_run, write_report
 from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
-from lsea.report import report_path, summary_text
+from lsea.report import journal_path, report_path, run_label, summary_text
 from lsea.valuation import ValuationInputError
 
 
@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser(
         "report", help="Write the report of a run folder to runs/report/ and update the journal (plan P8)."
     )
-    rp.add_argument("run", type=Path, help="A run folder, for example runs/2026-11-29.")
+    rp.add_argument("run", type=Path, help="A run folder, for example runs/data/2026-11-29.")
     rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
     sub.add_parser(
         "refresh", help="Make runs/<today>-refresh from the latest run: new data, the same agent files, no agent."
@@ -100,10 +100,10 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 run, previous = args.run, args.previous
             cards, diff = write_report(run, previous)
-            print(f"OK: {report_path(run)}: {len(cards)} stock cards; journal {run.parent / 'journal.csv'}")
+            print(f"OK: {report_path(run)}: {len(cards)} stock cards; journal {journal_path(run)}")
             print(summary_text(cards))
             if diff is not None:
-                print("WHAT CHANGED SINCE " + previous.name)
+                print("WHAT CHANGED SINCE " + run_label(previous))
                 print("\n".join(diff) or "No change.")
         elif args.command == "resolve":
             rows = ticker_rows()

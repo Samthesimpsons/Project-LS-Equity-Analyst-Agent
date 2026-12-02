@@ -121,8 +121,8 @@ def _position(i: int, symbol: str, kind: str, price: float, cost: float) -> dict
 
 
 def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
-    """Write runs/<day>/ under root: holdings.json (the mocks with a cost, plus one ETF) and one folder per mock."""
-    run = root / day.isoformat()
+    """Write runs/data/<day>/ under root: holdings.json (the mocks with a cost, plus one ETF) and one folder per mock."""
+    run = root / "data" / day.isoformat()
     run.mkdir(parents=True)
     fund = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
     base_inputs = json.loads((FIXTURES / "ma_inputs.json").read_text())

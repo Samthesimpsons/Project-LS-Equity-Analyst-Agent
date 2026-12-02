@@ -17,7 +17,7 @@ This is a stock analysis, not portfolio management (plan decision 14). The holdi
 
 ## Steps
 
-1. **Run folder.** Set `R=runs/$(date +%F)` and run `mkdir -p R`.
+1. **Run folder.** Set `R=runs/data/$(date +%F)` and run `mkdir -p R`.
 2. **Snapshot.** Load the tools with ToolSearch: `select:mcp__ibkr__get_account_summary,mcp__ibkr__get_account_positions,mcp__ibkr__get_price_snapshot`. Call `get_account_summary` and `get_account_positions`. Write `R/holdings.json` as a `HoldingsSnapshot`:
    - `as_of`: now, ISO 8601 with the time zone. `base_currency`, `net_liquidation`, `total_cash`, `gross_position_value`: from the summary.
    - `fx_to_base`: for each position currency that is not the base currency, the value of 1 unit in the base currency. Get it with `get_price_snapshot` (for example `USD.SGD`, conid 37928772, when the base is SGD).
@@ -40,7 +40,7 @@ This is a stock analysis, not portfolio management (plan decision 14). The holdi
 7. **Check and levels.** For each stock: run `uv run lsea validate inputs F/inputs.json`, and check that `F/analysis.json` exists. Then run `uv run lsea levels T --analysis F/analysis.json --cost <cost> > F/levels.json`. An added stock has no cost: leave out `--cost`.
 8. **Red team.** In one message, start one `bear-analyst` agent per stock. Prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` Wait for all of them.
 9. **Provenance.** For each stock, run `uv run lsea provenance F`. If it prints UNMATCHED lines, start the agent that owns the file once more (`equity-analyst` for `inputs.json`, `bear-analyst` for `bear.json`). Give it the folder and the UNMATCHED lines, and ask it to fix only those numbers. Run the check again. If it still fails, go on: the report shows the warning.
-10. **Report.** Find the latest earlier run folder in `runs/` that has a report in `runs/report/`. Run `uv run lsea report R` (add `--previous <that folder>` when one exists). It writes `runs/report/<date>.html`, updates `runs/journal.csv`, and prints a text summary. Each stock folder that is not a holding shows in the "Added stocks" section.
+10. **Report.** Find the latest earlier run folder in `runs/data/` or `runs/data/refresh/` that has a report in `runs/report/`. Run `uv run lsea report R` (add `--previous <that folder>` when one exists). It writes `runs/report/<date>.html` and `runs/journal/<date>.csv`, and prints a text summary. Each stock folder that is not a holding shows in the "Added stocks" section.
 11. **Answer.** Show the text summary as it is. Then give 2 to 4 sentences: each EXIT or ADD action and each fired review trigger, with its reason. For an added stock, ADD means that the price is in a buy zone. Copy each number from the summary. Do not calculate new numbers.
 12. **Publish on request.** The report is a local file. Publish it as a private claude.ai page only when the user asks (plan decision 2).
 

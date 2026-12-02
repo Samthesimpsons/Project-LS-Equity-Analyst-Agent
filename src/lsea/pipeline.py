@@ -15,11 +15,11 @@ from lsea.data.fundamentals import load_fundamentals
 from lsea.data.prices import load_prices
 from lsea.levels import LevelPlan, plan_levels
 from lsea.quality import QualityReport, assess
-from lsea.report import REFUSED, Card, changes, load_run, render, report_path, write_journal
+from lsea.report import DATA, REFRESH, REFUSED, Card, changes, load_run, render, report_path, write_journal
 from lsea.valuation import ValuationInputError
 
 BENCHMARK = "SPY"
-RUN_NAME = re.compile(r"(?P<day>\d{4}-\d{2}-\d{2})(?P<refresh>-refresh)?")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 AGENT_FILES = ("inputs.json", "bear.json")
 
 
@@ -46,20 +46,27 @@ def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, 
 
 
 def write_report(run: Path, previous: Path | None) -> tuple[list[Card], list[str] | None]:
-    """Write the report of run and update the journal next to the run folders. Return the cards and the changes."""
+    """Write the report and the journal of a run. Return the cards and the changes."""
     old = load_run(previous)[1] if previous else None
     snap, cards = load_run(run, previous=old)
     diff = changes(cards, old) if old is not None else None
     path = report_path(run)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render(run, snap, cards, diff))
-    write_journal(run.parent / "journal.csv", run, cards)
+    write_journal(run, cards)
     return cards, diff
 
 
 def _run_folders(runs: Path) -> list[Path]:
     """Run folders, oldest first. A refresh is older than a full run or a deep dive of the same day."""
-    named = [(m["day"], m["refresh"] is None, f) for f in runs.iterdir() if (m := RUN_NAME.fullmatch(f.name))]
+    data = runs / DATA
+    named = [
+        (f.name, folder == data, f)
+        for folder in (data, data / REFRESH)
+        if folder.is_dir()
+        for f in folder.iterdir()
+        if DATE.fullmatch(f.name)
+    ]
     return [f for _, _, f in sorted(named)]
 
 
@@ -75,7 +82,7 @@ def _agent_folders(runs: Path) -> dict[str, Path]:
 
 
 def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
-    """Make runs/<today>-refresh from the latest run with new data. Return (new folder, latest run).
+    """Make runs/data/refresh/<today> from the latest run with new data. Return (new folder, latest run).
 
     Copy holdings.json of the latest run and the newest agent files of each stock. Use no agent and no IBKR access.
     Return None when the latest run is from today. The caller writes the report.
@@ -83,14 +90,14 @@ def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
     """
     source = latest_run(runs) if runs.is_dir() else None
     if source is None:
-        raise DataError(f"No folder in {runs}/ has holdings.json and a report. Run /portfolio-review first.")
-    if source.name.startswith(today.isoformat()):
+        raise DataError(f"No run in {runs}/{DATA}/ has holdings.json and a report. Run /portfolio-review first.")
+    if source.name == today.isoformat():
         return None
     load_prices(BENCHMARK, refresh=True)  # one download; the stocks then read it from the cache
-    target = runs / f"{today.isoformat()}-refresh"
+    target = runs / DATA / REFRESH / today.isoformat()
     if target.exists():
         shutil.rmtree(target)
-    target.mkdir()
+    target.mkdir(parents=True)
     shutil.copy2(source / "holdings.json", target / "holdings.json")
     snap = HoldingsSnapshot.model_validate_json((source / "holdings.json").read_text())
     costs = {p.ticker: p.average_price for p in snap.positions if p.kind is Kind.US_STOCK}

@@ -4,7 +4,7 @@
 #   bash scripts/refresh_task.sh install   # register the task: Tuesday to Saturday, 07:00 Windows time
 #   bash scripts/refresh_task.sh status    # show the last run and the next run
 #   bash scripts/refresh_task.sh remove    # delete the task
-#   bash scripts/refresh_task.sh run       # what the task runs: lsea refresh, output appended to runs/refresh.log
+#   bash scripts/refresh_task.sh run       # what the task runs: lsea refresh, output in runs/log/refresh/<date>.log
 #
 # A cron job in WSL stops with WSL. Task Scheduler starts WSL, wakes the PC, and runs a missed task.
 # The US market closes at 04:00 or 05:00 Singapore time, so Tuesday to Saturday at 07:00 gets each close.
@@ -19,12 +19,14 @@ case "${1:-}" in
   run)
     cd "$REPO"
     uv="$(command -v uv || echo "$HOME/.local/bin/uv")"
+    log="runs/log/refresh/$(date +%F).log"
+    mkdir -p "$(dirname "$log")"
     status=0
     {
       echo "=== $(date '+%F %T %Z')"
       "$uv" run lsea refresh || status=$?
       echo "exit $status"
-    } >> runs/refresh.log 2>&1
+    } >> "$log" 2>&1
     exit "$status"
     ;;
   install)
