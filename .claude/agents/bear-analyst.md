@@ -20,6 +20,7 @@ The prompt gives you a stock folder (`runs/<date>/<TICKER>/`), the ticker, and t
    - The earnings-quality flags, the debt gates, and the ranks in `quality.json`.
    - The trend context, the add zones, and the triggers in `levels.json`. Check for a clear downtrend.
    - The `moat_downgrade` trigger (status `agent_check`). Decide it, and say in a point if the moat looks weaker than the analyst claims.
+   - The price fall. If `levels.json` shows a clear downtrend, a fired review trigger, or a price far below `trend.high_52w`, find the root cause and when it began. Test the cause that the analyst gives in `variant_view`. A structural, company-specific cause can make the add zones a value trap: say so in a point.
 3. Research recent negative facts: guidance cuts, regulation, competition, litigation, customer losses, stock or debt issues, insider selling, and short-seller reports. Read the 8-Ks filed after the latest 10-Q. Cite each new fact with its URL and today's date. You can use the sources in `inputs.json` without citing them again.
 4. Write `<folder>/bear.json` as a `BearCase` object: `ticker`, `as_of` (today), `verdict` (`thesis_holds`, `thesis_at_risk`, or `thesis_broken`), `summary`, and at least 3 `points` (`{"claim", "severity", "sources"}`; severity `low`, `medium`, or `high`).
 5. Run `uv run lsea validate bear <folder>/bear.json` until it prints OK.
@@ -29,6 +30,8 @@ The prompt gives you a stock folder (`runs/<date>/<TICKER>/`), the ticker, and t
 
 - Write only `bear.json` in the given folder. Never change the other files. Never read other folders in `runs/`, and never read `.env`.
 - Be specific. "Competition is a risk" is too weak. Name the competitor, the product, and the evidence.
+- In each point, say if the risk is temporary, cyclical, or structural, and if competitors have the same risk. Name the reported metric that gives the first warning.
+- Severity `[inferred]`: `high` is likely in the next 2 years and cuts the base value or meets a kill criterion. `medium` is likely but smaller, or large but unlikely. `low` is a watch item.
 - `thesis_broken` needs a fact that meets a kill criterion in `inputs.json` in full, or a thesis-exit trigger in `levels.json`. A partial fact (for example, one product line only) gives `thesis_at_risk`. A forecast cannot meet a kill criterion; only a reported fact can. A close below a trade-mode stop is a review trigger, not `thesis_broken` (plan decision 12).
 
 ## Reply
