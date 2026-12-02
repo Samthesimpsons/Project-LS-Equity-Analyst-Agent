@@ -134,9 +134,15 @@ def _moat_downgrade(card: Card) -> str:
 def _stop_break(card: Card) -> str:
     """Plan decision 12: for a held stock, a close below the trade stop of the last run forces a review."""
     p = card.previous
-    if card.role == "holding" and p and p.levels and p.levels.trade and card.levels:
-        if card.levels.close < p.levels.trade.stop:
-            return f"the close {money(card.levels.close)} is below the last stop {money(p.levels.trade.stop)}"
+    if (
+        card.role == "holding"
+        and p
+        and p.levels
+        and p.levels.trade
+        and card.levels
+        and (card.levels.close < p.levels.trade.stop)
+    ):
+        return f"the close {money(card.levels.close)} is below the last stop {money(p.levels.trade.stop)}"
     return ""
 
 
@@ -361,7 +367,10 @@ def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, an
 def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
     counts = Counter(label for _, label, _ in rows)
     chips = [
-        f'<button type="button" class="chip" data-filter-action="" aria-pressed="true">All <b>{len(rows)}</b></button>'
+        (
+            f'<button type="button" class="chip" data-filter-action="" aria-pressed="true">All <b>{len(rows)}</b>'
+            "</button>"
+        )
     ]
     chips += [
         f'<button type="button" class="chip" data-filter-action="{e(a)}" aria-pressed="false">{icon(a)}{e(a)} '

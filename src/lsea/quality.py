@@ -432,8 +432,8 @@ def earnings_flags(
 
     flags = {}
 
-    sbc = {"ocf": get(Concept.OCF), "capex": get(Concept.CAPEX), "sbc": get(Concept.SBC)}
-    if note := _missing(fy, sbc):
+    sbc, note = _inputs(fy, {"ocf": get(Concept.OCF), "capex": get(Concept.CAPEX), "sbc": get(Concept.SBC)})
+    if note:
         flags[FlagName.SBC_SHARE_OF_FCF] = _flag(FlagName.SBC_SHARE_OF_FCF, None, None, sbc, note)
     else:
         fcf = sbc["ocf"] - sbc["capex"]
@@ -445,13 +445,16 @@ def earnings_flags(
             raised = share > SBC_SHARE_MAX
             flags[FlagName.SBC_SHARE_OF_FCF] = _flag(FlagName.SBC_SHARE_OF_FCF, raised, share, sbc)
 
-    acc = {
-        "net_income": get(Concept.NET_INCOME),
-        "ocf": get(Concept.OCF),
-        "total_assets": get(Concept.TOTAL_ASSETS),
-        "total_assets_prior_year": get(Concept.TOTAL_ASSETS, fy - 1),
-    }
-    if note := _missing(fy, acc):
+    acc, note = _inputs(
+        fy,
+        {
+            "net_income": get(Concept.NET_INCOME),
+            "ocf": get(Concept.OCF),
+            "total_assets": get(Concept.TOTAL_ASSETS),
+            "total_assets_prior_year": get(Concept.TOTAL_ASSETS, fy - 1),
+        },
+    )
+    if note:
         flags[FlagName.ACCRUALS_RATIO] = _flag(FlagName.ACCRUALS_RATIO, None, None, acc, note)
     else:
         ratio = (acc["net_income"] - acc["ocf"]) / ((acc["total_assets"] + acc["total_assets_prior_year"]) / 2)
@@ -459,27 +462,32 @@ def earnings_flags(
 
     shares = {f.fy: f for f in history.series.get(Concept.DILUTED_SHARES, []) if f.value > 0}
     new, old = shares.get(fy), shares.get(fy - DILUTION_YEARS)
-    dil = {
-        "diluted_shares": new.value / MILLION if new else None,
-        "diluted_shares_before": old.value / MILLION if old else None,
-    }
+    dil, note = _inputs(
+        fy,
+        {
+            "diluted_shares": new.value / MILLION if new else None,
+            "diluted_shares_before": old.value / MILLION if old else None,
+        },
+    )
     span = f"FY{fy - DILUTION_YEARS} to FY{fy}"
-    if note := _missing(fy, dil):
+    if note:
         flags[FlagName.SHARE_DILUTION] = _flag(FlagName.SHARE_DILUTION, None, None, dil, f"{note} ({span})")
     elif splits is None:
         note = f"{span}: no split data, and filings before a split give share counts on another basis"
         flags[FlagName.SHARE_DILUTION] = _flag(FlagName.SHARE_DILUTION, None, None, dil, note)
     else:
         dil = {
-            k: f.value * math.prod(r for day, r in splits if day > f.filed) / MILLION
-            for k, f in (("diluted_shares", new), ("diluted_shares_before", old))
+            k: shares[y].value * math.prod(r for day, r in splits if day > shares[y].filed) / MILLION
+            for k, y in (("diluted_shares", fy), ("diluted_shares_before", fy - DILUTION_YEARS))
         }
         change = dil["diluted_shares"] / dil["diluted_shares_before"] - 1
         note = f"{span}, on the current share basis"
         flags[FlagName.SHARE_DILUTION] = _flag(FlagName.SHARE_DILUTION, change > DILUTION_MAX, change, dil, note)
 
-    conv = {"ocf": get(Concept.OCF), "capex": get(Concept.CAPEX), "net_income": get(Concept.NET_INCOME)}
-    if note := _missing(fy, conv):
+    conv, note = _inputs(
+        fy, {"ocf": get(Concept.OCF), "capex": get(Concept.CAPEX), "net_income": get(Concept.NET_INCOME)}
+    )
+    if note:
         flags[FlagName.FCF_CONVERSION] = _flag(FlagName.FCF_CONVERSION, None, None, conv, note)
     else:
         conv["fcf"] = conv["ocf"] - conv["capex"]
@@ -498,10 +506,11 @@ def _flag(name: FlagName, raised: bool | None, value: float | None, inputs: dict
     return Flag(raised=raised, value=value, rule=FLAG_RULES[name], inputs=known, note=note)
 
 
-def _missing(fy: int, inputs: dict[str, float | None]) -> str:
-    """A note that names the inputs with no value, or "" when all inputs have a value."""
-    gone = [k for k, v in inputs.items() if v is None]
-    return f"no value for {', '.join(gone)} (latest year FY{fy})" if gone else ""
+def _inputs(fy: int, inputs: dict[str, float | None]) -> tuple[dict[str, float], str]:
+    """The inputs with a value, and a note that names the inputs with no value ("" when all inputs have a value)."""
+    known = {k: v for k, v in inputs.items() if v is not None}
+    gone = [k for k in inputs if k not in known]
+    return known, f"no value for {', '.join(gone)} (latest year FY{fy})" if gone else ""
 
 
 def suggest_business_type(
@@ -522,8 +531,10 @@ def suggest_business_type(
             return BusinessType.BANK, [f"{sic} is a bank code. Banks use mean P/B (part-2-notes.md:105)."]
         if industry.sic in FINANCIAL_SIC:
             return BusinessType.FINANCIAL, [
-                f"{sic} is a finance or insurance code. Insurers, asset managers, and credit card companies "
-                "use discounted net income (part-2-notes.md:104)."
+                (
+                    f"{sic} is a finance or insurance code. Insurers, asset managers, and credit card companies "
+                    "use discounted net income (part-2-notes.md:104)."
+                )
             ]
         reasons.append(f"{sic} is not a bank, finance, or insurance code")
         if cyclical_industry := any(industry.sic in codes for codes in CYCLICAL_SIC):
@@ -548,8 +559,10 @@ def suggest_business_type(
     if ocf_ok and jump and BusinessType.TEMPORARY_CAPEX not in skip:
         return BusinessType.TEMPORARY_CAPEX, [
             *reasons,
-            "A temporary CapEx jump with consistent OCF allows DFCF on the mean CapEx of the last 5 years "
-            "(part-2-notes.md:101-102).",
+            (
+                "A temporary CapEx jump with consistent OCF allows DFCF on the mean CapEx of the last 5 years "
+                "(part-2-notes.md:101-102)."
+            ),
         ]
 
     ocf_swing, why = _swings("OCF", ocf)
@@ -564,8 +577,10 @@ def suggest_business_type(
         method = "normalized P/E" if losses <= MAX_LOSS_YEARS else "mean P/B"
         return BusinessType.CYCLICAL, [
             *reasons,
-            f"Net income is below 0 in {losses} of {len(income)} years: use {method}. A cyclical uses mid-cycle "
-            f"earnings, or book value with more than {MAX_LOSS_YEARS} loss years (plan decision 17).",
+            (
+                f"Net income is below 0 in {losses} of {len(income)} years: use {method}. A cyclical uses mid-cycle "
+                f"earnings, or book value with more than {MAX_LOSS_YEARS} loss years (plan decision 17)."
+            ),
         ]
 
     close, why = _close_to_net_income(ocf, income, fy)
@@ -573,8 +588,10 @@ def suggest_business_type(
     if ocf_ok and close and BusinessType.CONSISTENT_OCF not in skip:
         return BusinessType.CONSISTENT_OCF, [
             *reasons,
-            "Consistent OCF with inconsistent CapEx, and OCF close to net income, allows discounted OCF "
-            "(part-2-notes.md:96).",
+            (
+                "Consistent OCF with inconsistent CapEx, and OCF close to net income, allows discounted OCF "
+                "(part-2-notes.md:96)."
+            ),
         ]
 
     steady, why = _steady_earnings(income, fy)
@@ -582,8 +599,10 @@ def suggest_business_type(
     if steady:
         return BusinessType.CONSISTENT_EARNINGS, [
             *reasons,
-            "Positive, steady net income allows mean P/E. The method also needs a stable P/E history: "
-            "check pe_history in fundamentals.json (part-2-notes.md:90).",
+            (
+                "Positive, steady net income allows mean P/E. The method also needs a stable P/E history: "
+                "check pe_history in fundamentals.json (part-2-notes.md:90)."
+            ),
         ]
     return BusinessType.OUTSIDE_METHOD, [
         *reasons,
@@ -606,8 +625,8 @@ def _grows(name: str, series: dict[int, float]) -> tuple[bool, str]:
 
 
 def _capex_jump(capex: dict[int, float], fy: int) -> tuple[bool, str]:
-    before = [capex.get(year) for year in range(fy - CAPEX_YEARS, fy)]
-    if capex.get(fy) is None or None in before:
+    before = [capex[year] for year in range(fy - CAPEX_YEARS, fy) if year in capex]
+    if fy not in capex or len(before) < CAPEX_YEARS:
         return False, f"CapEx jump unknown: the rule needs CapEx for FY{fy - CAPEX_YEARS}-FY{fy}"
     mean = sum(before) / CAPEX_YEARS
     jump = capex[fy] >= CAPEX_JUMP * mean

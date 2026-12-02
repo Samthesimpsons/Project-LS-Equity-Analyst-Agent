@@ -3,6 +3,8 @@
 from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
 
+from pydantic import Field
+
 from lsea.contract import Strict
 from lsea.data.cache import DataError, cached
 
@@ -34,7 +36,7 @@ class PriceHistory(Strict):
     accessed: date
     closes: list[tuple[date, float]]
     splits: list[tuple[date, float]]
-    bars: list[Bar] = []
+    bars: list[Bar] = Field(default_factory=list)
 
 
 def load_prices(symbol: str, refresh: bool = False) -> PriceHistory:

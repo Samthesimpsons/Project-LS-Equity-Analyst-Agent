@@ -1,6 +1,7 @@
 """Tests for lsea.report and the lsea report command. The run uses the MA fixtures and made-up positions."""
 
 import csv
+import itertools
 import json
 import re
 from datetime import date, timedelta
@@ -26,7 +27,7 @@ def bars() -> list[Bar]:
     """Weekday bars on straight lines: swing lows near 505 (below the MoS price 516.09) and 545; close 573.85."""
     points = [600.0, 505.0, 590.0, 545.0, 595.0, 504.0, 600.0, 573.85]
     mids = [points[0]]
-    for a, b in zip(points, points[1:]):
+    for a, b in itertools.pairwise(points):
         n = 30
         mids += [a + (b - a) * k / n for k in range(1, n + 1)]
     out, d = [], date(2025, 1, 6)
@@ -175,7 +176,8 @@ def test_the_run_facts_are_a_table_at_the_top(tmp_path):
 
 
 def test_the_page_is_one_offline_file_with_no_external_resource(tmp_path):
-    page = render(*(lambda r: (r, *load_run(r)))(make_run(tmp_path)))
+    run = make_run(tmp_path)
+    page = render(run, *load_run(run))
     assert not re.search(r"<script[^>]+src=|<link[^>]+stylesheet|@import|url\(", page)
 
 
@@ -279,8 +281,10 @@ def test_a_review_note_after_a_hold_without_add_zones_starts_a_new_sentence(tmp_
         (
             2.0,
             False,
-            "No support zone below the price. Volatility stop 520.00 (2 × ATR), target 681.55. "
-            "No new entry: no support below the price.",
+            (
+                "No support zone below the price. Volatility stop 520.00 (2 × ATR), target 681.55. "
+                "No new entry: no support below the price."
+            ),
         ),
     ],
 )

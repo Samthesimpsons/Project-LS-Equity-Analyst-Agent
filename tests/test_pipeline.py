@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from test_report import FIXTURES, MA_FUND, bars, make_run
 
 from lsea.cli import main
 from lsea.data.cache import DataError
@@ -14,7 +15,6 @@ from lsea.data.prices import Bar, PriceHistory
 from lsea.levels import LevelPlan
 from lsea.pipeline import latest_run, refresh_run, write_report
 from lsea.report import load_run
-from test_report import FIXTURES, MA_FUND, bars, make_run
 
 TODAY = date.today()
 MA_HISTORY = parse_companyfacts(

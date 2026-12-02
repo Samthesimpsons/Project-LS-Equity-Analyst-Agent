@@ -15,7 +15,7 @@ NUMBER = re.compile(
     r"(?<![\w.])(?<![A-Za-z]-)(?P<cur>\$)?(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<dec>\.\d+)?"
     r"(?:\s?(?P<unit>%|x\b|bn\b|billion\b|B\b|m\b|million\b|M\b))?"
 )
-SPAN = re.compile(r"[\s-]?(?:years?|months?|weeks?|days?|quarters?|bars?|tranches?|zones?|points?|of)\b", re.I)
+SPAN = re.compile(r"[\s-]?(?:years?|months?|weeks?|days?|quarters?|bars?|tranches?|zones?|points?|of)\b", re.IGNORECASE)
 YEARS = range(1990, 2101)
 SMALL_COUNT = 12
 BILLION_UNITS = {"bn", "billion", "B"}

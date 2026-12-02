@@ -12,7 +12,9 @@ CONNECTOR = "mcp__claude_ai_Interactive_Brokers_IBKR__"
 
 
 def run(stdin: str) -> int:
-    return subprocess.run([sys.executable, str(HOOK)], input=stdin, capture_output=True, text=True).returncode
+    return subprocess.run(
+        [sys.executable, str(HOOK)], input=stdin, capture_output=True, text=True, check=False
+    ).returncode
 
 
 def call(tool: str) -> int:

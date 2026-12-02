@@ -8,7 +8,7 @@ The workflow never trades. It is decision support, not advice.
 
 1. Install the dependencies: `uv sync`.
 2. Put your SEC contact in `.env`: `SEC_USER_AGENT=Your Name you@example.com`. SEC EDGAR requires it, and the engine stops without it.
-3. Turn on the pre-commit check: `git config core.hooksPath .githooks`. It blocks `runs/`, `.env`, holdings files, and IBKR account IDs.
+3. Install the git hooks: `uv run lefthook install`. Before each commit, a check blocks `runs/`, `.env`, holdings files, and IBKR account IDs. Before each push from `main`, `poe check` must pass.
 4. Sign in to IBKR when Claude Code asks. `.mcp.json` requests only the `mcp.read` scope.
 
 ## Run
@@ -141,6 +141,8 @@ A review trigger adds a note, not a sell signal. The review triggers are −20% 
 ## Development
 
 ```
+uv run poe check           # lint, format check, type check, and offline tests (the pre-push hook)
+uv run poe format          # fix the lint errors that ruff can fix, then format the code
 uv run pytest              # offline tests
 uv run pytest -m live -s   # tests that download from SEC EDGAR and Yahoo Finance
 uv run lsea --help         # engine commands

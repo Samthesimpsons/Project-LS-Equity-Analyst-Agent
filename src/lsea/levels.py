@@ -1,5 +1,6 @@
 """Price levels for one stock or ETF: support zones, trend context, add zones, the value exit, and triggers."""
 
+import itertools
 import math
 from bisect import bisect_right
 from collections.abc import Sequence
@@ -257,7 +258,7 @@ def _cut(bars: Sequence[Bar], as_of: date) -> list[Bar]:
 def _atr(bars: Sequence[Bar]) -> float:
     """ATR(ATR_DAYS) at the last bar. The first value is the mean true range; then Wilder smoothing."""
     true_range = [bars[0].high - bars[0].low] + [
-        max(b.high - b.low, abs(b.high - prev.close), abs(b.low - prev.close)) for prev, b in zip(bars, bars[1:])
+        max(b.high - b.low, abs(b.high - prev.close), abs(b.low - prev.close)) for prev, b in itertools.pairwise(bars)
     ]
     value = sum(true_range[:ATR_DAYS]) / ATR_DAYS
     for tr in true_range[ATR_DAYS:]:
@@ -349,7 +350,7 @@ def _return(cut: list[Bar], bench: list[Bar] | None, start: date, window: str) -
         return None
     stock = cut[-1].close / first - 1
     base = _close_on(bench, start) if bench else None
-    if base is None:
+    if not bench or base is None:
         return Return(window=window, start=start, stock=stock, benchmark=None, relative=None)
     benchmark = bench[-1].close / base - 1
     relative = (1 + stock) / (1 + benchmark) - 1
@@ -548,9 +549,9 @@ def _falls(history: FinancialHistory, flow: Concept, name: str, rule: str) -> Tr
     fell: dict[Concept, bool | None] = {}
     for concept in (Concept.REVENUE, flow):
         series = {f.fy: f.value / MILLION for f in history.series.get(concept, [])}
-        known = [series.get(y) for y in years]
+        known = [series[y] for y in years if y in series]
         values |= {f"{concept}_fy{y}": series[y] for y in years if y in series}
-        fell[concept] = None if None in known else all(b < a for a, b in zip(known, known[1:]))
+        fell[concept] = None if len(known) < len(years) else all(b < a for a, b in itertools.pairwise(known))
     if None in fell.values():
         gone = ", ".join(c for c, f in fell.items() if f is None)
         status, note = TriggerStatus.UNKNOWN, f"no value in each of FY{fy - FALL_YEARS}-FY{fy} for {gone}"
@@ -589,7 +590,7 @@ def _review(cut: list[Bar], bench: list[Bar] | None, cost: float, held_since: da
         r = _return(cut, bench, held_since, f"since {held_since}")
     else:
         r = _return(cut, bench, cut[-1 - YEAR_DAYS].day, "12m") if len(cut) > YEAR_DAYS else None
-    if r is None or r.relative is None:
+    if r is None or r.relative is None or r.benchmark is None:
         relative = Trigger(
             name="relative_return",
             status=TriggerStatus.UNKNOWN,

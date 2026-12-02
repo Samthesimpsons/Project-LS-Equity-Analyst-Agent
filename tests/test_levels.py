@@ -1,5 +1,6 @@
 """Tests for lsea.levels. Synthetic bars have high = mid + 1 and low = mid - 1, so ATR(14) is 2.0."""
 
+import itertools
 import json
 import math
 from datetime import date, timedelta
@@ -45,7 +46,7 @@ def days(n: int) -> list[date]:
 def path(*points: float) -> list[float]:
     """Mid prices on straight lines through the points, at most 1.0 per bar. Each point is one bar."""
     mids = [points[0]]
-    for a, b in zip(points, points[1:]):
+    for a, b in itertools.pairwise(points):
         n = math.ceil(abs(b - a))
         mids += [a + (b - a) * k / n for k in range(1, n)] + [b]
     return mids

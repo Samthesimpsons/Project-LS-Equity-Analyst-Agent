@@ -1,5 +1,7 @@
 """Tests for lsea.valuation. Expected values come from the notes in docs/ or from hand calculation."""
 
+import itertools
+
 import pytest
 
 from lsea.valuation import (
@@ -74,9 +76,9 @@ def test_sensitivity_grid_value_falls_with_rate_and_rises_with_growth():
     assert all(len(row) == 5 for row in values)
     assert round(values[2][2], 2) == 719.28
     for row in values:
-        assert all(a < b for a, b in zip(row, row[1:]))
+        assert all(a < b for a, b in itertools.pairwise(row))
     for column in zip(*values):
-        assert all(a > b for a, b in zip(column, column[1:]))
+        assert all(a > b for a, b in itertools.pairwise(column))
 
 
 def test_value_range_runs_one_method_on_three_scenarios():

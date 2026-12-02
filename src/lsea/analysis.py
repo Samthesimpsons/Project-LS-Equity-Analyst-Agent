@@ -100,10 +100,9 @@ def _normalized(fund: Fundamentals) -> tuple[ValueRange, str]:
 def _secondary(fund: Fundamentals, primary: Method | None) -> list[MethodValue]:
     """Mean-multiple values, the normalized P/E value, and the PEG value, for comparison with the primary value."""
     out = []
-    for method in RELATIVE:
+    for method, (fn, history_name, metric_name) in RELATIVE.items():
         if method is primary:
             continue
-        fn, history_name, metric_name = RELATIVE[method]
         try:
             value = fn(getattr(fund, history_name), _require(getattr(fund, metric_name), metric_name)).value
             out.append(MethodValue(method=method, value=value, note=_expansion(fund, method)))
@@ -137,11 +136,12 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
     if method in DISCOUNTED_METHODS:
         model, flow = MODELS[method], _flow(fund, method, inputs.business_type)
         balance = Balance(debt=fund.debt, cash=fund.cash, shares=fund.shares)
-        r = inputs.discount_rate
-        rng = value_range(model, flow, r, balance, bear=inputs.bear, base=inputs.base, bull=inputs.bull)
+        r, low, mid, high = inputs.discount_rate, inputs.bear, inputs.base, inputs.bull
+        assert r is not None and low is not None and mid is not None and high is not None
+        rng = value_range(model, flow, r, balance, bear=low, base=mid, bull=high)
         bear, base, bull = rng.bear.value, rng.base.value, rng.bull.value
-        sensitivity = sensitivity_grid(model, flow, inputs.base, r, balance)
-        implied = reverse_dcf(fund.price, flow, r, inputs.base.stage3, balance)
+        sensitivity = sensitivity_grid(model, flow, mid, r, balance)
+        implied = reverse_dcf(fund.price, flow, r, mid.stage3, balance)
     elif method in RELATIVE:
         bear, base, bull = _relative_range(fund, method)
         if note := _expansion(fund, method):

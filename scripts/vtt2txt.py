@@ -7,9 +7,11 @@ src, dst = sys.argv[1], sys.argv[2]
 ts_re = re.compile(r"^(\d{2}):(\d{2}):(\d{2})\.\d{3} --> ")
 tag_re = re.compile(r"<[^>]+>")
 
+with open(src, encoding="utf-8") as f:
+    raws = f.read().splitlines()
+
 lines_out, last, cur_sec, last_marker = [], None, 0, -1
-for raw in open(src, encoding="utf-8"):
-    raw = raw.rstrip("\n")
+for raw in raws:
     m = ts_re.match(raw)
     if m:
         h, mi, s = map(int, m.groups())

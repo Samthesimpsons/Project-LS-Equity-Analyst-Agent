@@ -1,6 +1,6 @@
 #!/bin/sh
 # Block private portfolio data from commits. Repository visibility can change; git history keeps data.
-# Enable once per clone: git config core.hooksPath .githooks
+# lefthook.yml runs it before each commit.
 
 status=0
 

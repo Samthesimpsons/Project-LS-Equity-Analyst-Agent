@@ -87,7 +87,7 @@ Knowledge base:
 .claude/
   settings.json                 # permissions: deny all IBKR order tools
 .mcp.json                       # IBKR official MCP server, OAuth scope mcp.read only. No secrets.
-.githooks/pre-commit           # blocks runs/, .env, holdings files, and IBKR account IDs
+lefthook.yml                    # git hooks: scripts/check_private_data.sh before each commit, poe check before a push
   skills/
     portfolio-review/SKILL.md   # /portfolio-review  (entry point)
     portfolio-review/references/rules.md   # short rule file distilled from docs/

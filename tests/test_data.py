@@ -2,11 +2,13 @@
 
 import gzip
 import io
+import itertools
 import json
 import math
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import ClassVar
 
 import pandas as pd
 import pytest
@@ -54,7 +56,7 @@ def isolated(tmp_path, monkeypatch):
 
 
 class FakeResponse(io.BytesIO):
-    headers: dict = {}
+    headers: ClassVar[dict] = {}
 
 
 class FakeSec:
@@ -97,7 +99,7 @@ def year_end_frame() -> pd.DataFrame:
 class FakeTicker:
     calls = 0
     frame = year_end_frame()
-    metadata = {"currency": "USD"}
+    metadata: ClassVar[dict] = {"currency": "USD"}
 
     def __init__(self, symbol):
         self.history_metadata = {}
@@ -618,7 +620,7 @@ def test_sec_requests_stay_below_10_per_second(sec, monkeypatch):
     for _ in range(3):
         load_history("MA", refresh=True)
     times = [t for _, t in sec.requests]
-    assert min(b - a for a, b in zip(times, times[1:])) >= 0.1
+    assert min(b - a for a, b in itertools.pairwise(times)) >= 0.1
 
 
 def test_unknown_ticker_and_unknown_symbol_raise_data_error(sec, yahoo):

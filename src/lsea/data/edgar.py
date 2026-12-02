@@ -160,15 +160,19 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
         Concept.INTEREST_EXPENSE: ["InterestExpense", "FinanceCosts"],
         Concept.TOTAL_DEBT: [
             "Borrowings",
-            "NoncurrentPortionOfNoncurrentBondsIssued+LongtermBorrowings+CurrentPortionOfLongtermBorrowings"
-            "+ShorttermBorrowings",
+            (
+                "NoncurrentPortionOfNoncurrentBondsIssued+LongtermBorrowings+CurrentPortionOfLongtermBorrowings"
+                "+ShorttermBorrowings"
+            ),
             "NoncurrentPortionOfNoncurrentBondsIssued+LongtermBorrowings+CurrentPortionOfLongtermBorrowings",
             "NoncurrentPortionOfNoncurrentBondsIssued+CurrentPortionOfLongtermBorrowings+ShorttermBorrowings",
             "NoncurrentPortionOfNoncurrentBondsIssued+CurrentPortionOfLongtermBorrowings",
         ],
         Concept.CASH: [
-            "CashAndCashEquivalents+CurrentFinancialAssetsAtAmortisedCost"
-            "+CurrentFinancialAssetsAtFairValueThroughOtherComprehensiveIncome",
+            (
+                "CashAndCashEquivalents+CurrentFinancialAssetsAtAmortisedCost"
+                "+CurrentFinancialAssetsAtFairValueThroughOtherComprehensiveIncome"
+            ),
             "CashAndCashEquivalents+CurrentFinancialAssetsAvailableforsale",
             "CashAndCashEquivalents",
         ],

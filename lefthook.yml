@@ -1,0 +1,11 @@
+# Git hooks. Install once per clone: uvx lefthook install
+pre-commit:
+  commands:
+    private-data:
+      run: sh scripts/check_private_data.sh
+pre-push:
+  commands:
+    check:
+      only:
+        - ref: main
+      run: uv run poe check

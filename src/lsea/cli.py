@@ -9,13 +9,13 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from lsea.analysis import analyze
-from lsea.report import summary_text
 from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, StockAnalysis
 from lsea.data.cache import DataError
 from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
 from lsea.pipeline import level_plan, quality_report, refresh_run, write_report
 from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
+from lsea.report import summary_text
 from lsea.valuation import ValuationInputError
 
 

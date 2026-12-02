@@ -74,7 +74,7 @@ def main() -> None:
                 self.reply(200, "text/plain", version(run))
             elif path in ("/", "/index.html"):
                 cmd = [sys.executable, __file__, "--render", *(["--run", str(run)] if run else [])]
-                done = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+                done = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, check=False)
                 if done.returncode == 0:
                     self.reply(200, "text/html", done.stdout.replace("</body>", RELOAD + "\n</body>"))
                 else:

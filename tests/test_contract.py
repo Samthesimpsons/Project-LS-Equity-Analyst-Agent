@@ -119,7 +119,14 @@ def test_peg_cross_check_has_no_value_without_positive_growth(changes):
     assert peg.value is None and peg.note
 
 
-BANK = dict(business_type="bank", primary_method="Mean P/B", discount_rate=None, bear=None, base=None, bull=None)
+BANK = {
+    "business_type": "bank",
+    "primary_method": "Mean P/B",
+    "discount_rate": None,
+    "bear": None,
+    "base": None,
+    "bull": None,
+}
 
 
 @pytest.mark.parametrize("before, noted", [(0.8, True), (1.0, True), (1.01, False)])

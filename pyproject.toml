@@ -13,8 +13,11 @@ lsea = "lsea.cli:main"
 
 [dependency-groups]
 dev = [
+    "lefthook>=2.2.4",
     "poethepoet>=0.49.0",
     "pytest>=8",
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
 ]
 
 [build-system]
@@ -34,5 +37,23 @@ markers = ["live: downloads from SEC EDGAR and Yahoo Finance"]
 cmd = "python scripts/dev_html.py"
 help = "Serve a live report preview on 127.0.0.1: mock data, or a real run with --run"
 
+[tool.poe.tasks.check]
+sequence = ["ruff check .", "ruff format --check .", "ty check", "pytest -q"]
+default_item_type = "cmd"
+help = "Lint, format check, type check, and offline tests. The pre-push hook runs it."
+
+[tool.poe.tasks.format]
+sequence = ["ruff check --fix .", "ruff format ."]
+default_item_type = "cmd"
+help = "Fix the lint errors that ruff can fix, then format the code"
+
 [tool.ruff]
 line-length = 120
+
+[tool.ruff.lint.per-file-ignores]
+# A narrower except lets an unknown error pass: the hook must block the call on each error.
+".claude/hooks/ibkr_read_only.py" = ["BLE001"]
+
+[tool.ty.src]
+# pytest checks the tests at run time. Their type errors are reads of optional values that pytest also catches.
+include = ["src", "scripts", ".claude/hooks"]

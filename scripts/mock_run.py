@@ -1,5 +1,6 @@
 """A mock run for the report preview: made-up stocks from the Mastercard fixtures that show each action and card."""
 
+import itertools
 import json
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -95,7 +96,7 @@ PREVIOUS = [
 def bars(points: list[float], end: date) -> list[Bar]:
     """Weekday bars up to end: straight lines between the points, 30 bars per line, ±1% daily range."""
     mids = [points[0]]
-    for a, b in zip(points, points[1:]):
+    for a, b in itertools.pairwise(points):
         mids += [a + (b - a) * k / 30 for k in range(1, 31)]
     days, d = [], end
     while len(days) < len(mids):

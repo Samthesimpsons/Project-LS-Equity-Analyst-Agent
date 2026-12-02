@@ -473,7 +473,7 @@ def test_a_net_income_fall_of_more_than_half_alone_does_not_make_a_company_cycli
     assert suggest(company) is not BusinessType.CYCLICAL
 
 
-STEADY = dict(ocf=rising((2018, 2020, 2022), start=300), capex=flat(10))
+STEADY = {"ocf": rising((2018, 2020, 2022), start=300), "capex": flat(10)}
 
 
 @pytest.mark.parametrize(

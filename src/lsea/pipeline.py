@@ -82,7 +82,7 @@ def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
     source = latest_run(runs) if runs.is_dir() else None
     if source is None:
         raise DataError(f"No folder in {runs}/ has holdings.json and report.html. Run /portfolio-review first.")
-    if RUN_NAME.fullmatch(source.name)["day"] == today.isoformat():
+    if source.name.startswith(today.isoformat()):
         return None
     load_prices(BENCHMARK, refresh=True)  # one download; the stocks then read it from the cache
     target = runs / f"{today.isoformat()}-refresh"
