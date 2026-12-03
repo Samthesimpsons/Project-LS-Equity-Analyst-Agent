@@ -359,20 +359,49 @@ def test_a_card_with_an_unmatched_number_shows_a_warning(tmp_path):
     assert "1 of" in render(run, None, cards) and "have no source" in render(run, None, cards)
 
 
-@pytest.mark.parametrize("missing", ["bear.json", "levels.json"])
-def test_an_incomplete_folder_is_named(tmp_path, missing):
+@pytest.mark.parametrize(
+    "missing, tabs",
+    [
+        ("fundamentals.json", ["value", "exit", "add", "thesis", "red", "data"]),
+        ("quality.json", ["value", "exit", "add", "thesis", "red", "data"]),
+        ("inputs.json", ["exit", "add", "red", "data"]),
+        ("analysis.json", ["exit", "add", "thesis", "red", "data"]),
+        ("levels.json", []),
+        ("bear.json", ["value", "exit", "add", "thesis", "data"]),
+    ],
+)
+def test_an_incomplete_folder_is_named_and_its_card_shows_the_files_it_has(tmp_path, missing, tabs):
     run = make_run(tmp_path)
     (run / "MA" / missing).unlink()
     _, cards = load_run(run)
-    assert f"missing {missing}" in cards[0].problem
+    assert action(cards[0]) == ("NOT ANALYZED", f"Incomplete: missing {missing}.")
+    card = render(run, None, cards).split('<section class="card" id="MA">')[1].split("</section>")[0]
+    assert re.findall(r'data-tab="(\w+)"', card) == tabs
+    assert ("<h3>Quality</h3>" in card) == (missing not in ("quality.json", "levels.json"))
+    assert ("<h4>Data flags</h4>" in card) == (missing not in ("fundamentals.json", "levels.json"))
+    assert ("<h4>Kill criteria</h4>" in card) == (missing not in ("inputs.json", "levels.json"))
 
 
-def test_a_folder_without_agent_files_is_incomplete(tmp_path):
+def test_a_refresh_folder_without_agent_files_shows_the_price_only_levels(tmp_path):
+    """A refresh writes price-only levels for a stock with no inputs.json: no value and no thesis-exit trigger."""
     run = make_run(tmp_path)
-    for name in ("inputs.json", "bear.json"):
+    for name in ("inputs.json", "analysis.json", "bear.json"):
         (run / "MA" / name).unlink()
+    b = bars()
+    (run / "MA" / "levels.json").write_text(plan_levels("MA", b, b[-1].day, cost=500.0).model_dump_json())
     _, cards = load_run(run)
-    assert "inputs.json" in cards[0].problem and "bear.json" in cards[0].problem
+    assert cards[0].problem == "Incomplete: missing inputs.json, analysis.json, bear.json."
+    card = render(run, None, cards).split('<section class="card" id="MA">')[1].split("</section>")[0]
+    assert "Mode price only" in card and "Thesis-exit trigger" not in card and "Review trigger" in card
+    assert re.findall(r'data-tab="(\w+)"', card) == ["exit", "add", "data"]
+
+
+def test_a_card_without_levels_or_a_problem_is_not_analyzed_and_has_only_the_data_tab(tmp_path):
+    run = make_run(tmp_path)
+    card = Card(ticker="MA", role="stock")
+    assert action(card) == ("NOT ANALYZED", "No levels file.")
+    page = render(run, None, [card]).split('<section class="card" id="MA">')[1].split("</section>")[0]
+    assert re.findall(r'data-tab="(\w+)"', page) == ["data"] and 'class="ruler"' not in page
 
 
 def test_a_moat_downgrade_since_the_last_run_is_a_thesis_exit(tmp_path):
