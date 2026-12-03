@@ -19,7 +19,7 @@ Then:
 1. Put your SEC contact in `.env`: `SEC_USER_AGENT=Your Name you@example.com`. SEC EDGAR requires it, and the engine stops without it.
 2. Sign in to IBKR when Claude Code asks. `.mcp.json` requests only the `mcp.read` scope.
 
-The pre-commit hook blocks `runs/`, `.env`, holdings files, and IBKR account IDs. The pre-push hook runs `poe check` (lint, format check, type check, and tests) before each push from `main`.
+The pre-commit hook blocks `runs/`, `.env`, holdings files, and IBKR account IDs. The pre-push hook runs `poe check` (lint, format check, type check, and tests) before each push from `main`. It fails below 100% line and branch coverage. The tests include the report UI in a headless browser.
 
 ### Commands
 
