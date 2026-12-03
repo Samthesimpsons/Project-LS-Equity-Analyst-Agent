@@ -507,7 +507,7 @@ def _flag(name: FlagName, raised: bool | None, value: float | None, inputs: dict
 
 
 def _inputs(fy: int, inputs: dict[str, float | None]) -> tuple[dict[str, float], str]:
-    """The inputs with a value, and a note that names the inputs with no value ("" when all inputs have a value)."""
+    """The inputs with a value, and a note that names the inputs with no value. The note is "" when all have a value."""
     known = {k: v for k, v in inputs.items() if v is not None}
     gone = [k for k in inputs if k not in known]
     return known, f"no value for {', '.join(gone)} (latest year FY{fy})" if gone else ""

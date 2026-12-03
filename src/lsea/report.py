@@ -283,7 +283,7 @@ DRAW_ORDER = {"band": 0, "zone": 1, "base": 2, "stop": 2, "target": 2, "price": 
 
 
 def ruler_marks(card: Card) -> list[Mark]:
-    """The marks of the value ruler: the IV range, the base value, the add zones, the trade levels, and the price."""
+    """The marks of the value ruler. They show the IV range, the base value, the add zones, the trade levels, and the price."""
     lv, a = card.levels, card.analysis
     if lv is None:
         return []

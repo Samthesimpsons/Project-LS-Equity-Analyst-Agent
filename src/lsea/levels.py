@@ -209,7 +209,7 @@ class TradePlan(Strict):
 
 
 class LevelPlan(Strict):
-    """The levels of one stock or ETF at as_of, the date of the last bar on or before the requested date.
+    """The levels of one stock or ETF at as_of. as_of is the date of the last bar on or before the requested date.
 
     zones (with the broken zones) and add_zones go highest first.
     no_add_reason is empty if and only if add_zones has a zone (plan D3).
@@ -267,7 +267,7 @@ def _atr(bars: Sequence[Bar]) -> float:
 
 
 def _pivot_lows(bars: Sequence[Bar], k: int) -> list[int]:
-    """Indices of confirmed pivot lows: the low is below the k lows before it and not above the k lows after it."""
+    """Indices of confirmed pivot lows. A pivot low is below the k lows before it and not above the k lows after it."""
     lows = [b.low for b in bars]
     return [
         i for i in range(k, len(lows) - k) if lows[i] < min(lows[i - k : i]) and lows[i] <= min(lows[i + 1 : i + k + 1])
