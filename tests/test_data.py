@@ -575,6 +575,40 @@ def test_a_cache_entry_without_bars_is_downloaded_again(yahoo):
     assert yahoo.calls == 1
 
 
+def test_two_writers_of_one_entry_do_not_share_a_temp_file(monkeypatch):
+    """Writer B refreshes the entry between the write and the rename of writer A, as a second process can."""
+    real_replace, calls = Path.replace, []
+
+    def replace(self, target):
+        calls.append(self.name)
+        if len(calls) == 1:
+            cache.cached("prices/X.json.gz", timedelta(days=1), True, lambda: "B")
+        return real_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", replace)
+    assert cache.cached("prices/X.json.gz", timedelta(days=1), True, lambda: "A")[0] == "A"
+    assert calls[0] != calls[1]
+    assert cache.cached("prices/X.json.gz", timedelta(days=1), False, lambda: "C")[0] == "A"
+    assert sorted(p.name for p in (cache.CACHE_DIR / "prices").iterdir()) == ["X.json.gz"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        gzip.compress(b'{"fetched": "2026-12-03T00:00:00+08:00", "data": 1}')[:20],
+        b"not gzip",
+        gzip.compress(b"{"),
+        gzip.compress(b'{"data": 1}'),
+    ],
+)
+def test_a_damaged_cache_entry_is_fetched_again(body):
+    path = cache.CACHE_DIR / "prices/X.json.gz"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(body)
+    assert cache.cached("prices/X.json.gz", timedelta(days=1), False, lambda: "new")[0] == "new"
+    assert cache.cached("prices/X.json.gz", timedelta(days=1), False, lambda: "newer")[0] == "new"
+
+
 def test_the_large_entries_are_gzip_files(sec, yahoo):
     load_history("MA")
     load_prices("TEST")
