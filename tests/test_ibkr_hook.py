@@ -1,5 +1,6 @@
 """Tests for the IBKR read-only hook (.claude/hooks/ibkr_read_only.py). Exit code 2 blocks a tool call."""
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -68,3 +69,16 @@ def test_other_mcp_tools_run(tool):
 @pytest.mark.parametrize("stdin", ["", "not json", "{}", '{"tool_name": 7}'])
 def test_input_that_the_hook_cannot_read_is_blocked(stdin):
     assert run(stdin) == 2
+
+
+def test_the_allowlist_holds_no_tool_with_a_write_verb():
+    """A guard against a write tool added to READ_TOOLS by mistake. The verbs follow the deny rules of settings.json."""
+    spec = importlib.util.spec_from_file_location("ibkr_read_only", HOOK)
+    assert spec is not None and spec.loader is not None
+    hook = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hook)
+    verbs = ("create", "delete", "edit", "update", "set", "provide", "order", "submit", "stage", "place", "cancel")
+    verbs += ("modify", "transfer")
+    assert hook.READ_TOOLS and all(t.startswith("mcp__ibkr__") for t in hook.READ_TOOLS)
+    assert [t for t in hook.READ_TOOLS if set(t.removeprefix("mcp__ibkr__").split("_")) & set(verbs)] == []
+    assert not hook.blocked("mcp__ibkr__get_account_positions") and hook.blocked("mcp__ibkr__place_order")
