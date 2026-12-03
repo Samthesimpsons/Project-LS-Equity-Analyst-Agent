@@ -1,6 +1,7 @@
 """SEC EDGAR company facts as a FinancialHistory: annual values as filed, with no split or unit change."""
 
 import gzip
+import http.client
 import json
 import os
 import re
@@ -315,6 +316,8 @@ def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> Fin
     if not tags:
         raise DataError(f"{ticker}: companyfacts has no us-gaap or ifrs-full facts")
     units = Counter(u for body in tags.values() for u in body["units"] if len(u) == 3 and u.isupper())
+    if not units:
+        raise DataError(f"{ticker}: companyfacts has no currency unit in its {taxonomy} facts")
     currency = units.most_common(1)[0][0]
     unit_of = {Concept.EPS_DILUTED: f"{currency}/shares", Concept.DILUTED_SHARES: "shares"}
 
@@ -409,6 +412,8 @@ def _get_json(url: str) -> dict:
         raise DataError(f"{url}: HTTP {e.code}") from None
     except urllib.error.URLError as e:
         raise DataError(f"{url}: {e.reason}") from None
+    except (OSError, http.client.HTTPException) as e:  # for example a timeout or a cut connection during the read
+        raise DataError(f"{url}: {type(e).__name__}: {e}") from None
     finally:
         _last_request = time.monotonic()
     return json.loads(body)

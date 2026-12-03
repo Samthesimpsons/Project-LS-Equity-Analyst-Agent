@@ -30,6 +30,7 @@ class Calls(list):
     """
 
     fail: set[str]
+    crash: set[str]
     new_days: int
 
 
@@ -64,13 +65,15 @@ def fake_data(monkeypatch) -> Calls:
         calls.append(("fundamentals", ticker, refresh))
         if ticker in fail:
             raise DataError(f"{ticker}: no data.")
+        if ticker in calls.crash:
+            raise TimeoutError("The read operation timed out")
         return MA_FUND.model_copy(update={"ticker": ticker})
 
     monkeypatch.setattr("lsea.pipeline.load_prices", prices)
     monkeypatch.setattr("lsea.pipeline.load_fundamentals", fundamentals)
     monkeypatch.setattr("lsea.pipeline.load_history", lambda ticker, refresh=False: MA_HISTORY)
     monkeypatch.setattr("lsea.pipeline.load_industry", lambda cik, refresh=False: None)
-    calls.fail, calls.new_days = fail, 1
+    calls.fail, calls.crash, calls.new_days = fail, set(), 1
     return calls
 
 
@@ -210,6 +213,17 @@ def test_a_half_written_levels_file_has_no_close(tmp_path):
     (run / "MB").mkdir()
     (run / "MB/levels.json").write_text('{"as_of": "2026-')
     assert price_date(run) == date(2026, 12, 1)
+
+
+def test_an_unexpected_error_in_one_stock_does_not_stop_the_refresh(runs, fake_data):
+    mb = runs / "data/2026-11-29/MB"
+    shutil.copytree(runs / "data/2026-11-29/MA", mb)
+    fake_data.crash.add("MB")
+    run, _ = refresh_run(runs, TODAY)
+    assert (run / "MA/levels.json").exists()
+    assert (run / "MB/refused.txt").read_text() == (
+        "Refresh failed: TimeoutError: The read operation timed out. Run /portfolio-review to analyze it again.\n"
+    )
 
 
 def test_an_agent_file_that_breaks_a_changed_rule_gets_new_data_and_a_rerun_note(runs, fake_data):

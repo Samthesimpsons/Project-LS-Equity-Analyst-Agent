@@ -1,6 +1,7 @@
 """Offline tests for lsea.data: SEC facts, Yahoo prices, the cache, and the Fundamentals builder."""
 
 import gzip
+import http.client
 import io
 import itertools
 import json
@@ -629,6 +630,45 @@ def test_unknown_ticker_and_unknown_symbol_raise_data_error(sec, yahoo):
     yahoo.frame = pd.DataFrame({"Close": [], "Stock Splits": []})
     with pytest.raises(DataError, match="no prices"):
         load_prices("NOPE")
+
+
+class BrokenResponse(FakeResponse):
+    """A response whose body read fails, as a slow or cut connection does."""
+
+    error: ClassVar[Exception] = TimeoutError("The read operation timed out")
+
+    def read(self, *args):
+        raise BrokenResponse.error
+
+
+@pytest.mark.parametrize("error", [TimeoutError("timed out"), http.client.IncompleteRead(b"{")])
+def test_a_network_error_while_the_sec_body_is_read_is_a_data_error(sec, monkeypatch, error):
+    monkeypatch.setattr(BrokenResponse, "error", error)
+    monkeypatch.setattr("urllib.request.urlopen", lambda request, timeout=None: BrokenResponse(b""))
+    with pytest.raises(DataError, match=TICKERS_URL):
+        load_history("MA")
+
+
+def test_a_yahoo_error_is_a_data_error(yahoo, monkeypatch):
+    def fail(self, **kwargs):
+        raise RuntimeError("Too Many Requests. Rate limited.")
+
+    monkeypatch.setattr(FakeTicker, "history", fail)
+    with pytest.raises(DataError, match="Yahoo Finance: RuntimeError: Too Many Requests"):
+        load_prices("TEST")
+
+
+def test_closes_without_a_complete_bar_are_a_data_error(yahoo):
+    frame = year_end_frame()
+    frame["Open"] = math.nan
+    yahoo.frame = frame
+    with pytest.raises(DataError, match="no complete daily bar"):
+        load_prices("TEST")
+
+
+def test_companyfacts_without_a_currency_unit_are_a_data_error():
+    with pytest.raises(DataError, match="no currency unit"):
+        parse({"WeightedAverageNumberOfDilutedSharesOutstanding": [fact(100, "2025-12-31", "2026-02-01")]}, "shares")
 
 
 def test_cli_fundamentals_prints_fundamentals_json(sec, yahoo, capsys):

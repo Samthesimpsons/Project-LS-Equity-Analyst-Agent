@@ -56,17 +56,24 @@ def _download(symbol: str) -> dict:
     import yfinance as yf  # yfinance loads pandas, so only this function imports it.
 
     ticker = yf.Ticker(symbol)
-    frame = ticker.history(period="max", auto_adjust=False, actions=True)
-    session = ticker.history_metadata.get("currentTradingPeriod", {}).get("regular", {})
+    try:
+        frame = ticker.history(period="max", auto_adjust=False, actions=True)
+        metadata = ticker.history_metadata
+    # yfinance raises its own error types, for example on a rate limit.
+    except Exception as e:  # noqa: BLE001
+        raise DataError(f"Yahoo Finance: {type(e).__name__}: {e}") from None
+    session = metadata.get("currentTradingPeriod", {}).get("regular", {})
     if "end" in session and datetime.now(UTC) < session["end"]:  # the bar of an open session is not a close
         frame = frame[frame.index < session["end"].normalize()]
     if frame.empty:
         raise DataError(f"Yahoo Finance has no prices for {symbol}")
     closes = frame["Close"].dropna()
     rows = frame.dropna(subset=["Open", "High", "Low", "Close"])
+    if rows.empty:
+        raise DataError(f"Yahoo Finance has no complete daily bar (open, high, low, close) for {symbol}")
     volume = rows["Volume"].fillna(0)
     return {
-        "currency": ticker.history_metadata["currency"],
+        "currency": metadata["currency"],
         "closes": [(day.date().isoformat(), float(close)) for day, close in closes.items()],
         "splits": [(day.date().isoformat(), float(r)) for day, r in frame["Stock Splits"].items() if r],
         "bars": [

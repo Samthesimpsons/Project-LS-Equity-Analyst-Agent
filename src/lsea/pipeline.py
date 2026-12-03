@@ -144,7 +144,7 @@ def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
 def _refresh_stock(ticker: str, agent: Path | None, out: Path, cost: float | None) -> str | None:
     """Copy the agent files of one stock and compute its engine files with new data. Return the error, or None.
 
-    On an error, write refused.txt to out and keep the agent files, so that the next refresh tries again.
+    On any error, write refused.txt to out and keep the agent files, so that the next refresh tries again.
     """
     out.mkdir()
     for name in AGENT_FILES:
@@ -163,11 +163,11 @@ def _refresh_stock(ticker: str, agent: Path | None, out: Path, cost: float | Non
         if analysis is not None:
             files["analysis"] = analysis
         files["levels"] = level_plan(ticker, analysis, cost)
-    except (DataError, ValuationInputError, ValueError) as e:
-        (out / REFUSED).write_text(
-            f"Refresh failed: {str(e).rstrip('.')}. Run /portfolio-review to analyze it again.\n"
-        )
-        return str(e)
+    # One stock must not stop the refresh of the others.
+    except Exception as e:  # noqa: BLE001
+        error = str(e) if isinstance(e, (DataError, ValuationInputError, ValueError)) else f"{type(e).__name__}: {e}"
+        (out / REFUSED).write_text(f"Refresh failed: {error.rstrip('.')}. Run /portfolio-review to analyze it again.\n")
+        return error
     for name, model in files.items():
         (out / f"{name}.json").write_text(model.model_dump_json(indent=2) + "\n")
     return None
