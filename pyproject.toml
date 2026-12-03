@@ -46,9 +46,9 @@ default_item_type = "cmd"
 help = "Install the git hooks (the private-data check before a commit, poe check before a push) and the browser of the report UI tests"
 
 [tool.poe.tasks.check]
-sequence = ["ruff check .", "ruff format --check .", "ty check", "pytest -q"]
+sequence = ["ruff check .", "ruff format --check .", "ty check", "pytest -q --cov"]
 default_item_type = "cmd"
-help = "Lint, format check, type check, and offline tests. The pre-push hook runs it."
+help = "Lint, format check, type check, and offline tests with 100% line and branch coverage. The pre-push hook runs it."
 
 [tool.poe.tasks.format]
 sequence = ["ruff check --fix .", "ruff format ."]
@@ -65,3 +65,14 @@ line-length = 120
 [tool.ty.src]
 # pytest checks the tests at run time. Their type errors are reads of optional values that pytest also catches.
 include = ["src", "scripts", ".claude/hooks"]
+
+[tool.coverage.run]
+source = ["src/lsea", "scripts", ".claude/hooks"]
+branch = true
+# The hook and dev_html tests run Python in a subprocess.
+patch = ["subprocess"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = true

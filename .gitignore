@@ -16,3 +16,6 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+# Coverage data: poe check writes it.
+.coverage
+.coverage.*
