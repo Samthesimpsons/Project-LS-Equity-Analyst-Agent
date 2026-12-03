@@ -14,6 +14,7 @@ NOT_VALUES = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{4}-Q[1-4]\b|:\d+(?:-\d+)?\b
 NUMBER = re.compile(
     r"(?<![\w.])(?<![A-Za-z]-)(?P<cur>\$)?(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<dec>\.\d+)?"
     r"(?:\s?(?P<unit>%|x\b|bn\b|billion\b|B\b|m\b|million\b|M\b))?"
+    r"(?(unit)|(?![\dA-Z(]|-[A-Z]))"  # without a unit, "13F", "20-F", and "401(k)" are names, not values
 )
 SPAN = re.compile(r"[\s-]?(?:years?|months?|weeks?|days?|quarters?|bars?|tranches?|zones?|points?|of)\b", re.IGNORECASE)
 YEARS = range(1990, 2101)
@@ -52,7 +53,7 @@ def _numbers(value, text: bool = True) -> list[float]:
 def _tokens(text: str, keep_all: bool = False) -> list[tuple[str, float, float, str]]:
     """The checked numbers in a text: (as written, value, tolerance, unit).
 
-    It skips dates, line references, and names: "2027-Q1", "notes.md:88", "S&P 500", "DFCF-20".
+    It skips dates, line references, and names: "2027-Q1", "notes.md:88", "S&P 500", "DFCF-20", "20-F", "401(k)".
     Without keep_all, it also skips plain integers: years, counts up to SMALL_COUNT, and spans ("5-year").
     """
     text = NOT_VALUES.sub(" ", text)

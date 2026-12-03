@@ -126,6 +126,22 @@ def test_years_dates_spans_and_small_counts_are_not_checked(text):
     assert _tokens(text) == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["The 13F filings show funds sold.", "A 20-F filer and a 40-F filer.", "The 401(k) plan.", "Form 10-K405."],
+)
+def test_a_number_glued_to_a_form_or_plan_name_is_not_checked(text):
+    assert _tokens(text) == []
+
+
+@pytest.mark.parametrize(
+    "text, written",
+    [("A cut of 25bps.", "25"), ("Margin rose 120 (from a low base).", "120"), ("Sales of 5 B and 7B.", "5 B")],
+)
+def test_a_number_with_a_lower_case_suffix_or_a_space_is_still_checked(text, written):
+    assert _tokens(text)[0][0] == written
+
+
 def test_bear_points_and_their_sources_are_checked(tmp_path):
     case = bear()
     case["points"][1] = {"claim": "Fees can fall 30% under the new rule.", "severity": "medium"}
