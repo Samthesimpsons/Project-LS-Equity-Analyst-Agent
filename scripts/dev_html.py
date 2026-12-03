@@ -43,8 +43,16 @@ def render(run: Path | None) -> str:
 
 
 def version(run: Path | None) -> str:
-    """A token that changes when a watched file or the run folder changes."""
-    files = [f for d in [*WATCH, *([run] if run else [])] for f in d.rglob("*") if f.is_file()]
+    """A token that changes when a watched file or the run folder changes.
+
+    It skips __pycache__: each render writes bytecode, which would reload the page a second time.
+    """
+    files = [
+        f
+        for d in [*WATCH, *([run] if run else [])]
+        for f in d.rglob("*")
+        if f.is_file() and "__pycache__" not in f.parts
+    ]
     return str(max((f.stat().st_mtime_ns for f in files), default=0))
 
 

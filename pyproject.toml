@@ -31,6 +31,8 @@ packages = ["src/lsea"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The tests import the dev scripts (dev_html, mock_run) as modules.
+pythonpath = ["scripts"]
 # Tests marked live download from SEC EDGAR and Yahoo Finance. Run them with: uv run pytest -m live -s
 addopts = "-m 'not live'"
 markers = ["live: downloads from SEC EDGAR and Yahoo Finance"]
