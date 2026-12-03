@@ -420,6 +420,15 @@ def test_changes_list_new_and_gone_stocks_iv_and_verdict(tmp_path):
     assert "What changed since the last run" in page and "NEW: new in this run." in page
 
 
+def test_the_iv_change_from_a_negative_value_has_the_sign_of_the_change(tmp_path):
+    """Regression: debt above the discounted cash flows gives a negative IV. A rise from it showed a fall."""
+    _, cards = load_run(make_run(tmp_path))
+    negative = analyze(MA_FUND.model_copy(update={"debt": 1e7}), cards[0].inputs)
+    old = Card(**(vars(cards[0]) | {"analysis": negative}))
+    text = "\n".join(changes(cards, [old]))
+    assert "MA: IV -10,689.95 → 607.17 (+105.7%)." in text
+
+
 def test_without_a_previous_run_nothing_changes(tmp_path):
     _, cards = load_run(make_run(tmp_path))
     assert changes(cards, cards) == []

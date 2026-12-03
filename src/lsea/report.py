@@ -969,8 +969,9 @@ def changes(cards: list[Card], old: list[Card]) -> list[str]:
             out.append(f"{t}: action {a0} → {a1}.")
         if p.analysis and c.analysis and p.analysis.base and c.analysis.base:
             b0, b1 = p.analysis.base, c.analysis.base
-            if abs(b1 / b0 - 1) >= 0.005:
-                out.append(f"{t}: IV {money(b0)} → {money(b1)} ({pct(b1 / b0 - 1, sign=True)}).")
+            change = (b1 - b0) / abs(b0)  # abs: a negative IV that rises is a rise
+            if abs(change) >= 0.005:
+                out.append(f"{t}: IV {money(b0)} → {money(b1)} ({pct(change, sign=True)}).")
         if p.inputs and c.inputs:
             m0, m1 = p.inputs.primary_method, c.inputs.primary_method
             if p.inputs.business_type != c.inputs.business_type or m0 != m1:
