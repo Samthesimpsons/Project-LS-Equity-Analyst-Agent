@@ -496,6 +496,8 @@ def test_wrong_inputs_are_refused():
         plan(b, cost=0.0)
     with pytest.raises(ValueError, match="at least 14"):
         support_zones(b, b[5].day)
+    with pytest.raises(ValueError, match="has no base value"):  # only a stock outside the method has no value
+        plan(b, analysis=analysis(base=None))
 
 
 class FakeTicker:
