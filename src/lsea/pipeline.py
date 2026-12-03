@@ -1,5 +1,6 @@
 """The engine steps for one stock and for one run. The CLI commands and the daily refresh use them."""
 
+import json
 import re
 import shutil
 from datetime import date
@@ -57,22 +58,41 @@ def write_report(run: Path, previous: Path | None) -> tuple[list[Card], list[str
     return cards, diff
 
 
+def price_date(run: Path) -> date | None:
+    """The newest close in the levels.json files of a run folder, or None when it has none."""
+    days = []
+    for levels in run.glob("*/levels.json"):
+        try:
+            days.append(date.fromisoformat(json.loads(levels.read_text())["as_of"]))
+        except (ValueError, KeyError):
+            continue  # a file that a stopped run left half-written
+    return max(days, default=None)
+
+
 def _run_folders(runs: Path) -> list[Path]:
-    """Run folders, oldest first. A refresh is older than a full run or a deep dive of the same day."""
+    """Run folders, oldest first: by date, then by the date of their close, then a refresh before a full run.
+
+    A full run during a US session gets the close of the day before. A refresh after the close of that day is newer.
+    """
     data = runs / DATA
     named = [
-        (f.name, folder == data, f)
+        (f.name, price_date(f) or date.min, folder == data, f)
         for folder in (data, data / REFRESH)
         if folder.is_dir()
         for f in folder.iterdir()
         if DATE.fullmatch(f.name)
     ]
-    return [f for _, _, f in sorted(named)]
+    return [f for *_, f in sorted(named)]
+
+
+def _done_runs(runs: Path) -> list[Path]:
+    """The run folders with holdings.json and a report, oldest first."""
+    return [f for f in _run_folders(runs) if (f / "holdings.json").exists() and report_path(f).exists()]
 
 
 def latest_run(runs: Path) -> Path | None:
     """The newest run folder with holdings.json and a report."""
-    done = [f for f in _run_folders(runs) if (f / "holdings.json").exists() and report_path(f).exists()]
+    done = _done_runs(runs)
     return done[-1] if done else None
 
 
@@ -82,19 +102,22 @@ def _agent_folders(runs: Path) -> dict[str, Path]:
 
 
 def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:
-    """Make runs/data/refresh/<today> from the latest run with new data. Return (new folder, latest run).
+    """Make runs/data/refresh/<today> from the latest run with new data. Return (new folder, source run).
 
-    Copy holdings.json of the latest run and the newest agent files of each stock. Use no agent and no IBKR access.
-    Return None when the latest run is from today. The caller writes the report.
+    Copy holdings.json of the source run and the newest agent files of each stock. Use no agent and no IBKR access.
+    The source is the latest run other than runs/data/refresh/<today>, which this refresh replaces.
+    Return None when the latest run has the newest US close (the last SPY bar). The caller writes the report.
     Raise DataError when no run is complete or all stocks fail. The next refresh replaces a folder without a report.
     """
-    source = latest_run(runs) if runs.is_dir() else None
-    if source is None:
-        raise DataError(f"No run in {runs}/{DATA}/ has holdings.json and a report. Run /portfolio-review first.")
-    if source.name == today.isoformat():
-        return None
-    load_prices(BENCHMARK, refresh=True)  # one download; the stocks then read it from the cache
     target = runs / DATA / REFRESH / today.isoformat()
+    done = _done_runs(runs) if runs.is_dir() else []
+    sources = [run for run in done if run != target]
+    if not sources:
+        raise DataError(f"No run in {runs}/{DATA}/ has holdings.json and a report. Run /portfolio-review first.")
+    newest = load_prices(BENCHMARK, refresh=True).bars[-1].day  # one download; the stocks then read it from the cache
+    if (price_date(done[-1]) or date.min) >= newest:
+        return None
+    source = sources[-1]
     if target.exists():
         shutil.rmtree(target)
     target.mkdir(parents=True)

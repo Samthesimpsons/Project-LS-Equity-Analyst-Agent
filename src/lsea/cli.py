@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.command == "refresh":
                 made = refresh_run(Path("runs"), date.today())
                 if made is None:
-                    print(f"Up to date: runs/ has a run of {date.today()}.")
+                    print("Up to date: the latest run has the newest US close.")
                     return 0
                 run, previous = made
             else:

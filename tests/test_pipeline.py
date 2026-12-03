@@ -13,7 +13,7 @@ from lsea.data.cache import DataError
 from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar, PriceHistory
 from lsea.levels import LevelPlan
-from lsea.pipeline import latest_run, refresh_run, write_report
+from lsea.pipeline import latest_run, price_date, refresh_run, write_report
 from lsea.report import load_run, report_path
 
 TODAY = date.today()
@@ -24,9 +24,22 @@ NEW = 10.0
 
 
 class Calls(list):
-    """The (source, ticker, refresh) calls to the fake data sources. A ticker in `fail` raises DataError."""
+    """The (source, ticker, refresh) calls to the fake data sources. A ticker in `fail` raises DataError.
+
+    The fake prices add `new_days` weekday bars after the bars of the made-up run, so the refresh finds a newer close.
+    """
 
     fail: set[str]
+    new_days: int
+
+
+def weekdays_after(day: date, n: int) -> list[date]:
+    out = []
+    while len(out) < n:
+        day += timedelta(days=1)
+        if day.weekday() < 5:
+            out.append(day)
+    return out
 
 
 @pytest.fixture
@@ -36,6 +49,7 @@ def fake_data(monkeypatch) -> Calls:
     def prices(symbol, refresh=False):
         calls.append(("prices", symbol, refresh))
         b = [Bar(x.day, x.open + NEW, x.high + NEW, x.low + NEW, x.close + NEW, x.volume) for x in bars()]
+        b += [b[-1]._replace(day=day) for day in weekdays_after(b[-1].day, calls.new_days)]
         return PriceHistory(
             symbol=symbol.upper(),
             currency="USD",
@@ -56,7 +70,7 @@ def fake_data(monkeypatch) -> Calls:
     monkeypatch.setattr("lsea.pipeline.load_fundamentals", fundamentals)
     monkeypatch.setattr("lsea.pipeline.load_history", lambda ticker, refresh=False: MA_HISTORY)
     monkeypatch.setattr("lsea.pipeline.load_industry", lambda cik, refresh=False: None)
-    calls.fail = fail
+    calls.fail, calls.new_days = fail, 1
     return calls
 
 
@@ -95,11 +109,39 @@ def test_a_second_refresh_on_the_same_day_changes_nothing(runs, fake_data, capsy
     assert (runs / f"report/refresh/{TODAY}.html").read_text() == report
 
 
-def test_no_refresh_after_a_full_run_of_today(runs, fake_data):
+def test_no_refresh_when_the_latest_run_has_the_newest_close(runs, fake_data, capsys):
+    fake_data.new_days = 0
+    assert main(["refresh"]) == 0
+    assert "Up to date: the latest run has the newest US close." in capsys.readouterr().out
+    assert fake_data == [("prices", "SPY", True)]
+    assert not (runs / "data/refresh").exists()
+
+
+def test_no_refresh_without_a_complete_run(tmp_path, fake_data):
+    with pytest.raises(DataError, match="Run /portfolio-review first"):
+        refresh_run(tmp_path / "runs", TODAY)
+    assert fake_data == []
+
+
+def test_a_full_run_of_today_with_an_old_close_gets_a_refresh(runs, fake_data):
+    """A /portfolio-review during a US session gets the close of the day before. The refresh after the close is new."""
     (runs / "data/2026-11-29").rename(runs / f"data/{TODAY}")
     (runs / "report/2026-11-29.html").rename(runs / f"report/{TODAY}.html")
-    assert refresh_run(runs, TODAY) is None
-    assert fake_data == []
+    run, source = refresh_run(runs, TODAY)
+    assert (run, source) == (runs / f"data/refresh/{TODAY}", runs / f"data/{TODAY}")
+    write_report(run, source)
+    assert latest_run(runs) == run
+    assert price_date(run) == weekdays_after(bars()[-1].day, 1)[0]
+
+
+def test_a_refresh_of_today_with_an_old_close_is_made_again_from_the_run_before(runs, fake_data):
+    run, _ = refresh_run(runs, TODAY)
+    write_report(run, runs / "data/2026-11-29")
+    fake_data.new_days = 2
+    again, source = refresh_run(runs, TODAY)
+    assert (again, source) == (run, runs / "data/2026-11-29")
+    assert price_date(again) == weekdays_after(bars()[-1].day, 2)[-1]
+    assert (again / "holdings.json").exists() and (again / "MA/inputs.json").exists()
 
 
 def test_a_refresh_folder_without_a_report_is_replaced(runs, fake_data):
@@ -130,20 +172,44 @@ def test_a_failed_stock_keeps_its_agent_files_and_the_next_refresh_tries_again(r
     ).read_text() == "Refresh failed: MB: no data. Run /portfolio-review to analyze it again.\n"
     assert (run / "MB/inputs.json").exists() and (run / "MA/levels.json").exists()
     fake_data.fail.clear()
+    fake_data.new_days = 2
     tomorrow, source = refresh_run(runs, TODAY + timedelta(days=1))
     assert source == run
     assert (tomorrow / "MB/levels.json").exists() and not (tomorrow / "MB/refused.txt").exists()
 
 
+def make_done_run(runs: Path, name: str, close: str | None = None, report: bool = True) -> Path:
+    """A run folder with holdings.json, a report, and (with close) one levels.json with that as_of date."""
+    run = runs / "data" / name
+    run.mkdir(parents=True)
+    (run / "holdings.json").write_text("")
+    if close:
+        (run / "MA").mkdir()
+        (run / "MA/levels.json").write_text(json.dumps({"as_of": close}))
+    if report:
+        report_path(run).parent.mkdir(parents=True, exist_ok=True)
+        report_path(run).write_text("")
+    return run
+
+
 def test_the_latest_run_is_a_full_run_before_a_refresh_of_the_same_day(tmp_path):
-    for name in ("2026-11-29", "refresh/2026-11-30", "2026-11-30", "eval-2026-12-01", "2026-12-02"):
-        run = tmp_path / "data" / name
-        run.mkdir(parents=True)
-        (run / "holdings.json").write_text("")
-        if name != "2026-12-02":
-            report_path(run).parent.mkdir(parents=True, exist_ok=True)
-            report_path(run).write_text("")
+    for name in ("2026-11-29", "refresh/2026-11-30", "2026-11-30", "eval-2026-12-01"):
+        make_done_run(tmp_path, name)
+    make_done_run(tmp_path, "2026-12-02", report=False)
     assert latest_run(tmp_path) == tmp_path / "data/2026-11-30"
+
+
+def test_a_refresh_with_a_newer_close_is_after_the_full_run_of_the_same_day(tmp_path):
+    make_done_run(tmp_path, "2026-12-03", close="2026-12-01")
+    refresh = make_done_run(tmp_path, "refresh/2026-12-03", close="2026-12-02")
+    assert latest_run(tmp_path) == refresh
+
+
+def test_a_half_written_levels_file_has_no_close(tmp_path):
+    run = make_done_run(tmp_path, "2026-12-03", close="2026-12-01")
+    (run / "MB").mkdir()
+    (run / "MB/levels.json").write_text('{"as_of": "2026-')
+    assert price_date(run) == date(2026, 12, 1)
 
 
 def test_an_agent_file_that_breaks_a_changed_rule_gets_new_data_and_a_rerun_note(runs, fake_data):

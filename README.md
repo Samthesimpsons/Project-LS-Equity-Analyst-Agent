@@ -86,7 +86,7 @@ flowchart LR
     class latest,web source
 ```
 
-`uv run lsea refresh` makes a new run from the latest run, with new data. It uses no agent, no IBKR access, and no Claude tokens. The agent text keeps the numbers of its own day, and the report header shows that date. When a run of today exists, the refresh does nothing.
+`uv run lsea refresh` makes a new run from the latest run, with new data. It uses no agent, no IBKR access, and no Claude tokens. The agent text keeps the numbers of its own day, and the report header shows that date. When the latest run already has the newest US close, the refresh does nothing.
 
 A Windows Task Scheduler task runs the refresh from Tuesday to Saturday at 07:00, after each US close. It wakes the PC, and it runs a missed refresh later. After you buy or sell, run `/portfolio-review`: the refresh does not read IBKR.
 
