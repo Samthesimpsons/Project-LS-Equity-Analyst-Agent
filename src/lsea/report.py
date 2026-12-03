@@ -233,9 +233,11 @@ def _action(card: Card) -> tuple[str, str]:
         above = [z for z in lv.add_zones if z.zone.bottom > lv.close]
         parts = [f"Add zones wait below the price: {_spans(below)}."] if below else []
         if above:  # one close below a zone, by less than BREAK_ATR x ATR, does not break it
+            # No add below the zone: buyers must defend it first (support-levels notes, volume_vwap...md:308, 331).
             parts.append(
-                f"The price is below the add zone {_spans(above)}, which is not broken yet: a break needs a close "
-                f"{BREAK_ATR:g} × ATR below it or {BREAK_CLOSES} closes in a row below it."
+                f"The price is below the add zone {_spans(above)}, which is not broken yet. "
+                "Do not add yet: add on a close back in the zone (a reclaim). "
+                f"A break needs {BREAK_CLOSES} closes in a row below the zone, or one close {BREAK_ATR:g} × ATR below it."
             )
         return ("HOLD" if holding else "WAIT"), " ".join(parts)
     return ("HOLD" if holding else "WAIT"), f"No add zone: {lv.no_add_reason}."

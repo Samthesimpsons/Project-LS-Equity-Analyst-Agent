@@ -511,15 +511,19 @@ def test_a_price_in_an_add_zone_is_an_add(tmp_path):
     assert action(Card(**(vars(cards[0]) | {"levels": inside}))) == ("ADD", "The price is in an add zone.")
 
 
-def test_a_price_just_below_an_intact_add_zone_is_not_said_to_be_above_it(tmp_path):
-    """Regression: one close below a zone, by less than 0.5 x ATR, does not break it. The reason said "below the price"."""
+def test_a_price_just_below_an_intact_add_zone_waits_for_a_reclaim(tmp_path):
+    """One close below a zone, by less than 0.5 x ATR, does not break it. It is no add: buyers must defend the zone first.
+
+    worklog/research/support-levels-for-stock-entries-notes/volume_vwap_and_algorithms.md:308, 331.
+    """
     _, cards = load_run(make_run(tmp_path))
     lv = cards[0].levels
     zone = lv.add_zones[0].zone
     under = LevelPlan.model_validate(lv.model_dump() | {"close": zone.bottom - 0.1 * lv.atr})
     reason = (
-        f"The price is below the add zone {money(zone.bottom)}–{money(zone.top)}, which is not broken yet: "
-        "a break needs a close 0.5 × ATR below it or 2 closes in a row below it."
+        f"The price is below the add zone {money(zone.bottom)}–{money(zone.top)}, which is not broken yet. "
+        "Do not add yet: add on a close back in the zone (a reclaim). "
+        "A break needs 2 closes in a row below the zone, or one close 0.5 × ATR below it."
     )
     assert action(Card(**(vars(cards[0]) | {"levels": under}))) == ("HOLD", reason)
 
