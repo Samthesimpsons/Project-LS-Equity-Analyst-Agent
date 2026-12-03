@@ -10,7 +10,7 @@ You need **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
 
 ```sh
 uv sync                    # create .venv/ if necessary, then install all dependencies and dev tools (poe, ruff, ty, lefthook)
-uv run poe setup           # install the lefthook git hooks: the private-data check before each commit, poe check before each push
+uv run poe setup           # install the lefthook git hooks (the private-data check before each commit, poe check before each push) and the browser of the report UI tests
 source .venv/bin/activate
 ```
 

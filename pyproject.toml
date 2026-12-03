@@ -38,8 +38,12 @@ addopts = "-m 'not live'"
 markers = ["live: downloads from SEC EDGAR and Yahoo Finance"]
 
 [tool.poe.tasks]
-setup = { cmd = "lefthook install", help = "Install the git hooks: the private-data check before a commit, poe check before a push" }
 dev-html = { cmd = "python scripts/dev_html.py", help = "Serve a live report preview on 127.0.0.1: mock data, or a real run with --run" }
+
+[tool.poe.tasks.setup]
+sequence = ["lefthook install", "playwright install --only-shell chromium"]
+default_item_type = "cmd"
+help = "Install the git hooks (the private-data check before a commit, poe check before a push) and the browser of the report UI tests"
 
 [tool.poe.tasks.check]
 sequence = ["ruff check .", "ruff format --check .", "ty check", "pytest -q"]
