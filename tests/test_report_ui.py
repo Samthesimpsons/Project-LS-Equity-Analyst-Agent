@@ -193,6 +193,17 @@ def test_arrow_keys_and_buttons_step_through_the_shown_stocks_and_wrap(page, rep
     expect(page.locator(OPEN)).to_have_id(exits[0])
 
 
+def test_two_quick_arrow_keys_step_two_stocks(page, report):
+    """Regression: a step read the open card, which changes only when the hashchange event runs."""
+    tickers = report.tickers("holding") + report.tickers("added")
+    i = tickers.index("HOLD")
+    open_card(page, "HOLD")
+    page.evaluate(
+        "for (let n = 0; n < 2; n++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))"
+    )
+    expect(page.locator(OPEN)).to_have_id(tickers[i - 2])
+
+
 @pytest.mark.parametrize("how", ["Escape", "close button", "scrim"])
 def test_a_card_closes_and_the_focus_goes_back_to_its_tile(page, how):
     open_card(page, "HOLD")

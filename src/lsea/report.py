@@ -933,7 +933,8 @@ JS = r"""
 
   function step(delta) {
     const ids = $$('.tile').filter((t) => !t.hidden).map((t) => t.dataset.ticker);
-    const i = open ? ids.indexOf(open.id) : -1;
+    // The hash, not open: open changes only when the hashchange event runs, after a quick second key.
+    const i = open ? ids.indexOf(decodeURIComponent(location.hash.slice(1))) : -1;
     if (i < 0) return;
     location.hash = ids[(i + delta + ids.length) % ids.length];
   }
