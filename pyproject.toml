@@ -14,8 +14,10 @@ lsea = "lsea.cli:main"
 [dependency-groups]
 dev = [
     "lefthook>=2.2.4",
+    "playwright>=1.65.3",
     "poethepoet>=0.49.0",
     "pytest>=8",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "ty>=1.0.0",
 ]
