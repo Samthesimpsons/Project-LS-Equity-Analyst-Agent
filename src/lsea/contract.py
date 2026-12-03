@@ -156,7 +156,7 @@ class AnalystInputs(Strict):
     business_type: BusinessType
     primary_method: Method | None
     method_reason: str = Field(min_length=10)
-    discount_rate: float | None = Field(default=None, gt=0, lt=0.2)
+    discount_rate: float | None = Field(default=None, gt=0.01, lt=0.2)  # the sensitivity grid goes 1 point lower
     bear: Growth | None = None
     base: Growth | None = None
     bull: Growth | None = None

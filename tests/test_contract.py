@@ -147,6 +147,20 @@ def test_the_expansion_test_needs_10_years_of_multiples():
     assert analyze(fund, inputs(**BANK)).notes == []
 
 
+@pytest.mark.parametrize("rate", [0.0, 0.005, 0.01])
+def test_a_discount_rate_of_1_percent_or_less_is_refused(rate):
+    """The sensitivity grid goes 1 point below the rate, and a discounted value needs a rate above 0."""
+    with pytest.raises(ValidationError, match="discount_rate"):
+        AnalystInputs.model_validate(MA_INPUTS | {"discount_rate": rate})
+
+
+def test_the_lowest_accepted_discount_rate_gives_a_full_analysis():
+    analysis = analyze(
+        Fundamentals.model_validate(MA_FUND), AnalystInputs.model_validate(MA_INPUTS | {"discount_rate": 0.011})
+    )
+    assert analysis.sensitivity is not None and min(analysis.sensitivity["discount_rates"]) > 0
+
+
 def test_relative_method_and_outside_method_take_no_discount_rate():
     inputs(business_type="bank", primary_method="Mean P/B", discount_rate=None, bear=None, base=None, bull=None)
     inputs(business_type="outside_method", primary_method=None, discount_rate=None, bear=None, base=None, bull=None)
