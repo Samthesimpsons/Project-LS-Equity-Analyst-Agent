@@ -423,6 +423,14 @@ def test_temporary_capex_needs_a_jump_of_1_5_times_the_mean_of_the_5_years_befor
     assert any("CapEx" in r and "106" in r for r in reasons)
 
 
+def test_capex_of_0_after_5_years_of_0_is_no_jump():
+    """Regression: 0 >= 1.5 x a mean of 0, so a company with no CapEx got temporary_capex."""
+    capex = {fy: None for fy in range(2016, 2020)} | {fy: 0.0 for fy in range(2020, LATEST + 1)}
+    business_type, reasons = suggest_business_type(history(ocf=rising((2023,), start=300), capex=capex), OTHER)
+    assert business_type is not BusinessType.TEMPORARY_CAPEX
+    assert "FY2025 CapEx 0 against the mean 0 of FY2020-FY2024: no CapEx jump (rule: 1.5x)" in reasons
+
+
 def test_temporary_capex_gives_a_fallback_type_for_capex_that_does_not_level_off():
     """GOOG and MSFT on 2026-11-29: CapEx rises for 2 years or more, so temporary_capex does not fit."""
     company = history(ocf=rising(start=300), capex=flat(100) | {2021: 130, LATEST: 200})

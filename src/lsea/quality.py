@@ -629,7 +629,7 @@ def _capex_jump(capex: dict[int, float], fy: int) -> tuple[bool, str]:
     if fy not in capex or len(before) < CAPEX_YEARS:
         return False, f"CapEx jump unknown: the rule needs CapEx for FY{fy - CAPEX_YEARS}-FY{fy}"
     mean = sum(before) / CAPEX_YEARS
-    jump = capex[fy] >= CAPEX_JUMP * mean
+    jump = capex[fy] > 0 and capex[fy] >= CAPEX_JUMP * mean  # > 0: 0 after a mean of 0 is no jump
     verdict = "a CapEx jump" if jump else "no CapEx jump"
     return jump, (
         f"FY{fy} CapEx {capex[fy]:,.0f} against the mean {mean:,.0f} of FY{fy - CAPEX_YEARS}-FY{fy - 1}: "
