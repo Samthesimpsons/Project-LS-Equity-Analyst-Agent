@@ -255,3 +255,20 @@ def test_a_deep_dive_after_the_latest_run_gives_the_agent_files(runs, fake_data)
     assert source == runs / "data/2026-11-29"
     for name in ("inputs.json", "bear.json"):
         assert (run / "MA" / name).read_bytes() == (deep / name).read_bytes()
+
+
+def test_a_folder_that_is_not_in_the_run_order_has_no_previous_run(tmp_path):
+    make_done_run(tmp_path, "2026-11-29")
+    assert previous_run(make_done_run(tmp_path, "eval-2026-12-01")) is None
+
+
+def test_a_stock_without_agent_files_gets_only_new_engine_files(runs, fake_data):
+    for name in ("inputs.json", "bear.json"):
+        (runs / "data/2026-11-29/MA" / name).unlink()
+    run, _ = refresh_run(runs, TODAY)
+    assert sorted(p.name for p in (run / "MA").iterdir()) == ["fundamentals.json", "levels.json", "quality.json"]
+
+
+def test_cli_check_snapshot_prints_the_positions_and_kinds(runs, capsys):
+    assert main(["check-snapshot", "runs/data/2026-11-29/holdings.json"]) == 0
+    assert capsys.readouterr().out == "OK: 4 positions; kinds: index_etf, us_stock\n"

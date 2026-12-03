@@ -1,6 +1,7 @@
 """Tests for lsea.report and the lsea report command. The run uses the MA fixtures and made-up positions."""
 
 import csv
+import html
 import itertools
 import json
 import re
@@ -15,8 +16,8 @@ from lsea.contract import AnalystInputs, Fundamentals, StockAnalysis
 from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import LevelPlan, Mode, TriggerStatus, plan_levels
-from lsea.quality import assess
-from lsea.report import Card, action, changes, load_run, render, ruler_marks, write_journal
+from lsea.quality import Status, assess
+from lsea.report import Card, action, changes, load_run, render, ruler_marks, runs_root, write_journal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
@@ -423,3 +424,90 @@ def test_without_a_previous_run_nothing_changes(tmp_path):
     _, cards = load_run(make_run(tmp_path))
     assert changes(cards, cards) == []
     assert action(cards[0])[0] in {"HOLD", "ADD"}
+
+
+OUTSIDE = MA_INPUTS | {
+    "business_type": "outside_method",
+    "primary_method": None,
+    "discount_rate": None,
+    "bear": None,
+    "base": None,
+    "bull": None,
+}
+
+
+def test_a_stop_managed_card_shows_the_stop_and_the_target_and_no_iv(tmp_path):
+    run = make_run(tmp_path, OUTSIDE)
+    _, cards = load_run(run)
+    assert action(cards[0]) == (
+        "STOP-MANAGED",
+        "Stop 498.10, target 725.35. No new entry: the risk is 18.36 × ATR, above 2 × ATR.",
+    )
+    assert [m.kind for m in ruler_marks(cards[0])] == ["stop", "target", "price"]
+    page = render(run, None, cards)
+    assert "<dt>Stop</dt><dd>498.10</dd>" in page
+    assert "<b>Stop-managed:</b>" in page and 'data-tip="IV range' not in page
+
+
+def test_a_levels_file_from_before_the_volatility_stop_says_there_is_no_stop(tmp_path):
+    _, cards = load_run(make_run(tmp_path, OUTSIDE))
+    lv = cards[0].levels.model_dump() | {"trade": None}
+    card = Card(**(vars(cards[0]) | {"levels": LevelPlan.model_validate(lv)}))
+    assert action(card) == ("STOP-MANAGED", "No intact zone below the price, so no stop.")
+
+
+def test_the_red_team_finding_the_thesis_broken_is_an_exit_and_a_wait_for_an_added_stock(tmp_path):
+    run = make_run(tmp_path)
+    (run / "MA" / "bear.json").write_text(json.dumps(bear() | {"verdict": "thesis_broken"}))
+    _, cards = load_run(run)
+    assert action(cards[0]) == ("EXIT", "The red team finds the thesis broken.")
+    added = Card(**(vars(cards[0]) | {"role": "added"}))
+    assert action(added) == ("WAIT", "The red team finds the thesis broken.")
+
+
+def test_a_price_in_an_add_zone_is_an_add(tmp_path):
+    _, cards = load_run(make_run(tmp_path))
+    lv = cards[0].levels
+    zone = lv.add_zones[0].zone
+    inside = LevelPlan.model_validate(lv.model_dump() | {"close": (zone.bottom + zone.top) / 2})
+    assert action(Card(**(vars(cards[0]) | {"levels": inside}))) == ("ADD", "The price is in an add zone.")
+
+
+def test_a_card_with_a_problem_and_levels_shows_the_problem_and_the_levels(tmp_path):
+    run = make_run(tmp_path)
+    (run / "MA" / "bear.json").unlink()
+    _, cards = load_run(run)
+    page = render(run, None, cards)
+    assert f'<p class="warn">{cards[0].problem}</p>' in page
+    assert 'data-tab="exit"' in page and 'data-tab="red"' not in page
+
+
+def test_failed_gates_are_named_in_the_data_tab(tmp_path):
+    run = make_run(tmp_path)
+    _, cards = load_run(run)
+    q = cards[0].quality
+    gate, first = next(iter(q.gates.items()))
+    failed = q.model_copy(update={"gates": q.gates | {gate: first.model_copy(update={"status": Status.FAIL})}})
+    card = Card(**(vars(cards[0]) | {"quality": failed}))
+    assert f'<p class="warn">Failed gates: {gate.value}.</p>' in render(run, None, [card, *cards[1:]])
+
+
+def test_a_method_change_since_the_last_run_is_listed(tmp_path):
+    _, old = load_run(make_run(tmp_path / "old"))
+    _, cards = load_run(make_run(tmp_path / "new", OUTSIDE), previous=old)
+    assert "MA: method consistent_fcf DFCF-20 → outside_method none." in changes(cards, old)
+
+
+def test_a_source_that_two_agents_cite_is_listed_once(tmp_path):
+    run = make_run(tmp_path)
+    source = json.loads((run / "MA" / "inputs.json").read_text())["sources"][0]
+    point = bear()["points"][0] | {"sources": [source]}
+    (run / "MA" / "bear.json").write_text(json.dumps(bear() | {"points": [point, *bear()["points"][1:]]}))
+    _, cards = load_run(run)
+    data_tab = render(run, None, cards).split('data-pane="data"')[1].split("</section>")[0]
+    assert data_tab.count(html.escape(source["claim"])) == 1
+
+
+def test_a_folder_outside_runs_data_is_not_a_run_folder(tmp_path):
+    with pytest.raises(ValueError, match="is not a run folder"):
+        runs_root(tmp_path / "2026-12-03")

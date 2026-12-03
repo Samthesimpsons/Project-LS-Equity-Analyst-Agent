@@ -589,3 +589,31 @@ def test_mastercard_fixture_passes_the_gates_and_suggests_consistent_fcf():
     assert report.suggestion.business_type is BusinessType.CONSISTENT_FCF
     assert report.flags[FlagName.ACCRUALS_RATIO].raised is False
     assert report.flags[FlagName.SHARE_DILUTION].value == pytest.approx(906 / 1006 - 1)
+
+
+def test_current_ratio_is_unknown_without_current_liabilities():
+    gate = debt_gates(history(current_liabilities={LATEST: 0}))[GateName.CURRENT_RATIO]
+    assert (gate.status, gate.value) == (Status.UNKNOWN, None)
+
+
+def test_fcf_conversion_is_unknown_without_ocf_and_names_it():
+    flag = earnings_flags(history(drop=[Concept.OCF]), [])[FlagName.FCF_CONVERSION]
+    assert (flag.raised, flag.value) == (None, None) and "ocf" in flag.note
+
+
+def test_a_company_with_3_years_of_data_is_outside_the_method_and_each_rule_says_why():
+    """A new 10-K filer has too few years for the growth, CapEx, and swing rules."""
+    gone = {fy: None for fy in YEARS if fy < 2023}
+    business_type, reasons = suggest_business_type(history(**{c.value: gone for c in base()}), OTHER)
+    assert business_type is BusinessType.OUTSIDE_METHOD
+    assert "FCF: 2 year pairs in the window; the rule needs 4" in reasons
+    assert "CapEx jump unknown: the rule needs CapEx for FY2020-FY2025" in reasons
+    assert "OCF: 3 years in the window; the swing rule needs 5" in reasons
+
+
+def test_the_ocf_to_net_income_rule_is_unknown_when_net_income_sums_to_a_loss():
+    income = {2021: 10, 2022: -50, 2023: 10, 2024: 10, 2025: 10}
+    company = history(ocf=rising((2018, 2020, 2022), start=300), capex=flat(10), net_income=income)
+    business_type, reasons = suggest_business_type(company, OTHER)
+    assert business_type is BusinessType.OUTSIDE_METHOD
+    assert "OCF / net income of FY2021-FY2025 unknown: the sum of net income is not positive" in reasons

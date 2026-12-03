@@ -544,3 +544,22 @@ def test_cli_levels_with_an_analysis_and_a_cost(offline, tmp_path, capsys):
     assert review(result, "drawdown_from_cost").status is TriggerStatus.TRIGGERED
     assert main(["levels", "MSFT", "--analysis", str(path_)]) == 1
     assert "not for MSFT" in capsys.readouterr().err
+
+
+def test_a_stock_with_fewer_bars_than_a_return_window_has_no_relative_return():
+    """A new listing has no close 6 or 12 months back, so the review has no relative return."""
+    b = bars([50.0] * 60)
+    assert trend_context(b, b[-1].day, bars([100.0] * 60)).returns == []
+
+
+def test_a_base_value_at_or_below_0_gives_no_add_zone_and_says_why():
+    result = plan(series(*TWO_ZONES), analysis=analysis(base=-10.0))
+    assert result.add_zones == []
+    assert result.no_add_reason == "base value -10.00 <= 0, so no margin-of-safety price"
+
+
+def test_a_held_since_date_before_the_first_bar_gives_an_unknown_relative_return():
+    b = series(*SUPPORT)
+    result = plan(b, analysis=analysis(base=100.0), cost=90.0, held_since=date(2000, 1, 3), benchmark=b)
+    relative = next(t for t in result.review if t.name == "relative_return")
+    assert relative.status is TriggerStatus.UNKNOWN

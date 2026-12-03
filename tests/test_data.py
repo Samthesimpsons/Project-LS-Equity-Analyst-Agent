@@ -7,6 +7,7 @@ import itertools
 import json
 import math
 import time
+import urllib.error
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import ClassVar
@@ -840,3 +841,69 @@ def test_a_new_filer_without_10k_facts_gives_a_clear_refusal(sec):
     }
     with pytest.raises(DataError, match="MA: no 10-K facts in SEC companyfacts for New Holdings Corp .*spin-off"):
         load_history("MA")
+
+
+class GzipResponse(io.BytesIO):
+    headers: ClassVar[dict] = {"Content-Encoding": "gzip"}
+
+
+def test_a_gzip_response_from_the_sec_is_decompressed(sec, monkeypatch):
+    def gzipped(request, timeout=None):
+        return GzipResponse(gzip.compress(json.dumps(sec.docs[request.full_url]).encode()))
+
+    monkeypatch.setattr("urllib.request.urlopen", gzipped)
+    assert load_history("MA").name == "Mastercard Incorporated"
+
+
+@pytest.mark.parametrize(
+    "error, text",
+    [
+        (urllib.error.HTTPError(TICKERS_URL, 404, "Not Found", hdrs=None, fp=None), "HTTP 404"),
+        (urllib.error.URLError("Name or service not known"), "Name or service not known"),
+    ],
+)
+def test_an_sec_http_or_connection_error_is_a_data_error(sec, monkeypatch, error, text):
+    def fail(request, timeout=None):
+        raise error
+
+    monkeypatch.setattr("urllib.request.urlopen", fail)
+    with pytest.raises(DataError, match=text):
+        load_history("MA")
+
+
+def test_companyfacts_without_us_gaap_or_ifrs_facts_are_a_data_error():
+    doc = {"cik": 1, "entityName": "Test Co", "facts": {"dei": {"EntityCommonStockSharesOutstanding": {}}}}
+    with pytest.raises(DataError, match="no us-gaap or ifrs-full facts"):
+        parse_companyfacts(doc, "TEST", "https://data.sec.gov/test", date(2026, 11, 29))
+
+
+def test_a_latest_fiscal_year_that_ends_more_than_490_days_ago_is_flagged_stale():
+    old = {c: {fy: v for fy, v in ys.items() if fy <= 2024} for c, ys in SPLIT_COMPANY.items()}
+    fund = to_fundamentals(history(old | {Concept.OCF: {2024: 900e6}}), prices())
+    assert "stale: the latest fiscal year ends 2024-12-31, 696 days before 2026-11-27" in fund.flags
+
+
+def test_a_fiscal_year_that_ends_before_the_first_close_has_no_multiple():
+    """A company that listed after some of its fiscal years ended, as after an IPO."""
+    all_closes = prices()
+    listed = all_closes.model_copy(update={"closes": [(d, c) for d, c in all_closes.closes if d.year >= 2022]})
+    fund = to_fundamentals(history(SPLIT_COMPANY), listed)
+    assert fund.pe_history == pytest.approx([220.0, 230.0, 240.0, 255.0])
+    assert "pe_history has no value for FY2016-FY2021" in fund.flags
+
+
+def test_without_diluted_eps_there_is_no_gaap_eps_flag():
+    no_eps = {c: v for c, v in SPLIT_COMPANY.items() if c is not Concept.EPS_DILUTED}
+    fund = to_fundamentals(history(no_eps), prices())
+    assert fund.shares == 200.0
+    assert not any("GAAP diluted EPS" in flag for flag in fund.flags)
+
+
+def test_a_year_with_only_one_part_of_a_sum_and_no_other_candidate_has_no_value():
+    history = parse(
+        {
+            "LongTermDebt": [fact(1000, "2024-12-31", "2025-02-10", days=None)],
+            "CommercialPaper": [fact(50, "2025-12-31", "2026-02-10", days=None)],
+        }
+    )
+    assert 2025 not in values(history, Concept.TOTAL_DEBT)
