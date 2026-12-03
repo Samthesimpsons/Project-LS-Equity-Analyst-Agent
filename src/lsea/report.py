@@ -10,7 +10,18 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, Source, StockAnalysis, Verdict
-from lsea.levels import CYCLICAL_MOS, HEURISTIC, MAX_RISK_ATR, VOLATILITY_STOP_ATR, LevelPlan, Mode, TriggerStatus
+from lsea.levels import (
+    BREAK_ATR,
+    BREAK_CLOSES,
+    CYCLICAL_MOS,
+    HEURISTIC,
+    MAX_RISK_ATR,
+    VOLATILITY_STOP_ATR,
+    AddZone,
+    LevelPlan,
+    Mode,
+    TriggerStatus,
+)
 from lsea.provenance import Finding, check
 from lsea.quality import QualityReport, Status
 
@@ -218,7 +229,15 @@ def _action(card: Card) -> tuple[str, str]:
     if any(z.zone.bottom <= lv.close <= z.zone.top for z in lv.add_zones):
         return "ADD", "The price is in an add zone."
     if lv.add_zones:
-        return ("HOLD" if holding else "WAIT"), "Add zones wait below the price: " + zones_text(lv) + "."
+        below = [z for z in lv.add_zones if z.zone.top < lv.close]
+        above = [z for z in lv.add_zones if z.zone.bottom > lv.close]
+        parts = [f"Add zones wait below the price: {_spans(below)}."] if below else []
+        if above:  # one close below a zone, by less than BREAK_ATR x ATR, does not break it
+            parts.append(
+                f"The price is below the add zone {_spans(above)}, which is not broken yet: a break needs a close "
+                f"{BREAK_ATR:g} × ATR below it or {BREAK_CLOSES} closes in a row below it."
+            )
+        return ("HOLD" if holding else "WAIT"), " ".join(parts)
     return ("HOLD" if holding else "WAIT"), f"No add zone: {lv.no_add_reason}."
 
 
@@ -231,7 +250,11 @@ def pct(v: float | None, sign: bool = False) -> str:
 
 
 def zones_text(lv: LevelPlan) -> str:
-    return "; ".join(f"{money(z.zone.bottom)}–{money(z.zone.top)}" for z in lv.add_zones)
+    return _spans(lv.add_zones)
+
+
+def _spans(zones: list[AddZone]) -> str:
+    return "; ".join(f"{money(z.zone.bottom)}–{money(z.zone.top)}" for z in zones)
 
 
 def e(text: object) -> str:

@@ -17,7 +17,7 @@ from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import Status, assess
-from lsea.report import Card, action, changes, load_run, render, ruler_marks, runs_root, write_journal
+from lsea.report import Card, action, changes, load_run, money, render, ruler_marks, runs_root, write_journal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
@@ -480,6 +480,19 @@ def test_a_price_in_an_add_zone_is_an_add(tmp_path):
     zone = lv.add_zones[0].zone
     inside = LevelPlan.model_validate(lv.model_dump() | {"close": (zone.bottom + zone.top) / 2})
     assert action(Card(**(vars(cards[0]) | {"levels": inside}))) == ("ADD", "The price is in an add zone.")
+
+
+def test_a_price_just_below_an_intact_add_zone_is_not_said_to_be_above_it(tmp_path):
+    """Regression: one close below a zone, by less than 0.5 x ATR, does not break it. The reason said "below the price"."""
+    _, cards = load_run(make_run(tmp_path))
+    lv = cards[0].levels
+    zone = lv.add_zones[0].zone
+    under = LevelPlan.model_validate(lv.model_dump() | {"close": zone.bottom - 0.1 * lv.atr})
+    reason = (
+        f"The price is below the add zone {money(zone.bottom)}–{money(zone.top)}, which is not broken yet: "
+        "a break needs a close 0.5 × ATR below it or 2 closes in a row below it."
+    )
+    assert action(Card(**(vars(cards[0]) | {"levels": under}))) == ("HOLD", reason)
 
 
 def test_a_card_with_a_problem_and_levels_shows_the_problem_and_the_levels(tmp_path):
