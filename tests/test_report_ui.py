@@ -219,6 +219,32 @@ def test_a_card_closes_and_the_focus_goes_back_to_its_tile(page, how):
     expect(page.locator('.tile[data-ticker="HOLD"]')).to_be_focused()
 
 
+@pytest.mark.parametrize("key, start, end", [("ArrowLeft", 0, -1), ("ArrowRight", -1, 0)])
+def test_after_steps_the_focus_goes_to_the_visible_tile_of_the_last_card(page, report, key, start, end):
+    """The user is at the last card, not at the tile that opened the first card. The tile must not hide under the bar."""
+    tickers = report.tickers("holding") + report.tickers("added")
+    open_card(page, tickers[start])
+    page.keyboard.press(key)  # wraps to the other end of the page
+    expect(page.locator(OPEN)).to_have_id(tickers[end])
+    page.keyboard.press("Escape")
+    tile = page.locator(f'.tile[data-ticker="{tickers[end]}"]')
+    expect(tile).to_be_focused()
+    expect(tile).to_be_in_viewport(ratio=1)
+    toolbar = page.locator(".toolbar").bounding_box()
+    box = tile.bounding_box()
+    assert toolbar and box and box["y"] >= toolbar["y"] + toolbar["height"]
+
+
+def test_a_card_opened_from_a_link_gives_the_focus_to_its_tile_on_close(browser, report):
+    errors: list[str] = []
+    page = new_page(browser, report.url + "#CYCL", errors)
+    expect(page.locator(OPEN)).to_have_id("CYCL")
+    page.keyboard.press("Escape")
+    expect(page.locator('.tile[data-ticker="CYCL"]')).to_be_focused()
+    page.context.close()
+    assert errors == []
+
+
 def test_the_back_button_closes_the_card(page):
     open_card(page, "HOLD")
     page.go_back()

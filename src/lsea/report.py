@@ -858,7 +858,6 @@ JS = r"""
   const cards = new Map($$('#details .card').map((c) => [c.id, c]));
   const state = { action: '', role: '', q: '', sort: 'action' };
   let open = null;
-  let lastTile = null;
 
   $('#theme').addEventListener('click', () => {
     const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -926,9 +925,11 @@ JS = r"""
   }
 
   function close() {
+    // The tile of the card in view: after arrow steps, the user is there, not at the tile that opened the panel.
+    const tile = open && tiles.find((t) => t.dataset.ticker === open.id);
     history.replaceState(null, '', location.pathname + location.search);
     show(null);
-    if (lastTile) lastTile.focus({ preventScroll: true });
+    if (tile) tile.focus();
   }
 
   function step(delta) {
@@ -942,8 +943,6 @@ JS = r"""
   window.addEventListener('hashchange', () => show(decodeURIComponent(location.hash.slice(1))));
   $('#scrim').addEventListener('click', close);
   document.addEventListener('click', (ev) => {
-    const tile = ev.target.closest('.tile');
-    if (tile) lastTile = tile;
     if (ev.target.closest('[data-close]')) close();
     const s = ev.target.closest('[data-step]');
     if (s) step(Number(s.dataset.step));
