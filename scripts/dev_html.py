@@ -2,18 +2,16 @@
 
 import argparse
 import html
-import re
 import subprocess
 import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from lsea.report import report_path
+from lsea.pipeline import previous_run
 
 ROOT = Path(__file__).resolve().parent.parent
 WATCH = [ROOT / "src" / "lsea", ROOT / "scripts", ROOT / "tests" / "fixtures"]
-DATED = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PORTS = 20
 RELOAD = """<script>(() => {
   let seen = null;
@@ -25,12 +23,6 @@ RELOAD = """<script>(() => {
     } catch (_) { /* the server is down */ }
   }, 800);
 })();</script>"""
-
-
-def previous_run(run: Path) -> Path | None:
-    """The latest earlier runs/data/<date>/ folder with a report, as in step 10 of /portfolio-review."""
-    earlier = [d for d in run.parent.iterdir() if DATED.match(d.name) and d.name < run.name and report_path(d).exists()]
-    return max(earlier, default=None)
 
 
 def render(run: Path | None) -> str:

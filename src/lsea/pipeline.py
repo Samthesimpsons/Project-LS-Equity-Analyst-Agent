@@ -16,7 +16,18 @@ from lsea.data.fundamentals import load_fundamentals
 from lsea.data.prices import load_prices
 from lsea.levels import LevelPlan, plan_levels
 from lsea.quality import QualityReport, assess
-from lsea.report import DATA, REFRESH, REFUSED, Card, changes, load_run, render, report_path, write_journal
+from lsea.report import (
+    DATA,
+    REFRESH,
+    REFUSED,
+    Card,
+    changes,
+    load_run,
+    render,
+    report_path,
+    runs_root,
+    write_journal,
+)
 from lsea.valuation import ValuationInputError
 
 BENCHMARK = "SPY"
@@ -99,6 +110,16 @@ def latest_run(runs: Path) -> Path | None:
 def _agent_folders(runs: Path) -> dict[str, Path]:
     """The newest stock folder with inputs.json for each ticker, from any run or deep dive."""
     return {s.name: s for run in _run_folders(runs) for s in sorted(run.iterdir()) if (s / "inputs.json").exists()}
+
+
+def previous_run(run: Path) -> Path | None:
+    """The newest run folder with holdings.json and a report that comes before run in the run order."""
+    folders = _run_folders(runs_root(run))
+    if run not in folders:
+        return None
+    done = _done_runs(runs_root(run))
+    earlier = [f for f in folders[: folders.index(run)] if f in done]
+    return earlier[-1] if earlier else None
 
 
 def refresh_run(runs: Path, today: date) -> tuple[Path, Path] | None:

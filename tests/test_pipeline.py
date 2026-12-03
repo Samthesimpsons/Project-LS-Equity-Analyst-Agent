@@ -13,7 +13,7 @@ from lsea.data.cache import DataError
 from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar, PriceHistory
 from lsea.levels import LevelPlan
-from lsea.pipeline import latest_run, price_date, refresh_run, write_report
+from lsea.pipeline import latest_run, previous_run, price_date, refresh_run, write_report
 from lsea.report import load_run, report_path
 
 TODAY = date.today()
@@ -206,6 +206,16 @@ def test_a_refresh_with_a_newer_close_is_after_the_full_run_of_the_same_day(tmp_
     make_done_run(tmp_path, "2026-12-03", close="2026-12-01")
     refresh = make_done_run(tmp_path, "refresh/2026-12-03", close="2026-12-02")
     assert latest_run(tmp_path) == refresh
+
+
+def test_the_previous_run_mixes_full_runs_and_refreshes_in_run_order(tmp_path):
+    full = make_done_run(tmp_path, "2026-11-29")
+    refresh = make_done_run(tmp_path, "refresh/2026-11-30")
+    make_done_run(tmp_path, "refresh/2026-11-29", report=False)
+    today = make_done_run(tmp_path, "2026-11-30")
+    assert previous_run(today) == refresh
+    assert previous_run(refresh) == full
+    assert previous_run(full) is None
 
 
 def test_a_half_written_levels_file_has_no_close(tmp_path):
