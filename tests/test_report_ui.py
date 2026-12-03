@@ -148,6 +148,14 @@ def test_each_sort_orders_the_tiles_of_each_group(page, report):
         assert page.eval_on_selector_all(first, "ts => ts.map((t) => t.dataset.ticker)") == tickers, value
 
 
+def test_a_tile_click_opens_its_card_and_moves_the_focus_to_close(page):
+    """Regression: the panel was still invisible at the start of its transition, so focus() did nothing."""
+    open_card(page, "HOLD")
+    assert page.evaluate("location.hash") == "#HOLD"
+    expect(page.locator("body")).to_have_class("detail-open")
+    expect(page.locator("#HOLD [data-close]")).to_be_focused(timeout=1000)
+
+
 def test_the_first_tab_shows_first_and_a_card_keeps_its_tab(page):
     open_card(page, "CYCL")
     panes = page.locator("#CYCL .pane")

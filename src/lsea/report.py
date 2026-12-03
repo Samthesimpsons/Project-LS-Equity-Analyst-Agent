@@ -836,8 +836,8 @@ padding:4px 8px;border-radius:4px;white-space:nowrap}
 #scrim{display:none}
 html.js #details{position:fixed;top:0;right:0;bottom:0;z-index:30;width:min(880px,100%);overflow-y:auto;
 background:var(--surface);border-left:1px solid var(--line);box-shadow:-16px 0 40px rgba(0,0,0,.14);
-transform:translateX(100%);visibility:hidden;transition:transform .18s ease,visibility .18s}
-html.js .detail-open #details{transform:none;visibility:visible}
+transform:translateX(100%);visibility:hidden;transition:transform .18s ease,visibility 0s .18s}
+html.js .detail-open #details{transform:none;visibility:visible;transition:transform .18s ease}
 html.js .detail-open #scrim{display:block;position:fixed;inset:0;z-index:25;background:rgba(13,17,23,.4)}
 html.js body.detail-open{overflow:hidden}
 html.js #details .card{display:none;margin:0;border:0;border-radius:0}html.js #details .card.open{display:block}
