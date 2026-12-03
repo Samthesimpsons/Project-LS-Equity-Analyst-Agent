@@ -10,6 +10,7 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import ClassVar
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
@@ -31,7 +32,7 @@ from lsea.data.edgar import (
     resolve,
 )
 from lsea.data.fundamentals import to_fundamentals
-from lsea.data.prices import Bar, PriceHistory, load_prices
+from lsea.data.prices import Bar, PriceHistory, load_prices, next_close
 from lsea.quality import QualityReport
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -527,18 +528,74 @@ def test_refresh_bypasses_the_cache(sec):
     assert len(sec.requests) == 4
 
 
-def test_prices_are_reused_for_1_day_then_fetched_again(yahoo):
-    first = load_prices("TEST")
+NEW_YORK = ZoneInfo("America/New_York")
+
+
+@pytest.fixture
+def clock(monkeypatch) -> list[datetime]:
+    """A fixed clock for the cache and for the prices. Set clock[0] to move the time."""
+    now = [datetime(2026, 12, 1, 17, 0, tzinfo=NEW_YORK)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now[0].astimezone(tz)
+
+    monkeypatch.setattr(cache, "datetime", Clock)
+    monkeypatch.setattr("lsea.data.prices.datetime", Clock)
+    return now
+
+
+def test_prices_are_reused_until_the_next_us_close_then_fetched_again(yahoo, clock):
+    first = load_prices("TEST")  # Tuesday 17:00 New York time, after the close
     assert yahoo.calls == 1
     assert first.closes[-1] == (date(2026, 11, 27), 300.0)
     assert date(2026, 11, 26) not in {day for day, _ in first.closes}
     assert first.splits == [(date(2020, 6, 1), 2.0)] and first.currency == "USD"
-    age("prices/TEST.json.gz", timedelta(hours=23))
+    clock[0] = datetime(2026, 12, 2, 16, 0, tzinfo=NEW_YORK)  # Wednesday, before the close
     load_prices("TEST")
     assert yahoo.calls == 1
-    age("prices/TEST.json.gz", timedelta(hours=2))
+    clock[0] = datetime(2026, 12, 2, 16, 30, tzinfo=NEW_YORK)  # after the Wednesday close
     load_prices("TEST")
     assert yahoo.calls == 2
+
+
+def test_prices_fetched_during_a_session_are_fetched_again_after_its_close(yahoo, clock):
+    clock[0] = datetime(2026, 12, 2, 11, 46, tzinfo=NEW_YORK)  # 00:46 in Singapore on 2026-12-03
+    load_prices("TEST")
+    clock[0] = datetime(2026, 12, 2, 17, 0, tzinfo=NEW_YORK)
+    load_prices("TEST")
+    assert yahoo.calls == 2
+
+
+def test_prices_are_fetched_again_after_1_day_also_without_a_close(yahoo, clock):
+    clock[0] = datetime(2026, 12, 4, 17, 0, tzinfo=NEW_YORK)  # Friday, after the close
+    load_prices("TEST")
+    clock[0] = datetime(2026, 12, 5, 16, 0, tzinfo=NEW_YORK)  # Saturday
+    load_prices("TEST")
+    assert yahoo.calls == 1
+    clock[0] = datetime(2026, 12, 5, 18, 0, tzinfo=NEW_YORK)
+    load_prices("TEST")
+    assert yahoo.calls == 2
+
+
+@pytest.mark.parametrize(
+    "now, close",
+    [
+        ((2026, 12, 1, 15, 0), (2026, 12, 1)),  # Tuesday during the session
+        ((2026, 12, 1, 16, 14), (2026, 12, 1)),
+        ((2026, 12, 1, 16, 15), (2026, 12, 2)),
+        ((2026, 12, 4, 17, 0), (2026, 12, 7)),  # Friday after the close: Monday
+        ((2026, 12, 5, 10, 0), (2026, 12, 7)),  # Saturday
+    ],
+)
+def test_the_next_us_close_is_on_the_next_weekday_at_16_15_new_york_time(now, close):
+    assert next_close(datetime(*now, tzinfo=NEW_YORK)) == datetime(*close, 16, 15, tzinfo=NEW_YORK)
+
+
+def test_the_next_us_close_of_a_singapore_time():
+    singapore = datetime(2026, 12, 3, 0, 46, tzinfo=ZoneInfo("Asia/Singapore"))
+    assert next_close(singapore) == datetime(2026, 12, 2, 16, 15, tzinfo=NEW_YORK)
 
 
 def test_prices_keep_the_daily_ohlcv_bars(yahoo):
