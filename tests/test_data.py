@@ -455,6 +455,14 @@ def test_shares_come_from_net_income_and_eps_when_the_share_tag_is_missing():
     assert any("net income / diluted EPS" in f and "FY2016-FY2025" in f for f in fund.flags)
 
 
+def test_a_share_count_of_0_is_missing_so_shares_come_from_net_income_and_eps():
+    """Regression: CEG reports 0 diluted shares for FY2020-FY2021, the years before its spin-off."""
+    company = SPLIT_COMPANY | {Concept.DILUTED_SHARES: SPLIT_COMPANY[Concept.DILUTED_SHARES] | {2025: 0.0}}
+    fund = to_fundamentals(history(company), prices())
+    assert fund.shares == 200
+    assert any("net income / diluted EPS" in f and "FY2025" in f for f in fund.flags)
+
+
 def test_a_price_in_another_currency_is_refused():
     with pytest.raises(DataError, match="price currency USD"):
         to_fundamentals(history(SPLIT_COMPANY, currency="TWD"), prices(currency="USD"))

@@ -64,8 +64,8 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     derived_shares: set[int] = set()
 
     def shares(fy: int) -> float | None:
-        """Diluted shares in millions, on the current basis."""
-        if f := get(Concept.DILUTED_SHARES, fy):
+        """Diluted shares in millions, on the current basis. A count of 0 is missing, as in the quality flags."""
+        if (f := get(Concept.DILUTED_SHARES, fy)) and f.value > 0:
             return f.value * split_factor(f.filed) / MILLION
         income, eps = get(Concept.NET_INCOME, fy), get(Concept.EPS_DILUTED, fy)
         if income and eps and eps.value:
