@@ -2,7 +2,7 @@
 # The daily refresh as a Windows Task Scheduler task that starts WSL. It uses no agent and no Claude tokens.
 #
 #   bash scripts/refresh_task.sh install   # register the task: Tuesday to Saturday, 07:00 Windows time
-#   bash scripts/refresh_task.sh status    # show the last run and the next run
+#   bash scripts/refresh_task.sh status    # show the last run, the next run, and the result in the newest log
 #   bash scripts/refresh_task.sh remove    # delete the task
 #   bash scripts/refresh_task.sh run       # what the task runs: lsea refresh, output in runs/log/refresh/<date>.log
 #
@@ -42,9 +42,19 @@ EOF
   status)
     win <<EOF
 \$info = Get-ScheduledTaskInfo -TaskName '$TASK'
-if (\$info.LastTaskResult -eq 267011) { "Last run:   never" } else { "Last run:   " + \$info.LastRunTime + " (result " + \$info.LastTaskResult + ", 0 is OK)" }
+if (\$info.LastTaskResult -eq 267011) { "Last run:   never" } else { "Last run:   " + \$info.LastRunTime }
 "Next run:   " + \$info.NextRunTime
 EOF
+    # Task Scheduler gets the exit code of conhost.exe, which is always 0. The log has the real result.
+    log="$(ls "$REPO"/runs/log/refresh/*.log 2>/dev/null | tail -n 1)" || true
+    if [ -z "$log" ]; then
+      echo "Result:     no log in runs/log/refresh/"
+    else
+      awk -v f="${log#"$REPO"/}" '
+        /^=== / { start = substr($0, 5); result = "no exit line (still running, or stopped)" }
+        /^exit / { result = $0 }
+        END { print "Result:     " result ", run of " start " (" f ")" }' "$log"
+    fi
     ;;
   remove)
     win <<EOF
