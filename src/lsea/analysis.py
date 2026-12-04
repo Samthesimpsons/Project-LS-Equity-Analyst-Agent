@@ -135,7 +135,9 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
 
     if method in DISCOUNTED_METHODS:
         model, flow = MODELS[method], _flow(fund, method, inputs.business_type)
-        balance = Balance(debt=fund.debt, cash=fund.cash, shares=fund.shares)
+        balance = Balance(
+            debt=_require(fund.debt, "debt"), cash=_require(fund.cash, "cash"), shares=_require(fund.shares, "shares")
+        )
         r, low, mid, high = inputs.discount_rate, inputs.bear, inputs.base, inputs.bull
         assert r is not None and low is not None and mid is not None and high is not None
         rng = value_range(model, flow, r, balance, bear=low, base=mid, bull=high)

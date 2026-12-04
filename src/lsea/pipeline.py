@@ -11,11 +11,11 @@ from pydantic import ValidationError
 from lsea.analysis import analyze
 from lsea.contract import AnalystInputs, HoldingsSnapshot, Kind, StockAnalysis
 from lsea.data.cache import DataError
-from lsea.data.edgar import load_history, load_industry
+from lsea.data.edgar import FinancialHistory, NewFiler, load_history, load_industry
 from lsea.data.fundamentals import load_fundamentals
 from lsea.data.prices import load_prices
 from lsea.levels import LevelPlan, plan_levels
-from lsea.quality import QualityReport, assess
+from lsea.quality import QualityReport, assess, assess_new_filer
 from lsea.report import (
     DATA,
     REFRESH,
@@ -38,6 +38,8 @@ AGENT_FILES = ("inputs.json", "bear.json")
 def quality_report(ticker: str, refresh: bool = False) -> QualityReport:
     history = load_history(ticker, refresh=refresh)
     industry = load_industry(history.cik, refresh=refresh)
+    if isinstance(history, NewFiler):
+        return assess_new_filer(history, industry)
     splits = load_prices(history.ticker, refresh=refresh).splits
     return assess(history, industry, splits)
 
@@ -52,7 +54,7 @@ def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, 
         prices.bars[-1].day,
         benchmark=benchmark.bars,
         analysis=analysis,
-        history=history,
+        history=history if isinstance(history, FinancialHistory) else None,  # a NewFiler has no annual facts
         cost=cost,
     )
 

@@ -1,4 +1,4 @@
-"""SEC EDGAR company facts as a FinancialHistory: annual values as filed, with no split or unit change."""
+"""SEC EDGAR company facts: a FinancialHistory of annual values as filed (no split or unit change), or a NewFiler."""
 
 import gzip
 import http.client
@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
+from collections.abc import Callable
 from datetime import date, timedelta
 from enum import StrEnum
 from pathlib import Path
@@ -25,6 +26,8 @@ ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 SEC_INTERVAL = 0.125
 ANNUAL_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A"})
 YEAR_DAYS = (350, 380)
+QUARTER_FORMS = frozenset({"10-Q", "10-Q/A"})
+QUARTER_DAYS = (80, 100)
 
 
 class Concept(StrEnum):
@@ -217,6 +220,25 @@ class FinancialHistory(Strict):
     series: dict[Concept, list[Fact]]
 
 
+class NewFiler(Strict):
+    """A company without 10-K or 20-F facts in SEC companyfacts: a new listing, a spin-off, or a holding-company change.
+
+    quarter: cash, total debt, and diluted shares of the latest 10-Q, for one period end. A share count covers a quarter.
+    A quarter Fact has the fy of its period end. Without 10-Q facts, quarter is empty and currency is None.
+    """
+
+    ticker: str
+    cik: int
+    name: str
+    currency: str | None
+    url: str
+    accessed: date
+    quarter: dict[Concept, Fact]
+
+
+QUARTER_CONCEPTS = (Concept.CASH, Concept.TOTAL_DEBT, Concept.DILUTED_SHARES)
+
+
 def ticker_rows(refresh: bool = False) -> list[dict]:
     """The SEC ticker list: {"cik_str", "ticker", "title"} rows. Use the cache for 7 days."""
     tickers, _ = cached("sec/company_tickers.json", FACTS_TTL, refresh, lambda: _get_json(TICKERS_URL))
@@ -264,18 +286,20 @@ def resolve(query: str, rows: list[dict]) -> dict:
     }
 
 
-def load_history(ticker: str, refresh: bool = False) -> FinancialHistory:
-    """Load the annual facts of a company from SEC EDGAR. Use the cache for 7 days."""
+def load_history(ticker: str, refresh: bool = False) -> FinancialHistory | NewFiler:
+    """Load the annual facts of a company from SEC EDGAR, or a NewFiler without them. Use the cache for 7 days."""
     cik = next((row["cik_str"] for row in ticker_rows(refresh) if row["ticker"] == ticker.upper()), None)
     if cik is None:
         raise DataError(f"{ticker} is not in the SEC ticker list ({TICKERS_URL})")
     url = FACTS_URL.format(cik=cik)
     data, fetched = cached(f"sec/CIK{cik:010d}.json.gz", FACTS_TTL, refresh, lambda: _get_json(url))
+    if filer := new_filer(data, ticker.upper(), url, fetched.date()):
+        return filer
     history = parse_companyfacts(data, ticker.upper(), url, fetched.date())
     if not any(history.series.values()):
         raise DataError(
-            f"{history.ticker}: no 10-K facts in SEC companyfacts for {history.name} (CIK {cik}). A new filer, "
-            "for example after a spin-off or a holding-company change, has no annual history yet."
+            f"{history.ticker}: SEC companyfacts for {history.name} (CIK {cik}) has 10-K facts, but none for the "
+            "concepts that the engine reads."
         )
     return history
 
@@ -310,15 +334,12 @@ def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> Fin
 
     Per year, the first candidate in TAGS with values for all its tags gives the value. "A+B" is a sum of two tags.
     """
-    facts = data.get("facts", {})
-    taxonomy = max(TAGS, key=lambda t: len(facts.get(t, {})))
-    tags = facts.get(taxonomy, {})
+    taxonomy, tags = _financial(data)
     if not tags:
         raise DataError(f"{ticker}: companyfacts has no us-gaap or ifrs-full facts")
-    units = Counter(u for body in tags.values() for u in body["units"] if len(u) == 3 and u.isupper())
-    if not units:
+    currency = _currency(tags)
+    if currency is None:
         raise DataError(f"{ticker}: companyfacts has no currency unit in its {taxonomy} facts")
-    currency = units.most_common(1)[0][0]
     unit_of = {Concept.EPS_DILUTED: f"{currency}/shares", Concept.DILUTED_SHARES: "shares"}
 
     series = {}
@@ -334,20 +355,7 @@ def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> Fin
             for candidate in candidates:
                 parts = candidate.split("+")
                 if all(fy in by_tag[t] for t in parts):
-                    first = by_tag[parts[0]][fy]
-                    out.append(
-                        Fact(
-                            fy=fy,
-                            end=first["end"],
-                            value=sum(by_tag[t][fy]["val"] for t in parts),
-                            tag="+".join(f"{taxonomy}:{t}" for t in parts),
-                            form=first["form"],
-                            filed=first["filed"],
-                            url=FILING_URL.format(
-                                cik=data["cik"], folder=first["accn"].replace("-", ""), accn=first["accn"]
-                            ),
-                        )
-                    )
+                    out.append(_fact(data, taxonomy, parts, [by_tag[t][fy] for t in parts], fy))
                     break
         if out:
             series[concept] = out
@@ -363,22 +371,110 @@ def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> Fin
     )
 
 
+def new_filer(data: dict, ticker: str, url: str, accessed: date) -> NewFiler | None:
+    """A NewFiler when no us-gaap or ifrs-full fact comes from an annual form, else None."""
+    taxonomy, tags = _financial(data)
+    if any(x.get("form") in ANNUAL_FORMS for body in tags.values() for xs in body["units"].values() for x in xs):
+        return None
+    currency = _currency(tags)
+    return NewFiler(
+        ticker=ticker,
+        cik=data["cik"],
+        name=data.get("entityName", ticker),
+        currency=currency,
+        url=url,
+        accessed=accessed,
+        quarter=_latest_quarter(data, taxonomy, tags, currency) if currency else {},
+    )
+
+
+def _latest_quarter(data: dict, taxonomy: str, tags: dict, currency: str) -> dict[Concept, Fact]:
+    """The QUARTER_CONCEPTS at the latest period end of their 10-Q values. A concept without a value there is left out.
+
+    For each concept, the first candidate in TAGS with values for all its tags gives the value.
+    """
+    units = {Concept.DILUTED_SHARES: "shares"}
+    ends = {
+        c: {
+            t: _quarter(tags.get(t, {}).get("units", {}).get(units.get(c, currency), []))
+            for candidate in TAGS[taxonomy][c]
+            for t in candidate.split("+")
+        }
+        for c in QUARTER_CONCEPTS
+    }
+    latest = max((end for by_tag in ends.values() for values in by_tag.values() for end in values), default=None)
+    if latest is None:
+        return {}
+    out = {}
+    for concept, by_tag in ends.items():
+        for candidate in TAGS[taxonomy][concept]:
+            parts = candidate.split("+")
+            if all(latest in by_tag[t] for t in parts):
+                out[concept] = _fact(data, taxonomy, parts, [by_tag[t][latest] for t in parts], latest.year)
+                break
+    return out
+
+
+def _financial(data: dict) -> tuple[str, dict]:
+    """The financial taxonomy with the most tags, and its tags."""
+    facts = data.get("facts", {})
+    taxonomy = max(TAGS, key=lambda t: len(facts.get(t, {})))
+    return taxonomy, facts.get(taxonomy, {})
+
+
+def _currency(tags: dict) -> str | None:
+    """The currency unit that most tags use, or None."""
+    units = Counter(u for body in tags.values() for u in body["units"] if len(u) == 3 and u.isupper())
+    return units.most_common(1)[0][0] if units else None
+
+
+def _fact(data: dict, taxonomy: str, parts: list[str], xs: list[dict], fy: int) -> Fact:
+    """One Fact from the raw values of the tags of one candidate. It takes the form, filing date, and url of the first."""
+    first = xs[0]
+    return Fact(
+        fy=fy,
+        end=first["end"],
+        value=sum(x["val"] for x in xs),
+        tag="+".join(f"{taxonomy}:{t}" for t in parts),
+        form=first["form"],
+        filed=first["filed"],
+        url=FILING_URL.format(cik=data["cik"], folder=first["accn"].replace("-", ""), accn=first["accn"]),
+    )
+
+
 def _annual(raw: list[dict]) -> dict[int, dict]:
     """The latest-filed annual value of one tag for each fiscal year.
 
     Only annual forms count. A flow value must cover 350 to 380 days. The fiscal year is the year of the period end.
     An end in the first 7 days of January counts for the year before.
     """
-    best: dict[int, dict] = {}
+    return _latest_filed(
+        raw, ANNUAL_FORMS, YEAR_DAYS, lambda end: end.year - 1 if end.month == 1 and end.day <= 7 else end.year
+    )
+
+
+def _quarter(raw: list[dict]) -> dict[date, dict]:
+    """The latest-filed 10-Q value of one tag for each period end. A flow value must cover 80 to 100 days."""
+    return _latest_filed(raw, QUARTER_FORMS, QUARTER_DAYS, lambda end: end)
+
+
+def _latest_filed[K](
+    raw: list[dict], forms: frozenset[str], days: tuple[int, int], key: Callable[[date], K]
+) -> dict[K, dict]:
+    """The latest-filed value of one tag for each key of its period end. Only forms count.
+
+    A flow value (a value with a start) must cover days[0] to days[1] days.
+    """
+    best: dict[K, dict] = {}
     for x in raw:
-        if x.get("form") not in ANNUAL_FORMS:
+        if x.get("form") not in forms:
             continue
         end = date.fromisoformat(x["end"])
-        if "start" in x and not YEAR_DAYS[0] <= (end - date.fromisoformat(x["start"])).days <= YEAR_DAYS[1]:
+        if "start" in x and not days[0] <= (end - date.fromisoformat(x["start"])).days <= days[1]:
             continue
-        fy = end.year - 1 if end.month == 1 and end.day <= 7 else end.year
-        if fy not in best or (x["filed"], x["end"]) > (best[fy]["filed"], best[fy]["end"]):
-            best[fy] = x
+        k = key(end)
+        if k not in best or (x["filed"], x["end"]) > (best[k]["filed"], best[k]["end"]):
+            best[k] = x
     return best
 
 

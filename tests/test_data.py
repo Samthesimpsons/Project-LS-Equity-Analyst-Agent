@@ -16,8 +16,9 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
+from lsea.analysis import analyze
 from lsea.cli import main
-from lsea.contract import Fundamentals
+from lsea.contract import AnalystInputs, BusinessType, Fundamentals
 from lsea.data import cache, edgar
 from lsea.data.cache import DataError
 from lsea.data.edgar import (
@@ -27,13 +28,16 @@ from lsea.data.edgar import (
     Concept,
     Fact,
     FinancialHistory,
+    NewFiler,
     load_history,
     load_industry,
+    new_filer,
     parse_companyfacts,
     resolve,
 )
-from lsea.data.fundamentals import to_fundamentals
+from lsea.data.fundamentals import new_listing_fundamentals, to_fundamentals
 from lsea.data.prices import Bar, PriceHistory, load_prices, next_close
+from lsea.levels import LevelPlan, Mode
 from lsea.quality import QualityReport
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -839,16 +843,194 @@ def test_the_resolve_command_prints_one_result_per_query(sec, capsys):
     assert out[0]["matches"] == [{"ticker": "MA", "name": "Mastercard Inc", "cik": MA_CIK}]
 
 
-def test_a_new_filer_without_10k_facts_gives_a_clear_refusal(sec):
-    """XOM on 2026-11-29: the ticker maps to a new holding company (CIK 2115436) that has filed only 10-Qs."""
-    quarter = fact(100, "2026-09-30", "2026-11-01", form="10-Q", days=90)
-    sec.docs[FACTS_URL.format(cik=MA_CIK)] = {
-        "cik": MA_CIK,
-        "entityName": "New Holdings Corp",
-        "facts": {"us-gaap": {"Revenues": {"units": {"USD": [quarter]}}}},
+def ten_q(val, end, days=None) -> dict:
+    """A value of the 10-Q filed on 2026-10-22. days=None gives an instant (balance sheet) value."""
+    return fact(val, end, "2026-10-22", form="10-Q", days=days)
+
+
+FEES = {"NetFeeAmt": {"units": {"USD": [fact(1e6, "2026-06-03", "2026-06-03", form="S-1/A", days=None)]}}}
+NEW_LISTING_FACTS = {
+    "cik": MA_CIK,
+    "entityName": "New Listing Corp",
+    "facts": {
+        "ffd": FEES,
+        "us-gaap": {
+            "CashAndCashEquivalentsAtCarryingValue": {
+                "units": {"USD": [ten_q(900e6, "2025-12-31"), ten_q(5000e6, "2026-09-30")]}
+            },
+            "LongTermDebt": {"units": {"USD": [ten_q(2000e6, "2026-09-30")]}},
+            "WeightedAverageNumberOfDilutedSharesOutstanding": {
+                "units": {"shares": [ten_q(400e6, "2026-09-30", days=272), ten_q(500e6, "2026-09-30", days=91)]}
+            },
+            "Revenues": {"units": {"USD": [ten_q(3000e6, "2026-09-30", days=91)]}},
+        },
+    },
+}
+
+
+def test_a_company_without_10k_facts_is_a_new_filer_with_the_values_of_its_latest_10q(sec):
+    """SPCX on 2026-12-04: it listed in 2026-06 and has filed two 10-Qs, but no 10-K."""
+    sec.docs[FACTS_URL.format(cik=MA_CIK)] = NEW_LISTING_FACTS
+    filer = load_history("MA")
+    assert isinstance(filer, NewFiler)
+    assert (filer.name, filer.currency) == ("New Listing Corp", "USD")
+    assert {c: (f.value, f.end, f.form) for c, f in filer.quarter.items()} == {
+        Concept.CASH: (5000e6, date(2026, 9, 30), "10-Q"),
+        Concept.TOTAL_DEBT: (2000e6, date(2026, 9, 30), "10-Q"),
+        Concept.DILUTED_SHARES: (500e6, date(2026, 9, 30), "10-Q"),  # the quarter, not the 9 months
     }
-    with pytest.raises(DataError, match="MA: no 10-K facts in SEC companyfacts for New Holdings Corp .*spin-off"):
+
+
+def test_a_company_with_only_fee_facts_is_a_new_filer_without_10q_values(sec):
+    """ANT on 2026-12-04: it listed in 2026-11. Its companyfacts hold only the fee facts of its S-1."""
+    sec.docs[FACTS_URL.format(cik=MA_CIK)] = {"cik": MA_CIK, "entityName": "Fee Only Corp", "facts": {"ffd": FEES}}
+    filer = load_history("MA")
+    assert isinstance(filer, NewFiler)
+    assert (filer.name, filer.quarter, filer.currency) == ("Fee Only Corp", {}, None)
+
+
+def test_10q_facts_without_cash_debt_or_shares_give_no_10q_values(sec):
+    revenue = {"Revenues": NEW_LISTING_FACTS["facts"]["us-gaap"]["Revenues"]}
+    sec.docs[FACTS_URL.format(cik=MA_CIK)] = {"cik": MA_CIK, "entityName": "Sales Only", "facts": {"us-gaap": revenue}}
+    filer = load_history("MA")
+    assert isinstance(filer, NewFiler)
+    assert (filer.quarter, filer.currency) == ({}, "USD")
+
+
+def test_10k_facts_without_a_known_tag_are_a_data_error(sec):
+    odd = {"SomeOtherTag": {"units": {"USD": [fact(1, "2025-12-31", "2026-02-01")]}}}
+    sec.docs[FACTS_URL.format(cik=MA_CIK)] = {"cik": MA_CIK, "entityName": "Odd Tags Corp", "facts": {"us-gaap": odd}}
+    with pytest.raises(DataError, match="MA: SEC companyfacts for Odd Tags Corp .* has 10-K facts, but none for the"):
         load_history("MA")
+
+
+LISTING_DAY = date(2026, 11, 27)
+
+
+def listing_bars(n: int) -> list[Bar]:
+    """n weekday bars that end on LISTING_DAY. Each bar goes from 99 to 101 and closes at 100."""
+    days, d = [], LISTING_DAY
+    while len(days) < n:
+        if d.weekday() < 5:
+            days.append(d)
+        d -= timedelta(days=1)
+    return [Bar(day, 100.0, 101.0, 99.0, 100.0, 1000.0) for day in reversed(days)]
+
+
+def listing_prices(n=120, first: date | None = None, currency="USD", splits=()) -> PriceHistory:
+    """The prices of a new listing. first: one older close, as for a ticker that kept its history."""
+    b = listing_bars(n)
+    closes = [(x.day, x.close) for x in b]
+    return PriceHistory(
+        symbol="MA",
+        currency=currency,
+        url="https://finance.yahoo.com/quote/MA/history/",
+        accessed=date(2026, 11, 29),
+        closes=([(first, 50.0)] if first else []) + closes,
+        splits=list(splits),
+        bars=b,
+    )
+
+
+def filer(**changes) -> NewFiler:
+    made = new_filer(NEW_LISTING_FACTS, "MA", "https://data.sec.gov/test", date(2026, 11, 29))
+    assert made is not None
+    return made.model_copy(update=changes)
+
+
+def test_a_new_listing_is_outside_the_method_with_the_values_of_its_latest_10q():
+    """A 2:1 split after the 10-Q doubles its share count, as for the closes."""
+    p = listing_prices(splits=[(date(2026, 11, 2), 2.0)])
+    fund = new_listing_fundamentals(filer(), p)
+    assert (fund.price, fund.as_of, fund.shares, fund.debt, fund.cash) == (100.0, LISTING_DAY, 1000.0, 2000.0, 5000.0)
+    assert (fund.fcf, fund.eps_without_nri, fund.pe_history, fund.margin_history) == (None, None, [], [])
+    assert fund.flags == [
+        (
+            f"new listing: SEC companyfacts has no 10-K facts yet, and the first close is {p.closes[0][0]}. No method "
+            "fits without 10-K history, so the stock is outside_method until the first 10-K."
+        ),
+        (
+            "shares, debt, and cash come from the 10-Q for the quarter that ends 2026-09-30: debt without finance "
+            "leases, cash without long-term securities"
+        ),
+    ]
+    claims = [s.claim for s in fund.sources]
+    assert claims[0] == "SEC EDGAR companyfacts for New Listing Corp (CIK 1141391)"
+    assert claims[1] == "10-Q values: 10-Q filed 2026-10-22, read through companyfacts"
+    assert claims[2] == f"Yahoo Finance close of MA, split-adjusted: 100.0 USD, {LISTING_DAY}"
+
+
+def test_a_new_listing_without_a_10q_has_unknown_shares_debt_and_cash():
+    fund = new_listing_fundamentals(filer(quarter={}, currency=None), listing_prices())
+    assert (fund.shares, fund.debt, fund.cash) == (None, None, None)
+    assert fund.flags[1:] == ["no 10-Q value for shares, debt, or cash yet: they are unknown"]
+    assert len(fund.sources) == 2
+
+
+def test_a_value_that_the_latest_10q_does_not_have_is_unknown_and_flagged():
+    """Debt of an older period end does not mix into the latest quarter."""
+    tags = NEW_LISTING_FACTS["facts"]["us-gaap"] | {"LongTermDebt": {"units": {"USD": [ten_q(2000e6, "2025-12-31")]}}}
+    doc = NEW_LISTING_FACTS | {"facts": {"us-gaap": tags}}
+    made = new_filer(doc, "MA", "https://data.sec.gov/test", date(2026, 11, 29))
+    assert made is not None and Concept.TOTAL_DEBT not in made.quarter
+    fund = new_listing_fundamentals(made, listing_prices())
+    assert (fund.shares, fund.debt, fund.cash) == (500.0, None, 5000.0)
+    assert fund.flags[-1] == "total_debt has no value in that 10-Q"
+
+
+@pytest.mark.parametrize("days, refused", [(730, False), (731, True)])
+def test_a_new_filer_with_closes_of_more_than_2_years_is_refused_as_a_holding_company_change(days, refused):
+    """XOM on 2026-11-29: the ticker maps to a new holding company (CIK 2115436) that has filed only 10-Qs."""
+    p = listing_prices(first=LISTING_DAY - timedelta(days=days))
+    if not refused:
+        assert new_listing_fundamentals(filer(), p).flags[0].startswith("new listing")
+        return
+    with pytest.raises(DataError, match="MA: no 10-K facts in SEC companyfacts for New Listing Corp .* closes since"):
+        new_listing_fundamentals(filer(), p)
+
+
+@pytest.mark.parametrize("n, refused", [(13, True), (14, False)])
+def test_a_new_listing_needs_14_daily_bars_for_its_stop(n, refused):
+    """ANT on 2026-12-04: 10 daily bars up to 2026-12-03."""
+    if not refused:
+        assert new_listing_fundamentals(filer(), listing_prices(n)).price == 100.0
+        return
+    with pytest.raises(DataError, match="MA: a new listing. It has 13 of the 14 daily bars that its stop needs"):
+        new_listing_fundamentals(filer(), listing_prices(n))
+
+
+def test_a_new_listing_that_reports_in_another_currency_is_refused():
+    with pytest.raises(DataError, match="10-Q currency USD, price currency EUR"):
+        new_listing_fundamentals(filer(), listing_prices(currency="EUR"))
+
+
+def listing_frame() -> pd.DataFrame:
+    """The Yahoo frame of listing_bars(120)."""
+    b = listing_bars(120)
+    index = pd.DatetimeIndex([x.day.isoformat() for x in b], tz="America/New_York")
+    ohlc = {"Open": [x.open for x in b], "High": [x.high for x in b], "Low": [x.low for x in b]}
+    rest = {"Close": [x.close for x in b], "Volume": [x.volume for x in b], "Stock Splits": [0.0] * len(b)}
+    return pd.DataFrame(ohlc | rest, index=index)
+
+
+def test_cli_gives_a_new_listing_its_fundamentals_quality_and_a_stop_managed_plan(sec, yahoo, capsys, tmp_path):
+    sec.docs[FACTS_URL.format(cik=MA_CIK)] = NEW_LISTING_FACTS
+    yahoo.frame = listing_frame()
+    assert main(["fundamentals", "MA"]) == 0
+    fund = Fundamentals.model_validate_json(capsys.readouterr().out)
+    assert (fund.price, fund.shares) == (100.0, 500.0)
+    assert main(["quality", "MA"]) == 0
+    report = QualityReport.model_validate_json(capsys.readouterr().out)
+    assert (report.fy, report.suggestion.business_type) == (None, BusinessType.OUTSIDE_METHOD)
+    assert SUBMISSIONS_URL.format(cik=MA_CIK) in {s.url for s in report.sources}
+    outside = {"business_type": "outside_method", "primary_method": None, "discount_rate": None}
+    inputs = AnalystInputs.model_validate(json.loads((FIXTURES / "ma_inputs.json").read_text()) | outside)
+    path = tmp_path / "analysis.json"
+    path.write_text(analyze(fund, inputs).model_dump_json())
+    assert main(["levels", "MA", "--analysis", str(path)]) == 0
+    plan = LevelPlan.model_validate_json(capsys.readouterr().out)
+    assert plan.mode is Mode.TRADE and plan.trade is not None
+    assert {t.name: t.note for t in plan.thesis_exit}["revenue_and_ocf_fall"] == "no FinancialHistory"
 
 
 class GzipResponse(io.BytesIO):

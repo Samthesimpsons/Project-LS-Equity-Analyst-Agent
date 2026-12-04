@@ -7,7 +7,7 @@ from datetime import date
 from enum import StrEnum
 
 from lsea.contract import BusinessType, Source, Strict
-from lsea.data.edgar import Concept, FinancialHistory, Industry
+from lsea.data.edgar import Concept, FinancialHistory, Industry, NewFiler
 
 MILLION = 1e6
 WINDOW = 10
@@ -169,11 +169,14 @@ class Suggestion(Strict):
 
 
 class QualityReport(Strict):
-    """The quality result for one company. Code computes every number. fy: the latest fiscal year."""
+    """The quality result for one company. Code computes every number.
+
+    fy: the latest fiscal year, None for a NewFiler.
+    """
 
     ticker: str
     name: str
-    fy: int
+    fy: int | None
     gates: dict[GateName, Gate]
     ranks: dict[RankName, Rank]
     flags: dict[FlagName, Flag]
@@ -213,21 +216,11 @@ def assess(
             "For banks and insurers, interest expense and OCF have another meaning, and companyfacts often "
             "has no operating income and no current assets. Judge the gates with care."
         )
-    sources = [
-        Source(
-            claim=f"SEC EDGAR companyfacts for {history.name} (CIK {history.cik}), {history.taxonomy} facts",
-            url=history.url,
-            accessed=history.accessed,
-        )
-    ]
-    if industry is not None:
-        sources.append(
-            Source(
-                claim=f"SEC EDGAR submissions: SIC {industry.sic} ({industry.description})",
-                url=industry.url,
-                accessed=industry.accessed,
-            )
-        )
+    facts = Source(
+        claim=f"SEC EDGAR companyfacts for {history.name} (CIK {history.cik}), {history.taxonomy} facts",
+        url=history.url,
+        accessed=history.accessed,
+    )
     return QualityReport(
         ticker=history.ticker,
         name=history.name,
@@ -237,8 +230,46 @@ def assess(
         flags=earnings_flags(history, splits),
         suggestion=Suggestion(business_type=business_type, reasons=reasons, fallback=fallback),
         notes=notes,
-        sources=sources,
+        sources=_sources(facts, industry),
     )
+
+
+NEW_FILER = (
+    "No 10-K facts in SEC companyfacts yet: a new listing, a spin-off, or a holding-company change. The gates, the "
+    "ranks, the earnings-quality flags, and the business-type rules need 10-K history. Use outside_method until "
+    "the first 10-K (plan decision 18)."
+)
+
+
+def assess_new_filer(filer: NewFiler, industry: Industry | None = None) -> QualityReport:
+    """The quality result of a NewFiler: each gate, rank, and flag is unknown, and the suggestion is outside_method."""
+    note = "no 10-K facts"
+    facts = Source(
+        claim=f"SEC EDGAR companyfacts for {filer.name} (CIK {filer.cik})", url=filer.url, accessed=filer.accessed
+    )
+    return QualityReport(
+        ticker=filer.ticker,
+        name=filer.name,
+        fy=None,
+        gates={n: Gate(status=Status.UNKNOWN, value=None, rule=GATE_RULES[n], inputs={}, note=note) for n in GateName},
+        ranks={n: Rank(level=Level.UNKNOWN, measures={}) for n in RankName},
+        flags={n: Flag(raised=None, value=None, rule=FLAG_RULES[n], inputs={}, note=note) for n in FlagName},
+        suggestion=Suggestion(business_type=BusinessType.OUTSIDE_METHOD, reasons=[NEW_FILER]),
+        notes=[],
+        sources=_sources(facts, industry),
+    )
+
+
+def _sources(facts: Source, industry: Industry | None) -> list[Source]:
+    """The companyfacts source, and the SIC source when the industry is known."""
+    if industry is None:
+        return [facts]
+    sic = Source(
+        claim=f"SEC EDGAR submissions: SIC {industry.sic} ({industry.description})",
+        url=industry.url,
+        accessed=industry.accessed,
+    )
+    return [facts, sic]
 
 
 def debt_gates(history: FinancialHistory) -> dict[GateName, Gate]:

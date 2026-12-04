@@ -6,10 +6,12 @@ from datetime import date
 
 from lsea.contract import Fundamentals, Source
 from lsea.data.cache import DataError
-from lsea.data.edgar import OPTIONAL, Concept, Fact, FinancialHistory, load_history
+from lsea.data.edgar import OPTIONAL, QUARTER_CONCEPTS, Concept, Fact, FinancialHistory, NewFiler, load_history
 from lsea.data.prices import PriceHistory, load_prices
+from lsea.levels import ATR_DAYS
 
 YEARS = 10
+NEW_LISTING_DAYS = 730
 MILLION = 1e6
 EPS_GROWTH_YEARS = 5
 STALE_DAYS = 490
@@ -24,7 +26,10 @@ CASH_ONLY = frozenset(
 
 def load_fundamentals(ticker: str, refresh: bool = False) -> Fundamentals:
     """Load Fundamentals for a US-listed ticker. The ticker is also the Yahoo symbol."""
-    return to_fundamentals(load_history(ticker, refresh), load_prices(ticker, refresh))
+    history, prices = load_history(ticker, refresh), load_prices(ticker, refresh)
+    if isinstance(history, NewFiler):
+        return new_listing_fundamentals(history, prices)
+    return to_fundamentals(history, prices)
 
 
 def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamentals:
@@ -177,11 +182,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
             )
             for url, f in sorted(filings.items())
         ),
-        Source(
-            claim=f"Yahoo Finance close of {prices.symbol}, split-adjusted: {price} {prices.currency}, {as_of}",
-            url=prices.url,
-            accessed=prices.accessed,
-        ),
+        _close_source(prices),
     ]
     return Fundamentals(
         ticker=history.ticker,
@@ -205,6 +206,92 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         margin_history=margins,
         sources=sources,
         flags=flags,
+    )
+
+
+def new_listing_fundamentals(filer: NewFiler, prices: PriceHistory) -> Fundamentals:
+    """The Fundamentals of a new listing: a NewFiler with closes for at most NEW_LISTING_DAYS days.
+
+    No method fits without 10-K history, so the stock is outside_method: a stop and a target (plan decision 18).
+    The stop needs ATR_DAYS daily bars. shares, debt, and cash come from the latest 10-Q, on the split basis of the
+    closes: debt without finance leases, cash without long-term securities. They are None without a 10-Q value.
+    A longer price history means a holding-company change: its annual history is under the old CIK.
+    """
+    first, (as_of, price) = prices.closes[0][0], prices.closes[-1]
+    if (as_of - first).days > NEW_LISTING_DAYS:
+        raise DataError(
+            f"{filer.ticker}: no 10-K facts in SEC companyfacts for {filer.name} (CIK {filer.cik}), but closes since "
+            f"{first}. After a holding-company change, the annual history is under the old CIK. v1 does not join them."
+        )
+    if (n := len(prices.bars)) < ATR_DAYS:
+        raise DataError(
+            f"{filer.ticker}: a new listing. It has {n} of the {ATR_DAYS} daily bars that its stop needs. "
+            f"Run it again when it has {ATR_DAYS}."
+        )
+    if filer.currency not in (None, prices.currency):
+        raise DataError(
+            f"{filer.ticker}: 10-Q currency {filer.currency}, price currency {prices.currency}. "
+            "v1 analyzes only filers that report in the price currency."
+        )
+    q = filer.quarter
+
+    def millions(concept: Concept) -> float | None:
+        f = q.get(concept)
+        return f.value / MILLION if f else None
+
+    shares = millions(Concept.DILUTED_SHARES)
+    if shares is not None:
+        shares *= math.prod(r for day, r in prices.splits if day > q[Concept.DILUTED_SHARES].filed)
+
+    flags = [
+        (
+            f"new listing: SEC companyfacts has no 10-K facts yet, and the first close is {first}. No method fits "
+            "without 10-K history, so the stock is outside_method until the first 10-K."
+        )
+    ]
+    if q:
+        end = next(iter(q.values())).end
+        flags.append(
+            f"shares, debt, and cash come from the 10-Q for the quarter that ends {end}: debt without finance "
+            "leases, cash without long-term securities"
+        )
+        flags += [f"{c} has no value in that 10-Q" for c in QUARTER_CONCEPTS if c not in q]
+    else:
+        flags.append("no 10-Q value for shares, debt, or cash yet: they are unknown")
+    filings = {f.url: f for f in q.values()}
+    sources = [
+        Source(
+            claim=f"SEC EDGAR companyfacts for {filer.name} (CIK {filer.cik})", url=filer.url, accessed=filer.accessed
+        ),
+        *(
+            Source(
+                claim=f"10-Q values: {f.form} filed {f.filed}, read through companyfacts",
+                url=url,
+                accessed=filer.accessed,
+            )
+            for url, f in sorted(filings.items())
+        ),
+        _close_source(prices),
+    ]
+    return Fundamentals(
+        ticker=filer.ticker,
+        as_of=as_of,
+        price=price,
+        currency=prices.currency,
+        shares=shares,
+        debt=millions(Concept.TOTAL_DEBT),
+        cash=millions(Concept.CASH),
+        sources=sources,
+        flags=flags,
+    )
+
+
+def _close_source(prices: PriceHistory) -> Source:
+    as_of, price = prices.closes[-1]
+    return Source(
+        claim=f"Yahoo Finance close of {prices.symbol}, split-adjusted: {price} {prices.currency}, {as_of}",
+        url=prices.url,
+        accessed=prices.accessed,
     )
 
 

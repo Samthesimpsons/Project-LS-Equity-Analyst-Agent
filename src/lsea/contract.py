@@ -195,6 +195,7 @@ class AnalystInputs(Strict):
 class Fundamentals(Strict):
     """Company data for one stock. Amounts are in millions of the currency. Shares are in millions.
 
+    shares, debt, cash: None when no filing gives them (a new listing without a 10-Q).
     eps_growth: the yearly growth of diluted EPS over the last 5 fiscal years. It is history, not a forecast.
     margin_history: net income / revenue for each of the last 10 fiscal years. flags: data-quality notes.
     """
@@ -203,9 +204,9 @@ class Fundamentals(Strict):
     as_of: date
     price: float = Field(gt=0)
     currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
-    shares: float = Field(gt=0)
-    debt: float = Field(ge=0)
-    cash: float = Field(ge=0)
+    shares: float | None = Field(gt=0)
+    debt: float | None = Field(ge=0)
+    cash: float | None = Field(ge=0)
     fcf: float | None = None
     ocf: float | None = None
     net_income: float | None = None

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lsea.contract import BusinessType
-from lsea.data.edgar import Concept, Fact, FinancialHistory, Industry, parse_companyfacts
+from lsea.data.edgar import Concept, Fact, FinancialHistory, Industry, NewFiler, parse_companyfacts
 from lsea.quality import (
     FlagName,
     GateName,
@@ -16,6 +16,7 @@ from lsea.quality import (
     RankName,
     Status,
     assess,
+    assess_new_filer,
     debt_gates,
     earnings_flags,
     quality_ranks,
@@ -447,6 +448,27 @@ def test_temporary_capex_needs_consistent_ocf():
     ocf = rising((2018, 2020, 2022), start=300)
     company = history(ocf=ocf, capex=flat(100) | {2021: 130, LATEST: 200})
     assert suggest(company) is BusinessType.CONSISTENT_EARNINGS
+
+
+def test_a_new_filer_has_unknown_gates_ranks_and_flags_and_is_outside_the_method():
+    """SPCX and ANT on 2026-12-04: listed in 2026, with no 10-K yet."""
+    filer = NewFiler(
+        ticker="TEST",
+        cik=1,
+        name="Test Co",
+        currency=None,
+        url="https://data.sec.gov/test",
+        accessed=date(2026, 12, 4),
+        quarter={},
+    )
+    report = assess_new_filer(filer, OTHER)
+    assert (report.ticker, report.name, report.fy) == ("TEST", "Test Co", None)
+    assert set(report.gates) == set(GateName) and {g.status for g in report.gates.values()} == {Status.UNKNOWN}
+    assert set(report.ranks) == set(RankName) and {r.level for r in report.ranks.values()} == {Level.UNKNOWN}
+    assert set(report.flags) == set(FlagName) and {f.raised for f in report.flags.values()} == {None}
+    assert report.suggestion.business_type is BusinessType.OUTSIDE_METHOD
+    assert report.suggestion.reasons[0].startswith("No 10-K facts in SEC companyfacts yet")
+    assert [s.url for s in report.sources] == ["https://data.sec.gov/test", OTHER.url]
 
 
 def test_an_ocf_loss_year_makes_a_company_cyclical():
