@@ -8,10 +8,11 @@ from pathlib import Path
 
 from lsea.analysis import analyze
 from lsea.contract import AnalystInputs, Fundamentals
-from lsea.data.edgar import parse_companyfacts
-from lsea.data.prices import Bar
+from lsea.data.edgar import NewFiler, parse_companyfacts
+from lsea.data.fundamentals import new_listing_fundamentals
+from lsea.data.prices import Bar, PriceHistory
 from lsea.levels import plan_levels
-from lsea.quality import assess
+from lsea.quality import assess, assess_new_filer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 TODAY = date(2026, 11, 29)
@@ -27,6 +28,7 @@ class Mock:
 
     cost: set for a holding, None for an added stock. inputs, fund: changes to the Mastercard files.
     refused: the error of `lsea fundamentals`. The stock is then not analyzed.
+    listed: a new listing without 10-K or 10-Q facts. Its files come from the new-listing code, not from Mastercard.
     """
 
     ticker: str
@@ -37,6 +39,7 @@ class Mock:
     fund: dict = field(default_factory=dict)
     verdict: str = "thesis_at_risk"
     refused: str = ""
+    listed: bool = False
 
 
 OUTSIDE = {
@@ -76,10 +79,10 @@ CURRENT = [
     Mock("ADDN", "Mock New Idea Corp", BASE[:-1] + [ADD_CLOSE]),
     Mock(
         "NEWF",
-        "",
-        refused="NEWF: no 10-K facts in SEC companyfacts for Mock Spin-Off Corp (CIK 0000000000). "
-        "A new filer, for example after a spin-off or a holding-company change, has no annual "
-        "history yet.",
+        "Mock New Listing Corp",
+        [520.0, 560.0, 540.0],
+        inputs=OUTSIDE | {"method_reason": "Mock. A new listing without a 10-K, so no method fits.", "moat": "none"},
+        listed=True,
     ),
 ]
 PREVIOUS = [
@@ -142,9 +145,32 @@ def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
             (folder / "refused.txt").write_text(m.refused)
             continue
         f = fund.model_copy(update={"ticker": m.ticker, "price": close} | m.fund)
+        q = quality.model_copy(update={"ticker": m.ticker, "name": m.name})
+        if m.listed:
+            filer = NewFiler(
+                ticker=m.ticker,
+                cik=0,
+                name=m.name,
+                currency=None,
+                url="https://data.sec.gov/test",
+                accessed=day,
+                quarter={},
+            )
+            prices = PriceHistory(
+                symbol=m.ticker,
+                currency="USD",
+                url="https://finance.yahoo.com/test",
+                accessed=day,
+                closes=[(x.day, x.close) for x in b],
+                splits=[],
+                bars=b,
+            )
+            f, q = new_listing_fundamentals(filer, prices), assess_new_filer(filer)
         inputs = AnalystInputs.model_validate(base_inputs | {"ticker": m.ticker} | m.inputs)
         analysis = analyze(f, inputs)
-        levels = plan_levels(m.ticker, b, b[-1].day, analysis=analysis, history=history, cost=m.cost)
+        levels = plan_levels(
+            m.ticker, b, b[-1].day, analysis=analysis, history=None if m.listed else history, cost=m.cost
+        )
         bear = {
             "ticker": m.ticker,
             "as_of": day.isoformat(),
@@ -157,9 +183,7 @@ def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
             ],
         }
         (folder / "fundamentals.json").write_text(f.model_dump_json())
-        (folder / "quality.json").write_text(
-            quality.model_copy(update={"ticker": m.ticker, "name": m.name}).model_dump_json()
-        )
+        (folder / "quality.json").write_text(q.model_dump_json())
         (folder / "inputs.json").write_text(inputs.model_dump_json())
         (folder / "analysis.json").write_text(analysis.model_dump_json())
         (folder / "levels.json").write_text(levels.model_dump_json())

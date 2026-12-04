@@ -60,9 +60,12 @@ def test_the_mock_run_shows_each_action(tmp_path):
         "NOPE": "NOT ANALYZED",
         "ADDN": "ADD",
         "WAIT": "WAIT",
-        "NEWF": "NOT ANALYZED",
+        "NEWF": "STOP-MANAGED",
     }
     assert set(labels.values()) == set(ACTION_ORDER)
+    new = next(c for c in cards if c.ticker == "NEWF")
+    assert new.fundamentals and new.fundamentals.flags[0].startswith("new listing")
+    assert new.quality and new.quality.fy is None and new.problem == ""
 
 
 def test_the_default_render_is_the_mock_run_with_what_changed():
