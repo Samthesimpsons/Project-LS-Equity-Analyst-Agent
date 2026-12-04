@@ -28,6 +28,7 @@ Source: `worklog/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inpu
 
 - `quality.json` → `suggestion` gives a data-based suggestion with reasons. It is advice, not a decision. If you choose a different type, say why in `method_reason`.
 - PEG is never primary. It is a quick check only.
+- **New listing** (plan decision 18): the first `fundamentals.json` flag starts with "new listing". No method fits without 10-K history, so use `outside_method`. Read the prospectus (S-1 and 424B4) and each 10-Q, and cite them in `sources`. In `variant_view`, name the first 10-K as the event that can bring the stock into a method (§6).
 - Read `fundamentals.json` → `flags`. A flag can block a method (for example, CapEx is missing for recent years). Then choose another method or `outside_method`, and name the flag in `method_reason`.
 - **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then mean P/E does not fit.
 - **A mean multiple needs a stable history** (`part-2-notes.md:90`). `analysis.json` → `notes` (and the note of a secondary value) says when the mean multiple of the last 5 years is 1.3 times or more the mean of the 5 years before. Then the base value assumes that the higher multiple lasts. Say in `method_reason` why it lasts, or lower the moat and the confidence of the thesis. The bear analyst checks this point.

@@ -17,7 +17,7 @@ The portfolio is long-only. The `lsea` engine computes every number. The agents 
    - `uv run lsea fundamentals T > F/fundamentals.json`
    - `uv run lsea quality T > F/quality.json`
 
-   If `lsea fundamentals` fails, stop. Tell the user the reason. For example, v1 does not analyze a 20-F filer, an ETF, or a non-US stock.
+   If `lsea fundamentals` fails, stop. Tell the user the reason. For example, v1 does not analyze a 20-F filer, an ETF, a non-US stock, or a new listing with fewer than 14 daily bars.
 3. **Analyst.** Start the `equity-analyst` agent with this prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` With `--rate`, add `Discount rate: <rate as a decimal> (set by the user).` Wait for it.
 4. **Check.** Run `uv run lsea validate inputs F/inputs.json` and make sure that `F/analysis.json` exists. If either fails, send the error to the analyst once. If it fails again, stop and report.
 5. **Levels.** Run `uv run lsea levels T --analysis F/analysis.json > F/levels.json`. Add `--cost PRICE` when the user gave a cost.
