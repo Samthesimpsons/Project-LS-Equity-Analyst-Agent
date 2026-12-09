@@ -316,10 +316,15 @@ def test_the_page_and_an_open_card_fit_a_phone_screen(browser, report):
     assert errors == []
 
 
-def test_the_method_section_opens_only_on_a_click(page):
+def test_the_method_button_opens_the_method_and_escape_the_close_button_or_a_click_outside_close_it(page):
     text = page.get_by_text("This buffer is the margin of safety.")
     expect(text).to_be_hidden()
-    page.click("details.method summary")
-    expect(text).to_be_visible()
-    page.click("details.method summary")
-    expect(text).to_be_hidden()
+    for close in (
+        lambda: page.keyboard.press("Escape"),
+        lambda: page.click("#method [aria-label=Close]"),
+        lambda: page.mouse.click(5, 5),
+    ):
+        page.click("#method-btn")
+        expect(text).to_be_in_viewport()
+        close()
+        expect(text).to_be_hidden()

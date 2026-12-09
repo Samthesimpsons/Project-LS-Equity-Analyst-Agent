@@ -413,6 +413,7 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
     added = [r for r in rows if r[0].role == "added"]
     parts = [
         _top(run),
+        _method(),
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
         _grid("Holdings", holdings, "US stocks that you own in your IBKR account.")
@@ -422,7 +423,6 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
     if added:
         parts.append(_grid("Watchlist", added, "Stocks that you named for this review. You do not own them."))
     parts += [
-        _method(),
         "</main>",
         '<div id="scrim"></div><section id="details" aria-label="Stock details">',
         *(_card(c, label, reason) for c, label, reason in rows),
@@ -438,15 +438,18 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
 
 
 def _top(run: Path) -> str:
-    """The title and the review date. A full review gets the holdings, the research, and the prices on that day.
+    """The title, the review date, and 2 buttons: the method panel and the theme.
 
+    A full review gets the holdings, the research, and the prices on that day.
     The grid titles and the toolbar show the stock counts.
     """
     return (
         '<header class="top"><div class="wrap top-in">'
-        f'<h1>{TITLE} <span class="when">Review date {e(run.name)}</span></h1>'
+        f'<h1>{TITLE} <span class="when">Review date {e(run.name)}</span></h1><span class="top-r">'
+        '<button id="method-btn" class="icon-btn" type="button" popovertarget="method" '
+        'aria-label="Method and assumptions" title="Method and assumptions">!</button>'
         '<button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
-        "</div></header>"
+        "</span></div></header>"
     )
 
 
@@ -769,16 +772,21 @@ METHOD = [
 
 
 def _method() -> str:
-    """How the report works, in plain words. It stays closed until the reader opens it."""
+    """How the report works, in plain words. A popover: the ! button in the header opens it.
+
+    The browser closes it on Escape or on a click outside it, also without JS.
+    """
     blocks = "".join(
         f"<section><h3>{e(title)}</h3><ul>{''.join(f'<li>{e(x)}</li>' for x in items)}</ul></section>"
         for title, items in METHOD
     )
     return (
-        '<details class="panel method"><summary><h2>Method and assumptions</h2>'
-        '<span class="small">How the report gets its numbers and actions</span></summary>'
-        f'<div class="method-grid">{blocks}</div>'
-        "</details>"
+        '<div id="method" popover role="dialog" aria-labelledby="method-h">'
+        '<div class="method-head"><h2 id="method-h">Method and assumptions</h2>'
+        '<button type="button" class="icon-btn" popovertarget="method" popovertargetaction="hide" '
+        'aria-label="Close" title="Close (Esc)">✕</button></div>'
+        '<p class="small">How the report gets its numbers and actions.</p>'
+        f'<div class="method-grid">{blocks}</div></div>'
     )
 
 
@@ -811,7 +819,7 @@ p{margin:6px 0}ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
 .top-in{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:14px;padding-bottom:14px}
 .when{margin-left:10px;font:400 13px var(--mono);color:var(--ink2);white-space:nowrap}.meta{margin:4px 0 0;color:var(--ink2);font-size:13px}
 .icon-btn{flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
-color:var(--ink);font-size:15px;cursor:pointer}
+color:var(--ink);font-size:15px;cursor:pointer}.top-r{display:flex;gap:8px}#method-btn{font-weight:700}
 .toolbar{position:sticky;top:0;z-index:10;background:var(--page);border-bottom:1px solid var(--line)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:10px;padding-bottom:10px}
 .search,select{font:13px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);
@@ -859,9 +867,13 @@ table.lv tr.iv th,table.lv tr.iv td:last-child{color:var(--accent)}
 table.lv tr.add th,table.lv tr.add td:last-child{color:var(--good)}
 table.lv tr.exit th,table.lv tr.exit td:last-child{color:var(--critical)}
 .card>table.lv{width:min(420px,calc(100% - 40px))}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:0 0 20px}
-.method summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px}.method summary::-webkit-details-marker{display:none}.method summary::before{content:"▸";color:var(--ink2)}.method[open] summary::before{content:"▾"}.method summary h2{margin:0}
-.method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;margin-top:8px}.method h3{font-size:14px;margin:12px 0 4px}.method ul{font-size:13px;margin:0}
+#method{width:min(960px,calc(100% - 32px));max-height:calc(100% - 64px);margin:auto;padding:16px 22px 22px;
+overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+box-shadow:0 8px 30px rgba(0,0,0,.25)}
+#method::backdrop{background:rgba(13,17,23,.4)}
+.method-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.method-head h2{margin:0}
+.method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;margin-top:4px}
+#method h3{font-size:14px;margin:12px 0 4px}#method ul{font-size:13px;margin:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 0 24px;margin:16px 0}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;
 border-bottom:1px solid var(--line);background:var(--surface)}

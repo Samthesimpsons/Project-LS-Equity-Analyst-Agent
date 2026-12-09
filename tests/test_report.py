@@ -171,13 +171,14 @@ def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
     assert "<p><b>Engine note:</b> The mean P/E &lt;expanded&gt;.</p>" in render(run, snap, cards)
 
 
-def test_the_header_is_only_the_title_and_the_review_date(tmp_path):
+def test_the_header_is_only_the_title_the_review_date_and_2_buttons(tmp_path):
     run = make_run(tmp_path)
     page = render(run, *load_run(run))
     top = page[page.index('<header class="top">') : page.index("</header>")]
     assert '<h1>Stock review <span class="when">Review date 2026-11-29</span></h1>' in top
     assert "<table" not in top and "<p" not in top
-    method = page[page.index('<details class="panel method">') :]
+    assert re.findall(r'<button id="([\w-]+)"', top) == ["method-btn", "theme"]
+    method = page[page.index('<div id="method" popover') :]
     assert "ETFs and non-US stocks do not." in method
     assert "never trades" not in page
 
@@ -549,11 +550,12 @@ def test_a_folder_outside_runs_data_is_not_a_run_folder(tmp_path):
         runs_root(tmp_path / "2026-12-03")
 
 
-def test_the_method_section_is_closed_and_uses_the_engine_values(tmp_path):
+def test_the_method_section_is_a_popover_of_the_header_button_and_uses_the_engine_values(tmp_path):
     run = make_run(tmp_path)
     page = render(run, *load_run(run))
-    method = page[page.index('<details class="panel method">') : page.index("</details>")]
-    assert "<summary><h2>Method and assumptions</h2>" in method
+    assert '<button id="method-btn" class="icon-btn" type="button" popovertarget="method" ' in page
+    method = page[page.index('<div id="method" popover') : page.index('<div class="toolbar')]
+    assert '<h2 id="method-h">Method and assumptions</h2>' in method and 'popovertargetaction="hide"' in method
     assert f"{MOS_WIDE:.0%} below it for a company with a strong, lasting edge" in method
     assert f"The price is {REVIEW_DRAWDOWN:.0%} below your cost" in method
     assert "decision support" not in page
