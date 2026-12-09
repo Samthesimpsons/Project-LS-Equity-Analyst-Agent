@@ -366,7 +366,7 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
     holdings = [r for r in rows if r[0].role != "added"]
     added = [r for r in rows if r[0].role == "added"]
     parts = [
-        _top(run, snap, len(holdings), len(added)),
+        _top(run),
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
         LEGEND,
@@ -390,21 +390,15 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
     )
 
 
-def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int) -> str:
-    """The run facts. A full review gets the IBKR holdings, the research, and the prices on one day: the review date."""
-    facts = {"Review date": e(run.name)}
-    if snap:
-        facts["US stocks held"] = str(holdings)
-    else:
-        facts["Stocks"] = str(holdings)
-    if added:
-        facts["Watchlist"] = str(added)
+def _top(run: Path) -> str:
+    """The title and the review date. A full review gets the holdings, the research, and the prices on that day.
+
+    The grid titles and the toolbar show the stock counts.
+    """
     return (
-        '<header class="top"><div class="wrap top-in"><div>'
-        f'<p class="crumb">runs/{e(report_path(run).relative_to(runs_root(run)).as_posix())}</p><h1>{TITLE}</h1>'
-        + table(list(facts), [list(facts.values())], "facts")
-        + '<p class="meta">ETFs and non-US stocks are not analyzed.</p>'
-        '</div><button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
+        '<header class="top"><div class="wrap top-in">'
+        f'<h1>{TITLE} <span class="when">Review date {e(run.name)}</span></h1>'
+        '<button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
         "</div></header>"
     )
 
@@ -684,6 +678,7 @@ METHOD = [
             "Company financials: the latest yearly report (10-K) that the company files with the SEC.",
             "Prices: the daily closing prices from Yahoo Finance.",
             "Your holdings and your average cost: your IBKR account. The workflow only reads it.",
+            "Only US stocks get an analysis. ETFs and non-US stocks do not.",
         ],
     ),
     (
@@ -789,10 +784,8 @@ h3{font-size:15px;font-weight:600;margin:18px 0 6px}h4{font-size:13px;font-weigh
 p{margin:6px 0}ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
 .muted,.small{color:var(--ink2)}.small{font-size:12px}.warn{color:var(--down)}
 .top{background:var(--surface);border-bottom:1px solid var(--line)}
-.top-in{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-top:18px;padding-bottom:14px}
-.crumb{margin:0 0 4px;font:12px var(--mono);color:var(--ink2)}.meta{margin:4px 0 0;color:var(--ink2);font-size:13px}
-.top-in>div{min-width:0}.top .scroll{display:inline-block;max-width:100%;margin:10px 0 0}
-.scroll table.facts{min-width:0}table.facts th,table.facts td{white-space:nowrap}table.facts td{font:13px var(--mono)}
+.top-in{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:14px;padding-bottom:14px}
+.when{margin-left:10px;font:400 13px var(--mono);color:var(--ink2);white-space:nowrap}.meta{margin:4px 0 0;color:var(--ink2);font-size:13px}
 .icon-btn{flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
 color:var(--ink);font-size:15px;cursor:pointer}
 .toolbar{position:sticky;top:0;z-index:10;background:var(--page);border-bottom:1px solid var(--line)}
@@ -884,7 +877,7 @@ html.js body.detail-open{overflow:hidden}
 html.js #details .card{display:none;margin:0;border:0;border-radius:0}html.js #details .card.open{display:block}
 html.js .card-head{position:sticky;top:0;z-index:2}
 html:not(.js) .toolbar,html:not(.js) .nav,html:not(.js) .tabs{display:none}
-@media (max-width:640px){h1{font-size:19px}.top-in{padding-top:14px}.shown{margin-left:0}.toolbar{position:static}
+@media (max-width:640px){h1{font-size:19px}.shown{margin-left:0}.toolbar{position:static}
 .card-head{padding:12px 14px;flex-wrap:wrap}.card-head .name{display:none}
 .card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.legend,.pane{margin-left:14px;margin-right:14px}.tabs{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

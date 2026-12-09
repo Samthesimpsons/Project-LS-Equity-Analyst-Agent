@@ -167,14 +167,14 @@ def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
     assert "<p><b>Engine note:</b> The mean P/E &lt;expanded&gt;.</p>" in render(run, snap, cards)
 
 
-def test_the_run_facts_are_a_table_at_the_top(tmp_path):
+def test_the_header_is_only_the_title_and_the_review_date(tmp_path):
     run = make_run(tmp_path)
     page = render(run, *load_run(run))
     top = page[page.index('<header class="top">') : page.index("</header>")]
-    assert "<thead><tr><th>Review date</th><th>US stocks held</th></tr></thead>" in top
-    assert "<tbody><tr><td>2026-11-29</td><td>3</td></tr></tbody>" in top
-    assert "Watchlist" not in top
-    assert '<p class="meta">ETFs and non-US stocks are not analyzed.</p>' in top
+    assert '<h1>Stock review <span class="when">Review date 2026-11-29</span></h1>' in top
+    assert "<table" not in top and "<p" not in top
+    method = page[page.index('<details class="panel method">') :]
+    assert "ETFs and non-US stocks do not." in method
     assert "never trades" not in page
 
 
