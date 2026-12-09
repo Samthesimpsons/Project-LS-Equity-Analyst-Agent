@@ -362,7 +362,10 @@ def test_a_card_with_an_unmatched_number_shows_a_warning(tmp_path):
     run = make_run(tmp_path, MA_INPUTS | {"variant_view": "Management guides 18% growth."})
     _, cards = load_run(run)
     assert [f.text for f in cards[0].unmatched] == ["18%"]
-    assert "1 of" in render(run, None, cards) and "have no source" in render(run, None, cards)
+    page = render(run, None, cards)
+    assert "1 of" in page and "have no source" in page
+    tile = page.split('<a href="#MA" class="tile"')[1].split("</a>")[0]
+    assert "source" not in tile
 
 
 @pytest.mark.parametrize(
@@ -464,7 +467,9 @@ def test_a_stop_managed_card_shows_the_stop_and_the_target_and_no_iv(tmp_path):
     assert [m.kind for m in ruler_marks(cards[0])] == ["stop", "target", "price"]
     page = render(run, None, cards)
     tile = page.split('<a href="#MA" class="tile"')[1].split("</a>")[0]
-    assert "Stop 498.10, target 725.35." in tile and "<dl" not in tile and "Price ÷ IV" not in tile
+    card = page.split('<section class="card" id="MA">')[1]
+    assert 'class="reason"' not in tile and "<dl" not in tile and "Price ÷ IV" not in tile
+    assert '<p class="reason">Stop 498.10, target 725.35.' in card
     assert "<b>Stop-managed:</b>" in page and 'data-tip="IV range' not in page
 
 

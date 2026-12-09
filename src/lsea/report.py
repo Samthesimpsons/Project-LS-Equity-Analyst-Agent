@@ -431,7 +431,7 @@ def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
 
 
 def _grid(title: str, rows: list[tuple[Card, str, str]], note: str = "") -> str:
-    tiles = "".join(_tile(c, label, reason) for c, label, reason in rows)
+    tiles = "".join(_tile(c, label) for c, label, _ in rows)
     return (
         f'<section class="group"><h2>{e(title)} <span class="count">{len(rows)}</span></h2>'
         + (f'<p class="small">{e(note)}</p>' if note else "")
@@ -439,7 +439,8 @@ def _grid(title: str, rows: list[tuple[Card, str, str]], note: str = "") -> str:
     )
 
 
-def _tile(c: Card, label: str, reason: str) -> str:
+def _tile(c: Card, label: str) -> str:
+    """A quick view: the action, the price, and the value ruler. The card has the reason and the details."""
     lv, q, inp = c.levels, c.quality, c.inputs
     method = inp.primary_method.value if inp and inp.primary_method else ""
     search = " ".join([c.ticker, q.name if q else "", inp.business_type.value if inp else "", method]).lower()
@@ -447,16 +448,13 @@ def _tile(c: Card, label: str, reason: str) -> str:
     if lv and c.cost:
         gain = lv.close / c.cost - 1
         price += f'<span class="pl {"up" if gain >= 0 else "down"}">{pct(gain, sign=True)} vs cost</span>'
-    n = len(c.unmatched)
-    flag = f'<p class="flag">{n} {"number" if n == 1 else "numbers"} without a source</p>' if n else ""
     return (
         f'<a href="#{e(c.ticker)}" class="tile" data-ticker="{e(c.ticker)}" data-role="{e(c.role)}" '
         f'data-action="{e(label)}" data-order="{ACTION_ORDER.index(label)}" '
         f'data-search="{e(search)}">'
         f'<span class="tile-head"><span class="tk">{e(c.ticker)}</span><span class="role">{ROLE_NAMES[c.role]}</span>'
         f'{badge(label)}</span><span class="name">{e(q.name) if q else "&nbsp;"}</span>'
-        f'<span class="price">{price}</span>{_ruler(c)}'
-        f'<span class="reason">{e(reason)}</span>{flag}</a>'
+        f'<span class="price">{price}</span>{_ruler(c)}</a>'
     )
 
 
@@ -806,8 +804,6 @@ border-radius:8px;padding:14px;color:inherit;text-decoration:none;transition:bor
 .name{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .price{display:flex;align-items:baseline;gap:8px}.px{font:600 20px var(--mono);font-variant-numeric:tabular-nums}
 .pl{font:12px var(--mono)}.pl.up{color:var(--up)}.pl.down{color:var(--down)}
-.tile .reason{font-size:13px;color:var(--ink);padding-top:8px;border-top:1px solid var(--hair);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
-overflow:hidden}.flag{margin:0;font-size:12px;color:var(--down)}
 .ruler{position:relative;height:46px;margin:2px 0}
 .ruler::before{content:"";position:absolute;left:0;right:0;top:21px;height:2px;border-radius:1px;background:var(--hair)}
 .m{position:absolute;top:19px;height:6px}.m::after{content:"";position:absolute;inset:-8px -5px}
@@ -874,6 +870,15 @@ JS = r"""
   const cards = new Map($$('#details .card').map((c) => [c.id, c]));
   const state = { action: '', role: '', q: '', sort: 'action' };
   let open = null;
+
+  // A focused tile above the view scrolls to the top edge. Keep it below the sticky toolbar, which can wrap.
+  const bar = $('.toolbar');
+  function padTop() {
+    const sticky = getComputedStyle(bar).position === 'sticky';
+    root.style.scrollPaddingTop = sticky ? `${bar.offsetHeight + 12}px` : '';
+  }
+  padTop();
+  window.addEventListener('resize', padTop);
 
   $('#theme').addEventListener('click', () => {
     const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
