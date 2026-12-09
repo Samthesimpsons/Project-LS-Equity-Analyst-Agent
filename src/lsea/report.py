@@ -485,21 +485,16 @@ def _grid(title: str, rows: list[tuple[Card, str, str]], note: str = "") -> str:
 
 
 def _tile(c: Card, label: str) -> str:
-    """A quick view: the action, the price, and the value ruler. The card has the reason and the details."""
-    lv, q, inp = c.levels, c.quality, c.inputs
+    """A quick view: the action and the value ruler. The card has the reason, the cost, and the details."""
+    q, inp = c.quality, c.inputs
     method = inp.primary_method.value if inp and inp.primary_method else ""
     search = " ".join([c.ticker, q.name if q else "", inp.business_type.value if inp else "", method]).lower()
-    price = f'<span class="px">{money(lv.close) if lv else "—"}</span>'
-    if lv and c.cost:
-        gain = lv.close / c.cost - 1
-        price += f'<span class="pl {"up" if gain >= 0 else "down"}">{pct(gain, sign=True)} vs cost</span>'
     return (
         f'<a href="#{e(c.ticker)}" class="tile" data-ticker="{e(c.ticker)}" data-role="{e(c.role)}" '
         f'data-action="{e(label)}" data-order="{ACTION_ORDER.index(label)}" '
         f'data-search="{e(search)}">'
-        f'<span class="tile-head"><span class="tk">{e(c.ticker)}</span><span class="role">{ROLE_NAMES[c.role]}</span>'
-        f'{badge(label)}</span><span class="name">{e(q.name) if q else "&nbsp;"}</span>'
-        f'<span class="price">{price}</span>{_ruler(c)}{_levels(c)}</a>'
+        f'<span class="tile-head"><span class="tk">{e(c.ticker)}</span>'
+        f'<span class="name">{e(q.name) if q else ""}</span>{badge(label)}</span>{_ruler(c)}{_levels(c)}</a>'
     )
 
 
@@ -836,12 +831,10 @@ padding:1px 7px;margin-left:4px;letter-spacing:0;text-transform:none}
 border-radius:8px;padding:14px;color:inherit;text-decoration:none;transition:border-color .12s,box-shadow .12s}
 .tile:hover{border-color:var(--accent);box-shadow:0 1px 0 var(--accent);text-decoration:none}
 .tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.tile-head{display:flex;align-items:center;gap:8px}.tile-head .badge{margin-left:auto}
+.tile-head{display:flex;align-items:baseline;gap:8px}.tile-head .name{flex:1;min-width:0}
 .tk{font:600 15px var(--mono);letter-spacing:.01em}
 .role{font:11px var(--mono);color:var(--ink2);border:1px solid var(--line);border-radius:4px;padding:0 5px}
 .name{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.price{display:flex;align-items:baseline;gap:8px}.px{font:600 20px var(--mono);font-variant-numeric:tabular-nums}
-.pl{font:12px var(--mono)}.pl.up{color:var(--up)}.pl.down{color:var(--down)}
 .ruler{--y:0px;position:relative;height:calc(52px + var(--y));margin:6px 0 0}.ruler.has-iv{--y:15px}
 .ruler::before{content:"";position:absolute;left:0;right:0;top:calc(22px + var(--y));height:4px;border-radius:2px;
 background:var(--hair)}

@@ -144,7 +144,7 @@ def test_stock_folders_that_are_not_holdings_are_added_stocks(tmp_path):
         in page
     )
     assert page.count('data-role="added"') == 2 and page.count('class="tile"') == 5
-    assert page.count('<span class="role">watchlist</span>') == 4  # 2 tiles and 2 cards
+    assert page.count('<span class="role">watchlist</span>') == 2  # the 2 cards; a tile shows no role
     assert action(cards[4]) == ("NOT ANALYZED", "Not analyzed: NOPE: not in the SEC ticker list")
 
 
