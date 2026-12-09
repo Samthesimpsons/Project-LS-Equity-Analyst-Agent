@@ -83,7 +83,7 @@ runs/                              each review writes <date>
 └── journal/<date>.csv             one row per stock, for a later test of the levels
 ```
 
-The report has one tile per stock with a value ruler, and a detail view with the tabs Value, Exit, Add, Thesis, Red team, and Data. The "what changed" section reads the data folders, so keep at least the newest one.
+The report has one tile per stock with a value ruler, and a detail view with the tabs Value, Exit, Add, Thesis, Red team, and Data. The stop check and the moat-downgrade exit read the last review, so keep at least the newest data folder.
 
 ### Actions
 

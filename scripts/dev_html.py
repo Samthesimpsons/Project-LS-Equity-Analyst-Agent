@@ -39,7 +39,7 @@ def render(run: Path | None) -> str:
             previous = previous_run(run)
         old = report.load_run(previous)[1] if previous else None
         snap, cards = report.load_run(run, previous=old)
-        return report.render(run, snap, cards, report.changes(cards, old) if old is not None else None)
+        return report.render(run, snap, cards)
 
 
 def version(run: Path | None) -> str:

@@ -92,7 +92,6 @@ PREVIOUS = [
     Mock("MOAT", "Mock Moat Loss Inc.", cost=530.0),
     Mock("ADDZ", "Mock Add Zone Corp", cost=480.0),
     Mock("TRDE", "Mock Outside Method Ltd.", cost=400.0, inputs=OUTSIDE),
-    Mock("GONE", "Mock Sold Corp", cost=100.0),
 ]
 
 

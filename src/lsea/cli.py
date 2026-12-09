@@ -49,7 +49,9 @@ def main(argv: list[str] | None = None) -> int:
         "report", help="Write the report of a run folder to runs/report/ and update the journal (plan P8)."
     )
     rp.add_argument("run", type=Path, help="A run folder, for example runs/data/2026-11-29.")
-    rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
+    rp.add_argument(
+        "--previous", type=Path, help="The last run folder, for the stop check and the moat-downgrade exit."
+    )
     rs = sub.add_parser("resolve", help="Find the ticker for each ticker or company name (SEC ticker list, JSON).")
     rs.add_argument("queries", nargs="+", help='Tickers or company names, for example INTU "Allstate".')
     pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
@@ -87,13 +89,9 @@ def main(argv: list[str] | None = None) -> int:
             if unmatched:
                 return 1
         elif args.command == "report":
-            run, previous = args.run, args.previous
-            cards, diff = write_report(run, previous)
-            print(f"OK: {report_path(run)}: {len(cards)} stock cards; journal {journal_path(run)}")
+            cards = write_report(args.run, args.previous)
+            print(f"OK: {report_path(args.run)}: {len(cards)} stock cards; journal {journal_path(args.run)}")
             print(summary_text(cards))
-            if diff is not None:
-                print("WHAT CHANGED SINCE " + previous.name)
-                print("\n".join(diff) or "No change.")
         elif args.command == "resolve":
             rows = ticker_rows()
             print(json.dumps([resolve(q, rows) for q in args.queries], indent=2))

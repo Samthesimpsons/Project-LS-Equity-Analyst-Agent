@@ -11,7 +11,6 @@ from lsea.quality import QualityReport, assess, assess_new_filer
 from lsea.report import (
     DATA,
     Card,
-    changes,
     load_run,
     render,
     report_path,
@@ -47,16 +46,18 @@ def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, 
     )
 
 
-def write_report(run: Path, previous: Path | None) -> tuple[list[Card], list[str] | None]:
-    """Write the report and the journal of a run. Return the cards and the changes."""
+def write_report(run: Path, previous: Path | None) -> list[Card]:
+    """Write the report and the journal of a run. Return the cards.
+
+    previous: the last run folder. The stop check and the moat-downgrade exit compare with it (plan decision 12).
+    """
     old = load_run(previous)[1] if previous else None
     snap, cards = load_run(run, previous=old)
-    diff = changes(cards, old) if old is not None else None
     path = report_path(run)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render(run, snap, cards, diff))
+    path.write_text(render(run, snap, cards))
     write_journal(run, cards)
-    return cards, diff
+    return cards
 
 
 def previous_run(run: Path) -> Path | None:

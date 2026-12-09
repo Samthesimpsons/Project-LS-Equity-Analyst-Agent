@@ -17,7 +17,7 @@ from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import Status, assess
-from lsea.report import Card, action, changes, load_run, money, render, ruler_marks, runs_root, write_journal
+from lsea.report import Card, action, load_run, money, render, ruler_marks, runs_root, write_journal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
@@ -409,7 +409,6 @@ def test_a_moat_downgrade_since_the_last_run_is_a_thesis_exit(tmp_path):
     _, cards = load_run(make_run(tmp_path / "new", MA_INPUTS | {"moat": "narrow"}), previous=old)
     label, reason = action(cards[0])
     assert label == "EXIT" and "moat_downgrade" in reason
-    assert any("moat wide → narrow" in c for c in changes(cards, old))
     _, upgraded = load_run(make_run(tmp_path / "up"), previous=cards)
     assert "moat_downgrade" not in action(upgraded[0])[1]
 
@@ -433,35 +432,10 @@ def test_a_close_below_the_last_trade_stop_is_a_review_note_not_a_sell(tmp_path)
     assert "The deep dive in this run is the review" in reason
 
 
-def test_changes_list_new_and_gone_stocks_iv_and_verdict(tmp_path):
-    _, old = load_run(make_run(tmp_path / "old"))
-    new = make_run(tmp_path / "new", MA_INPUTS | {"base": MA_INPUTS["base"] | {"stage2": 0.10}})
-    (new / "MA" / "bear.json").write_text(json.dumps(bear() | {"verdict": "thesis_holds"}))
-    snap = json.loads((new / "holdings.json").read_text())
-    snap["positions"] = [p for p in snap["positions"] if p["symbol"] != "YYY"]
-    snap["positions"].append(position(5, "NEW", "us_stock", 50.0, 60.0))
-    (new / "holdings.json").write_text(json.dumps(snap))
-    _, cards = load_run(new, previous=old)
-    text = "\n".join(changes(cards, old))
-    assert "NEW: new in this run." in text and "YYY: not in this run." in text
-    assert "MA: IV 607.17 →" in text and "red team thesis at risk → thesis holds" in text
-    page = render(new, None, cards, changes(cards, old))
-    assert "What changed since the last run" in page and "NEW: new in this run." in page
-
-
-def test_the_iv_change_from_a_negative_value_has_the_sign_of_the_change(tmp_path):
-    """Regression: debt above the discounted cash flows gives a negative IV. A rise from it showed a fall."""
-    _, cards = load_run(make_run(tmp_path))
-    negative = analyze(MA_FUND.model_copy(update={"debt": 1e7}), cards[0].inputs)
-    old = Card(**(vars(cards[0]) | {"analysis": negative}))
-    text = "\n".join(changes(cards, [old]))
-    assert "MA: IV -10,689.95 → 607.17 (+105.7%)." in text
-
-
-def test_without_a_previous_run_nothing_changes(tmp_path):
-    _, cards = load_run(make_run(tmp_path))
-    assert changes(cards, cards) == []
-    assert action(cards[0])[0] in {"HOLD", "ADD"}
+def test_without_a_previous_run_no_stop_check_or_moat_downgrade_fires(tmp_path):
+    _, cards = load_run(make_run(tmp_path, MA_INPUTS | {"moat": "narrow"}))
+    label, reason = action(cards[0])
+    assert label in {"HOLD", "ADD"} and "moat_downgrade" not in reason and "Review trigger" not in reason
 
 
 OUTSIDE = MA_INPUTS | {
@@ -545,12 +519,6 @@ def test_failed_gates_are_named_in_the_data_tab(tmp_path):
     failed = q.model_copy(update={"gates": q.gates | {gate: first.model_copy(update={"status": Status.FAIL})}})
     card = Card(**(vars(cards[0]) | {"quality": failed}))
     assert f'<p class="warn">Failed gates: {gate.value}.</p>' in render(run, None, [card, *cards[1:]])
-
-
-def test_a_method_change_since_the_last_run_is_listed(tmp_path):
-    _, old = load_run(make_run(tmp_path / "old"))
-    _, cards = load_run(make_run(tmp_path / "new", OUTSIDE), previous=old)
-    assert "MA: method consistent_fcf DFCF-20 → outside_method none." in changes(cards, old)
 
 
 def test_a_source_that_two_agents_cite_is_listed_once(tmp_path):

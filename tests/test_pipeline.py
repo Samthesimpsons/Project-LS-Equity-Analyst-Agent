@@ -51,13 +51,13 @@ def test_cli_check_snapshot_prints_the_positions_and_kinds(runs, capsys):
     assert capsys.readouterr().out == "OK: 4 positions; kinds: index_etf, us_stock\n"
 
 
-def test_cli_report_with_the_previous_run_writes_the_review_date_and_what_changed(runs, capsys):
+def test_cli_report_with_the_previous_run_writes_the_review_date_and_no_comparison(runs, capsys):
     shutil.copytree(runs / "data/2026-11-29", runs / "data/2026-11-30")
     assert main(["report", "runs/data/2026-11-30", "--previous", "runs/data/2026-11-29"]) == 0
     out = capsys.readouterr().out
     assert "OK: runs/report/2026-11-30.html: 3 stock cards; journal runs/journal/2026-11-30.csv" in out
-    assert out.endswith("WHAT CHANGED SINCE 2026-11-29\nNo change.\n")
+    assert "CHANGED" not in out
     page = (runs / "report/2026-11-30.html").read_text()
-    assert "<title>Stock review · 2026-11-30</title>" in page
+    assert "<title>Stock review · 2026-11-30</title>" in page and "What changed" not in page
     assert "<th>Review date</th>" in page and "<td>2026-11-30</td>" in page
     assert "2026-11-30,MA," in (runs / "journal/2026-11-30.csv").read_text()

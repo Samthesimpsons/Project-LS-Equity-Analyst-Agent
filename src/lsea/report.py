@@ -349,7 +349,7 @@ LEGEND = (
 )
 
 
-def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes: list[str] | None = None) -> str:
+def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
     """The report as one offline HTML file: a stock grid with filters, and one detail card per stock.
 
     The code computes each number and each action. Agent text and source text go in as written, HTML-escaped.
@@ -366,12 +366,6 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
     ]
     if added:
         parts.append(_grid("Added stocks", added))
-    if changes is not None:
-        items = "".join(f"<li>{e(c)}</li>" for c in changes) or "<li>No change.</li>"
-        parts.append(
-            f'<section class="panel"><h2>What changed since the last run '
-            f'<span class="count">{len(changes)}</span></h2><ul class="changes">{items}</ul></section>'
-        )
     parts += [
         _method(),
         "</main>",
@@ -791,7 +785,7 @@ box-shadow:0 0 0 2px var(--surface)}
 .lab{position:absolute;font:11px var(--mono);color:var(--ink2);white-space:nowrap;transform:translateX(-50%)}
 .lab.top{top:0;color:var(--ink)}.lab.bottom{top:31px}.lab.l{transform:none}.lab.r{transform:translateX(-100%)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:0 0 20px}
-.changes{font-size:13px}.method ul{font-size:13px;color:var(--ink2)}
+.method ul{font-size:13px;color:var(--ink2)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 0 24px;margin:16px 0}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;
 border-bottom:1px solid var(--line);background:var(--surface)}
@@ -963,43 +957,6 @@ JS = r"""
   if (location.hash) show(decodeURIComponent(location.hash.slice(1)));
 })();
 """
-
-
-def changes(cards: list[Card], old: list[Card]) -> list[str]:
-    """What changed since the last run: new and gone stocks, actions, IV, method, moat, red team, add zones."""
-    out = []
-    by_ticker = {c.ticker: c for c in old}
-    for c in cards:
-        p, t = by_ticker.get(c.ticker), c.ticker
-        if p is None:
-            out.append(f"{t}: new in this run.")
-            continue
-        if (a0 := action(p)[0]) != (a1 := action(c)[0]):
-            out.append(f"{t}: action {a0} → {a1}.")
-        if p.analysis and c.analysis and p.analysis.base and c.analysis.base:
-            b0, b1 = p.analysis.base, c.analysis.base
-            change = (b1 - b0) / abs(b0)  # abs: a negative IV that rises is a rise
-            if abs(change) >= 0.005:
-                out.append(f"{t}: IV {money(b0)} → {money(b1)} ({pct(change, sign=True)}).")
-        if p.inputs and c.inputs:
-            m0, m1 = p.inputs.primary_method, c.inputs.primary_method
-            if p.inputs.business_type != c.inputs.business_type or m0 != m1:
-                out.append(
-                    f"{t}: method {p.inputs.business_type.value} {m0.value if m0 else 'none'} → "
-                    f"{c.inputs.business_type.value} {m1.value if m1 else 'none'}."
-                )
-            if p.inputs.moat != c.inputs.moat:
-                out.append(f"{t}: moat {p.inputs.moat.value} → {c.inputs.moat.value}.")
-        if p.bear and c.bear and p.bear.verdict != c.bear.verdict:
-            v0, v1 = (x.verdict.value.replace("_", " ") for x in (p.bear, c.bear))
-            out.append(f"{t}: red team {v0} → {v1}.")
-        z0 = zones_text(p.levels) if p.levels else ""
-        z1 = zones_text(c.levels) if c.levels else ""
-        if z0 != z1:
-            out.append(f"{t}: add zones {z0 or 'none'} → {z1 or 'none'}.")
-    now = {c.ticker for c in cards}
-    out += [f"{t}: not in this run." for t in by_ticker if t not in now]
-    return out
 
 
 def summary_text(cards: list[Card]) -> str:

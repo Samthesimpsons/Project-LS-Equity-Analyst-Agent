@@ -11,7 +11,7 @@ import mock_run
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
-from lsea.report import ACTION_ORDER, Card, action, changes, load_run, money, render
+from lsea.report import ACTION_ORDER, Card, action, load_run, money, render
 
 OPEN = "#details .card.open"
 
@@ -37,7 +37,7 @@ def report(tmp_path_factory) -> Report:
     old = load_run(previous)[1]
     snap, cards = load_run(run, previous=old)
     path = root / "report.html"
-    path.write_text(render(run, snap, cards, changes(cards, old)))
+    path.write_text(render(run, snap, cards))
     return Report(url=path.as_uri(), cards=cards)
 
 
