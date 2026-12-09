@@ -169,9 +169,8 @@ def test_the_run_facts_are_a_table_at_the_top(tmp_path):
     run = make_run(tmp_path)
     page = render(run, *load_run(run))
     top = page[page.index('<header class="top">') : page.index("</header>")]
-    head = ["Run", "Analyst view", "IBKR snapshot", "US stock holdings"]
-    assert "<thead><tr>" + "".join(f"<th>{h}</th>" for h in head) + "</tr></thead>" in top
-    assert "<td>2026-11-29</td><td>2026-08-21</td><td>2026-11-29</td><td>3</td>" in top
+    assert "<thead><tr><th>Review date</th><th>US stocks held</th></tr></thead>" in top
+    assert "<tbody><tr><td>2026-11-29</td><td>3</td></tr></tbody>" in top
     assert "Added stocks" not in top
     assert '<p class="meta">ETFs and non-US stocks are not analyzed.</p>' in top
     assert "never trades" not in page
@@ -383,8 +382,8 @@ def test_an_incomplete_folder_is_named_and_its_card_shows_the_files_it_has(tmp_p
     assert ("<h4>Kill criteria</h4>" in card) == (missing not in ("inputs.json", "levels.json"))
 
 
-def test_a_refresh_folder_without_agent_files_shows_the_price_only_levels(tmp_path):
-    """A refresh writes price-only levels for a stock with no inputs.json: no value and no thesis-exit trigger."""
+def test_a_stock_folder_without_agent_files_shows_the_price_only_levels(tmp_path):
+    """lsea levels without analysis.json writes price-only levels: no value and no thesis-exit trigger."""
     run = make_run(tmp_path)
     for name in ("inputs.json", "analysis.json", "bear.json"):
         (run / "MA" / name).unlink()

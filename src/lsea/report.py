@@ -4,7 +4,6 @@ import csv
 import html
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -28,7 +27,6 @@ from lsea.quality import QualityReport, Status
 TITLE = "Stock review"
 REFUSED = "refused.txt"
 DATA = "data"
-REFRESH = "refresh"
 FILES = {
     "fundamentals": Fundamentals,
     "quality": QualityReport,
@@ -84,28 +82,16 @@ class Card:
         return [f for f in self.findings if f.status == "unmatched"]
 
 
-def is_refresh(run: Path) -> bool:
-    """A run folder is runs/data/<date> (a full run or a deep dive) or runs/data/refresh/<date> (a daily refresh)."""
-    return run.parent.name == REFRESH
-
-
-def run_label(run: Path) -> str:
-    """The name of a run in the report and the journal: <date>, or <date>-refresh."""
-    return f"{run.name}-{REFRESH}" if is_refresh(run) else run.name
-
-
 def runs_root(run: Path) -> Path:
-    """The runs/ folder of a run folder."""
-    data = run.parent.parent if is_refresh(run) else run.parent
-    if data.name != DATA:
-        raise ValueError(f"{run} is not a run folder: use runs/{DATA}/<date> or runs/{DATA}/{REFRESH}/<date>")
-    return data.parent
+    """The runs/ folder of a run folder. A run folder is runs/data/<date>: a full run or a deep dive."""
+    if run.parent.name != DATA:
+        raise ValueError(f"{run} is not a run folder: use runs/{DATA}/<date>")
+    return run.parent.parent
 
 
 def artifact(run: Path, kind: str, suffix: str) -> Path:
-    """The file of one kind for a run: runs/<kind>/<date><suffix>, or runs/<kind>/refresh/<date><suffix>."""
-    folder = runs_root(run) / kind
-    return (folder / REFRESH if is_refresh(run) else folder) / f"{run.name}{suffix}"
+    """The file of one kind for a run: runs/<kind>/<date><suffix>."""
+    return runs_root(run) / kind / f"{run.name}{suffix}"
 
 
 def report_path(run: Path) -> Path:
@@ -372,7 +358,7 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
     holdings = [r for r in rows if r[0].role != "added"]
     added = [r for r in rows if r[0].role == "added"]
     parts = [
-        _top(run, snap, len(holdings), len(added), min((c.inputs.as_of for c in cards if c.inputs), default=None)),
+        _top(run, snap, len(holdings), len(added)),
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
         LEGEND,
@@ -397,18 +383,16 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], changes:
     return (
         f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{TITLE} · {e(run_label(run))}</title>\n<script>{HEAD_JS}</script>\n<style>{CSS}</style>\n</head>\n"
+        f"<title>{TITLE} · {e(run.name)}</title>\n<script>{HEAD_JS}</script>\n<style>{CSS}</style>\n</head>\n"
         f"<body>\n{body}\n<script>{JS}</script>\n</body>\n</html>\n"
     )
 
 
-def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, analyst: date | None) -> str:
-    facts = {"Run": e(run_label(run))}
-    if analyst:
-        facts["Analyst view"] = e(analyst)
+def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int) -> str:
+    """The run facts. A full review gets the IBKR holdings, the research, and the prices on one day: the review date."""
+    facts = {"Review date": e(run.name)}
     if snap:
-        facts["IBKR snapshot"] = e(snap.as_of.date())
-        facts["US stock holdings"] = str(holdings)
+        facts["US stocks held"] = str(holdings)
     else:
         facts["Stocks"] = str(holdings)
     if added:
@@ -1048,7 +1032,7 @@ def journal_rows(run: Path, cards: list[Card]) -> list[dict[str, str]]:
 
         rows.append(
             {
-                "run": run_label(run),
+                "run": run.name,
                 "ticker": c.ticker,
                 "role": c.role,
                 "as_of": str(lv.as_of) if lv else "",

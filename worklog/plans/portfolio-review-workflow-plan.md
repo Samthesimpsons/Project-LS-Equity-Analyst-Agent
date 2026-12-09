@@ -101,7 +101,7 @@ src/lsea/                       # Python package (uv)
   broker.py  data/  quality.py  valuation.py  levels.py  portfolio.py  report/  journal.py
 config/rules.toml               # all thresholds (debt gates, margin of safety, caps). No personal data.
 tests/                          # golden tests, synthetic support tests, schema tests
-runs/                           # GITIGNORED: report/, data/, journal/, log/; each with <date> and refresh/<date>
+runs/                           # GITIGNORED: report/, data/, journal/; each with <date> (decision 19)
 ```
 
 ### 3.3 Components
@@ -140,7 +140,7 @@ Replaced by decision 16 (2026-11-29): the user adds stocks by ticker or company 
 
 ### 3.6 Report v1
 
-The report has these sections: action summary, portfolio dashboard, one card for each holding, added stocks (decision 16), method and assumptions, and a disclaimer. The output is `runs/report/<date>.html`, or `runs/report/refresh/<date>.html` for a daily refresh. When you ask on a run, the workflow publishes it as a private claude.ai page.
+The report has these sections: action summary, portfolio dashboard, one card for each holding, added stocks (decision 16), method and assumptions, and a disclaimer. The output is `runs/report/<date>.html`. When you ask on a run, the workflow publishes it as a private claude.ai page.
 
 ---
 
@@ -329,7 +329,7 @@ Decision 15 (2026-11-29): the screen no longer filters on the debt gates. Rerun 
 | # | Decision | Status (2026-11-28) |
 |---|---|---|
 | 1 | IBKR access | **Decided:** the official IBKR connector. It works in Claude Chat now. P0 connects it to Claude Code. |
-| 2 | Report location | **Decided:** a private claude.ai page, published on request. The code first writes `runs/<date>/report.html` (git ignores it), because a publish needs a local file. Update 2026-12-03: each kind of output has one folder in `runs/`: `report/`, `data/`, `journal/`, and `log/`. A full run writes `<date>`, and a daily refresh writes `refresh/<date>`. |
+| 2 | Report location | **Decided:** a private claude.ai page, published on request. The code first writes `runs/<date>/report.html` (git ignores it), because a publish needs a local file. Update 2026-12-03: each kind of output has one folder in `runs/`: `report/`, `data/`, `journal/`, and `log/`. A full run writes `<date>`, and a daily refresh writes `refresh/<date>`. Update 2026-12-09: decision 19 deletes the daily refresh and its `refresh/` folders. |
 | 3 | Data budget | **Decided:** free sources only: IBKR connector, SEC EDGAR, yfinance. |
 | 4 | Short side | **Decided:** none. The portfolio is long-only, always. |
 | 5 | SEC User-Agent | **Decided:** the user supplied a name and an email. They are in `.env`, which git ignores. |
@@ -346,6 +346,7 @@ Decision 15 (2026-11-29): the screen no longer filters on the debt gates. Rerun 
 | 16 | New stocks | **Decided (2026-11-29):** no screen. `/portfolio-review` analyzes the US stock holdings, then asks which other stocks to include. The user gives a list of tickers or company names. This replaces `/idea-screen` (P10) and decision 15. |
 | 17 | Cyclicals, the CapEx phase, and trade mode | **Decided (2026-11-29), as an L/S equity analyst:** (1) A cyclical company gets a value: normalized P/E (the median net margin of 10 years × the latest sales per share × the median positive P/E of 10 years), or mean P/B with more than 2 loss years in 10. Mean P/E and mean P/S on current numbers overstate the value at the peak, so a cyclical cannot use them. A cyclical gets investment levels with a 30% margin of safety for any moat. This replaces decision 11. (2) When CapEx does not level off, `temporary_capex` does not fit. The analyst uses `quality.json` → `suggestion.fallback`, usually `consistent_earnings` (mean P/E), with a kill criterion on the return of the new CapEx. Before, GOOG and MSFT went to `outside_method`. (3) Trade mode becomes STOP-MANAGED, for `outside_method` only. It never gets ADD. A file from an earlier run that breaks the new rules shows "Rerun needed" in the report. |
 | 18 | New listings | **Decided (2026-12-04):** a company without 10-K facts and with closes for at most 2 years is a new listing. No method fits without 10-K history, so it is `outside_method`: a stop and a target (decision 12). The engine gives cash, debt, and diluted shares from the latest 10-Q. It refuses a new listing with fewer than 14 daily bars, because the stop uses a 14-day ATR. A longer price history means a holding-company change (XOM, 2026-11-29). Its annual history is under the old CIK, and v1 refuses it. A trailing-12-month view is not possible before the first 10-K. The 10-Qs do not give the fourth quarter of the year before the listing, and the S-1 has no XBRL facts. |
+| 19 | One date per report | **Decided (2026-12-09):** every report is a full review: IBKR holdings, both agents, and new prices on one day. The report header shows one date: the review date. Each card shows the date of its close. The daily refresh is deleted (`lsea refresh`, its Windows task, and `refresh/` folders), because it mixed new prices with old research and old holdings. Cost: about $26–33 for each 7-stock report. |
 
 ## Risks
 

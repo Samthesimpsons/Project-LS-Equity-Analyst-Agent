@@ -3,7 +3,6 @@
 import argparse
 import json
 import sys
-from datetime import date
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -13,9 +12,9 @@ from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapsho
 from lsea.data.cache import DataError
 from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
-from lsea.pipeline import level_plan, quality_report, refresh_run, write_report
+from lsea.pipeline import level_plan, quality_report, write_report
 from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
-from lsea.report import journal_path, report_path, run_label, summary_text
+from lsea.report import journal_path, report_path, summary_text
 from lsea.valuation import ValuationInputError
 
 
@@ -51,9 +50,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     rp.add_argument("run", type=Path, help="A run folder, for example runs/data/2026-11-29.")
     rp.add_argument("--previous", type=Path, help="The last run folder. Adds what changed (plan P11).")
-    sub.add_parser(
-        "refresh", help="Make runs/data/refresh/<today> from the latest run: new data, the same agent files, no agent."
-    )
     rs = sub.add_parser("resolve", help="Find the ticker for each ticker or company name (SEC ticker list, JSON).")
     rs.add_argument("queries", nargs="+", help='Tickers or company names, for example INTU "Allstate".')
     pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
@@ -90,20 +86,13 @@ def main(argv: list[str] | None = None) -> int:
             )
             if unmatched:
                 return 1
-        elif args.command in ("report", "refresh"):
-            if args.command == "refresh":
-                made = refresh_run(Path("runs"), date.today())
-                if made is None:
-                    print("Up to date: the latest run has the newest US close.")
-                    return 0
-                run, previous = made
-            else:
-                run, previous = args.run, args.previous
+        elif args.command == "report":
+            run, previous = args.run, args.previous
             cards, diff = write_report(run, previous)
             print(f"OK: {report_path(run)}: {len(cards)} stock cards; journal {journal_path(run)}")
             print(summary_text(cards))
             if diff is not None:
-                print("WHAT CHANGED SINCE " + run_label(previous))
+                print("WHAT CHANGED SINCE " + previous.name)
                 print("\n".join(diff) or "No change.")
         elif args.command == "resolve":
             rows = ticker_rows()

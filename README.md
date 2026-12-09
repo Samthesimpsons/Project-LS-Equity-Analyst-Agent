@@ -23,7 +23,7 @@ The pre-commit hook blocks `runs/`, `.env`, holdings files, and IBKR account IDs
 
 ### Commands
 
-Each pipeline step is an `lsea` command. The skills and the daily refresh run them. You can also run each step by hand:
+Each pipeline step is an `lsea` command. The skills run them. You can also run each step by hand:
 
 ```sh
 uv run lsea --help            # all steps
@@ -71,41 +71,19 @@ flowchart LR
 - **Amber** steps are agents. They write judgment only, with the rules in `.claude/skills/stock-deep-dive/references/rules.md`.
 - Each stock uses 2 agents, and the agents of all stocks run in parallel. A run with 5 stocks takes about 15 minutes.
 - Data: IBKR positions (read-only), SEC EDGAR 10-K data and SIC codes, and Yahoo Finance daily prices. During US market hours, the engine uses the last close.
-
-### Daily refresh
-
-```mermaid
-flowchart LR
-    latest[("latest data folder")] -->|"holdings + newest agent files"| new["data/refresh/DATE<br/>engine files again"]
-    web[("SEC EDGAR · Yahoo Finance")] -->|"new data"| new
-    new --> out["report · journal"]
-
-    classDef engine fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    classDef source fill:#f3f4f6,stroke:#6b7280,color:#111827
-    class new,out engine
-    class latest,web source
-```
-
-`uv run lsea refresh` makes a new run from the latest run, with new data. It uses no agent, no IBKR access, and no Claude tokens. The agent text keeps the numbers of its own day, and the report header shows that date. When the latest run already has the newest US close, the refresh does nothing.
-
-A Windows Task Scheduler task runs the refresh from Tuesday to Saturday at 07:00, after each US close. It wakes the PC, and it runs a missed refresh later. After you buy or sell, run `/portfolio-review`: the refresh does not read IBKR.
-
-```
-bash scripts/refresh_task.sh install   # register the task (also: status, remove)
-```
+- Each report is a full review. The holdings and the research are from the review date in the report header. The prices are the last US close on that date. For new data, run the review again.
 
 ### Outputs
 
 ```
-runs/                              a full run writes <date>, a daily refresh writes refresh/<date>
-├── report/[refresh/]<date>.html   the report: one offline HTML file
-├── data/[refresh/]<date>/         holdings.json (IBKR snapshot) and one folder per stock
+runs/                              each review writes <date>
+├── report/<date>.html             the report: one offline HTML file
+├── data/<date>/                   holdings.json (IBKR snapshot) and one folder per stock
 │   └── <TICKER>/                  fundamentals, quality, analysis, levels (engine); inputs (analyst); bear (red team)
-├── journal/[refresh/]<date>.csv   one row per stock, for a later test of the levels
-└── log/refresh/<date>.log         the output of the daily refresh task
+└── journal/<date>.csv             one row per stock, for a later test of the levels
 ```
 
-The report has one tile per stock with a value ruler, and a detail view with the tabs Value, Exit, Add, Thesis, Red team, and Data. The refresh and the "what changed" section read the data folders, so keep at least the newest one.
+The report has one tile per stock with a value ruler, and a detail view with the tabs Value, Exit, Add, Thesis, Red team, and Data. The "what changed" section reads the data folders, so keep at least the newest one.
 
 ### Actions
 
