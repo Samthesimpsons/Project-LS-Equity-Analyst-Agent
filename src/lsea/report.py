@@ -410,35 +410,27 @@ def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int) ->
 
 
 def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
+    """One row: the search, the action filter, the holdings/watchlist filter, the sort, and the count."""
     counts = Counter(label for _, label, _ in rows)
-    chips = [
-        (
-            f'<button type="button" class="chip" data-filter-action="" aria-pressed="true">All <b>{len(rows)}</b>'
-            "</button>"
-        )
-    ]
-    chips += [
-        f'<button type="button" class="chip" data-filter-action="{e(a)}" aria-pressed="false">{icon(a)}{e(a)} '
-        f"<b>{counts[a]}</b></button>"
+    actions = f'<option value="">Action: all ({len(rows)})</option>' + "".join(
+        f'<option value="{e(a)}">Action: {ICONS.get(a, "•")} {e(a)} ({counts[a]})</option>'
         for a in ACTION_ORDER
         if counts[a]
-    ]
+    )
     roles = ""
     if has_added:
         roles = (
-            '<span class="seg" role="group" aria-label="Role">'
-            '<button type="button" data-filter-role="" aria-pressed="true">All</button>'
-            '<button type="button" data-filter-role="holding" aria-pressed="false">Holdings</button>'
-            '<button type="button" data-filter-role="added" aria-pressed="false">Watchlist</button></span>'
+            '<select id="role" aria-label="Show"><option value="">Show: all stocks</option>'
+            '<option value="holding">Show: holdings</option><option value="added">Show: watchlist</option></select>'
         )
     return (
         '<div class="toolbar"><div class="wrap bar">'
-        '<input id="q" class="search" type="search" placeholder="Filter: ticker, name, or method   ( / )" '
-        'aria-label="Filter stocks" autocomplete="off">'
+        '<input id="q" class="search" type="search" placeholder="Search: ticker, name, or method   ( / )" '
+        'aria-label="Search stocks" autocomplete="off">'
+        f'<select id="action" aria-label="Action">{actions}</select>{roles}'
         '<select id="sort" aria-label="Sort"><option value="action">Sort: action</option>'
         '<option value="ticker">Sort: ticker</option><option value="ptv-asc">Sort: price ÷ IV, low first</option>'
         '<option value="ptv-desc">Sort: price ÷ IV, high first</option></select>'
-        f'{roles}<span class="chips" role="group" aria-label="Action">{"".join(chips)}</span>'
         '<span id="shown" class="shown"></span></div></div>'
     )
 
@@ -808,14 +800,6 @@ color:var(--ink);font-size:15px;cursor:pointer}
 .search,select{font:13px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);
 border-radius:6px;padding:6px 10px;min-width:0}.search{flex:1 1 240px}
 .search:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{display:inline-flex;align-items:center;gap:6px;font:12px var(--sans);color:var(--ink);background:var(--surface);
-border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer}
-.chip b{font:600 11px var(--mono);color:var(--ink2)}
-.chip[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.seg button{border:0;background:var(--surface);color:var(--ink);font:12px var(--sans);padding:5px 10px;cursor:pointer}
-.seg button+button{border-left:1px solid var(--line)}.seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 .shown{margin-left:auto;font:12px var(--mono);color:var(--ink2)}
 .ic-exit{color:var(--critical)}.ic-add{color:var(--good)}.ic-stop-managed{color:var(--serious)}
 .ic-hold,.ic-wait,.ic-not-analyzed{color:var(--neutral)}i[class^="ic-"]{font-style:normal;font-size:10px}
@@ -870,7 +854,7 @@ border-bottom:1px solid var(--line);background:var(--surface)}
 .card-head .name{font-size:13px}.head-r{display:flex;align-items:center;gap:8px}
 .nav{display:inline-flex;gap:4px}.nav button{width:28px;height:28px;border:1px solid var(--line);border-radius:6px;
 background:var(--surface);color:var(--ink);font:13px var(--mono);cursor:pointer}
-.nav button:hover,.icon-btn:hover,.chip:hover{border-color:var(--accent)}
+.nav button:hover,.icon-btn:hover{border-color:var(--accent)}
 .card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.legend,.pane{margin-left:20px;margin-right:20px}
 .card>.reason{margin-top:14px;font-size:14px}.card>.meta{font:12px var(--mono);color:var(--ink2)}
 .card>.ruler{margin-top:10px}
@@ -952,15 +936,8 @@ JS = r"""
     $('#shown').textContent = `${shown} of ${tiles.length} stocks`;
   }
 
-  function press(attr, button) {
-    $$(`[${attr}]`).forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
-  }
-  $$('[data-filter-action]').forEach((b) => b.addEventListener('click', () => {
-    state.action = b.dataset.filterAction; press('data-filter-action', b); apply();
-  }));
-  $$('[data-filter-role]').forEach((b) => b.addEventListener('click', () => {
-    state.role = b.dataset.filterRole; press('data-filter-role', b); apply();
-  }));
+  $('#action').addEventListener('change', (ev) => { state.action = ev.target.value; apply(); });
+  $('#role')?.addEventListener('change', (ev) => { state.role = ev.target.value; apply(); });
   $('#q').addEventListener('input', (ev) => { state.q = ev.target.value.trim().toLowerCase(); apply(); });
   $('#sort').addEventListener('change', (ev) => { state.sort = ev.target.value; apply(); });
 

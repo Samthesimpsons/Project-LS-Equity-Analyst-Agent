@@ -197,7 +197,7 @@ def test_each_stock_has_one_tile_that_links_to_its_detail(tmp_path):
             page,
         )
         assert f'<section class="card" id="{c.ticker}">' in page
-    assert re.search(r'data-filter-action="NOT ANALYZED"[^>]*>.*?<b>2</b>', page)
+    assert '<option value="NOT ANALYZED">Action: ✕ NOT ANALYZED (2)</option>' in page
 
 
 def test_the_value_ruler_shows_the_price_the_iv_range_and_the_add_zones(tmp_path):

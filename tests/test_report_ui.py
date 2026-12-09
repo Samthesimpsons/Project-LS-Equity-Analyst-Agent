@@ -81,31 +81,35 @@ def test_the_page_shows_each_stock_in_action_order_in_its_group(page, report):
     expect(page.locator(OPEN)).to_have_count(0)
 
 
-def test_an_action_chip_shows_only_its_stocks_and_is_pressed(page, report):
-    page.click('[data-filter-action="EXIT"]')
+def test_the_action_menu_shows_only_its_stocks(page, report):
+    page.select_option("#action", "EXIT")
     exits = [t for t in report.tickers("holding") + report.tickers("added") if report.label(t) == "EXIT"]
     assert shown(page) == exits
     expect(page.locator("#shown")).to_have_text(f"{len(exits)} of {len(report.cards)} stocks")
-    expect(page.locator('[data-filter-action="EXIT"]')).to_have_attribute("aria-pressed", "true")
-    expect(page.locator('[data-filter-action=""]')).to_have_attribute("aria-pressed", "false")
-    page.click('[data-filter-action=""]')
+    expect(page.locator("#action option:checked")).to_have_text(f"Action: ▼ EXIT ({len(exits)})")
+    page.select_option("#action", "")
     assert len(shown(page)) == len(report.cards)
 
 
+def test_the_search_the_menus_and_the_count_are_on_one_row(page):
+    boxes = [page.locator(s).bounding_box() for s in ("#q", "#action", "#role", "#sort", "#shown")]
+    middles = [b["y"] + b["height"] / 2 for b in boxes]
+    assert max(middles) - min(middles) < 4
+
+
 def test_a_group_with_no_match_shows_the_empty_note(page):
-    page.click('[data-filter-action="EXIT"]')
+    page.select_option("#action", "EXIT")
     groups = page.locator(".group")
     expect(groups.nth(0).locator(".empty")).to_be_hidden()
     expect(groups.nth(1).locator(".empty")).to_be_visible()  # no added stock is an exit
 
 
-def test_the_role_filter_shows_the_holdings_or_the_added_stocks(page, report):
-    page.click('[data-filter-role="added"]')
+def test_the_show_menu_shows_the_holdings_or_the_watchlist(page, report):
+    page.select_option("#role", "added")
     assert shown(page) == report.tickers("added")
-    page.click('[data-filter-role="holding"]')
+    page.select_option("#role", "holding")
     assert shown(page) == report.tickers("holding")
-    expect(page.locator('[data-filter-role="holding"]')).to_have_attribute("aria-pressed", "true")
-    page.click('[data-filter-role=""]')
+    page.select_option("#role", "")
     assert len(shown(page)) == len(report.cards)
 
 
@@ -180,7 +184,7 @@ def test_a_card_without_analysis_has_only_the_data_tab(page):
 
 
 def test_arrow_keys_and_buttons_step_through_the_shown_stocks_and_wrap(page, report):
-    page.click('[data-filter-action="EXIT"]')
+    page.select_option("#action", "EXIT")
     exits = shown(page)
     open_card(page, exits[0])
     page.keyboard.press("ArrowRight")
