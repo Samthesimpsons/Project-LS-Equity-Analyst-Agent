@@ -580,7 +580,7 @@ def test_the_levels_table_gives_each_level_and_its_distance_from_the_price(tmp_p
     tile = page.split('<a href="#MA" class="tile"')[1].split("</a>")[0]
     rows = re.findall(r"<tr class=\"(\w*)\"><th>([^<]+)</th><td>([^<]+)</td><td>([^<]+)</td></tr>", tile)
     assert rows == [
-        ("", "Intrinsic value", f"{a.base:,.2f}", f"{a.base / lv.close - 1:+.0%}"),
+        ("iv", "Intrinsic value", f"{a.base:,.2f}", f"{a.base / lv.close - 1:+.0%}"),
         ("add", "Add", f"{zone.bottom:,.2f}–{zone.top:,.2f}", f"{zone.top / lv.close - 1:+.0%}"),
         ("exit", "Exit", f"{a.bull:,.2f}", f"{a.bull / lv.close - 1:+.0%}"),
     ]

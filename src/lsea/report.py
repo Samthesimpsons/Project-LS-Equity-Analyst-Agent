@@ -355,7 +355,7 @@ def _ruler(card: Card) -> str:
         out.append(f'<span class="m {m.kind}" style="{where}" data-tip="{e(m.tip)}"></span>')
     kinds = {m.kind: m for m in marks}
     if base := kinds.get("base"):
-        out.append(label(base.low, f"Intrinsic value {money(base.low)}", "t1"))
+        out.append(label(base.low, f"Intrinsic value {money(base.low)}", "t1", "iv"))
     out.append(label(kinds["price"].low, f"Now {money(kinds['price'].low)}", "t2"))
     if zones := [m for m in marks if m.kind == "zone"]:
         z0, z1 = min(m.low for m in zones), max(m.high for m in zones)
@@ -383,7 +383,7 @@ def _levels(card: Card) -> str:
 
     rows = []
     if a and a.base is not None:
-        rows.append(("Intrinsic value", money(a.base), away(a.base), ""))
+        rows.append(("Intrinsic value", money(a.base), away(a.base), "iv"))
     for z in sorted(lv.add_zones, key=lambda z: -z.zone.top):
         b, t = z.zone.bottom, z.zone.top
         # The distance to the near edge: how far the price must move to enter the zone.
@@ -847,7 +847,7 @@ background:var(--hair)}
 box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--ink)}
 .lab{position:absolute;font:11px var(--mono);color:var(--ink2);white-space:nowrap;transform:translateX(-50%)}
 .lab.t1{top:0}.lab.t2{top:var(--y);color:var(--ink);font-weight:600}.lab.b{top:calc(36px + var(--y))}
-.lab.l{transform:none}.lab.r{transform:translateX(-100%)}.lab.add{color:var(--good)}.lab.exit{color:var(--critical)}
+.lab.l{transform:none}.lab.r{transform:translateX(-100%)}.lab.iv{color:var(--accent)}.lab.add{color:var(--good)}.lab.exit{color:var(--critical)}
 table.lv{width:100%;border-collapse:collapse;font:12px var(--mono);margin:6px 0 0}
 table.lv th,table.lv td{padding:3px 4px;text-align:right;border:0;border-top:1px solid var(--hair);background:none;
 white-space:nowrap}
@@ -855,6 +855,7 @@ table.lv td:last-child{white-space:normal}table.lv th:first-child,table.lv td:fi
 table.lv th:last-child,table.lv td:last-child{padding-right:0}
 table.lv thead th{font:11px var(--sans);color:var(--ink2);border-top:0}
 table.lv tbody th{text-align:left;font:600 12px var(--sans)}
+table.lv tr.iv th,table.lv tr.iv td:last-child{color:var(--accent)}
 table.lv tr.add th,table.lv tr.add td:last-child{color:var(--good)}
 table.lv tr.exit th,table.lv tr.exit td:last-child{color:var(--critical)}
 .card>table.lv{width:min(420px,calc(100% - 40px))}
