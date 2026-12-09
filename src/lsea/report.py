@@ -426,7 +426,7 @@ def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
         f'<select id="action" aria-label="Action">{actions}</select>{roles}'
         '<select id="sort" aria-label="Sort"><option value="action">Sort: action</option>'
         '<option value="ticker">Sort: ticker</option></select>'
-        '<span id="shown" class="shown"></span></div></div>'
+        "</div></div>"
     )
 
 
@@ -777,7 +777,6 @@ color:var(--ink);font-size:15px;cursor:pointer}
 .search,select{font:13px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);
 border-radius:6px;padding:6px 10px;min-width:0}.search{flex:1 1 240px}
 .search:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
-.shown{margin-left:auto;font:12px var(--mono);color:var(--ink2)}
 .ic-exit{color:var(--critical)}.ic-add{color:var(--good)}.ic-stop-managed{color:var(--serious)}
 .ic-hold,.ic-wait,.ic-not-analyzed{color:var(--neutral)}i[class^="ic-"]{font-style:normal;font-size:10px}
 .badge{display:inline-flex;align-items:center;gap:5px;font:600 11px var(--mono);letter-spacing:.02em;color:var(--ink);
@@ -855,7 +854,7 @@ html.js body.detail-open{overflow:hidden}
 html.js #details .card{display:none;margin:0;border:0;border-radius:0}html.js #details .card.open{display:block}
 html.js .card-head{position:sticky;top:0;z-index:2}
 html:not(.js) .toolbar,html:not(.js) .nav,html:not(.js) .tabs{display:none}
-@media (max-width:640px){h1{font-size:19px}.shown{margin-left:0}.toolbar{position:static}
+@media (max-width:640px){h1{font-size:19px}.toolbar{position:static}
 .card-head{padding:12px 14px;flex-wrap:wrap}.card-head .name{display:none}
 .card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.legend,.pane{margin-left:14px;margin-right:14px}.tabs{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -893,21 +892,19 @@ JS = r"""
   }
 
   function apply() {
-    let shown = 0;
     for (const t of tiles) {
-      const ok = (!state.action || t.dataset.action === state.action)
+      t.hidden = !((!state.action || t.dataset.action === state.action)
         && (!state.role || t.dataset.role === state.role)
-        && (!state.q || t.dataset.search.includes(state.q));
-      t.hidden = !ok;
-      shown += ok ? 1 : 0;
+        && (!state.q || t.dataset.search.includes(state.q)));
     }
     for (const group of $$('.group')) {
       const grid = $('.grid', group);
       const items = $$('.tile', grid).sort(compare);
       items.forEach((t) => grid.appendChild(t));
-      $('.empty', group).hidden = items.some((t) => !t.hidden);
+      const shown = items.filter((t) => !t.hidden).length;
+      $('.count', group).textContent = shown;  // the group title counts the stocks that the filters show
+      $('.empty', group).hidden = shown > 0;
     }
-    $('#shown').textContent = `${shown} of ${tiles.length} stocks`;
   }
 
   $('#action').addEventListener('change', (ev) => { state.action = ev.target.value; apply(); });

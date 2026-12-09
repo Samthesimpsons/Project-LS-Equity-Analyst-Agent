@@ -77,7 +77,8 @@ def open_card(page: Page, ticker: str) -> None:
 
 def test_the_page_shows_each_stock_in_action_order_in_its_group(page, report):
     assert shown(page) == report.tickers("holding") + report.tickers("added")
-    expect(page.locator("#shown")).to_have_text(f"{len(report.cards)} of {len(report.cards)} stocks")
+    counts = [str(len(report.tickers("holding"))), str(len(report.tickers("added")))]
+    expect(page.locator(".group h2 .count")).to_have_text(counts)
     expect(page.locator(OPEN)).to_have_count(0)
 
 
@@ -85,14 +86,15 @@ def test_the_action_menu_shows_only_its_stocks(page, report):
     page.select_option("#action", "EXIT")
     exits = [t for t in report.tickers("holding") + report.tickers("added") if report.label(t) == "EXIT"]
     assert shown(page) == exits
-    expect(page.locator("#shown")).to_have_text(f"{len(exits)} of {len(report.cards)} stocks")
+    held = [t for t in exits if t in report.tickers("holding")]
+    expect(page.locator(".group h2 .count")).to_have_text([str(len(held)), str(len(exits) - len(held))])
     expect(page.locator("#action option:checked")).to_have_text(f"Action: ▼ EXIT ({len(exits)})")
     page.select_option("#action", "")
     assert len(shown(page)) == len(report.cards)
 
 
-def test_the_search_the_menus_and_the_count_are_on_one_row(page):
-    boxes = [page.locator(s).bounding_box() for s in ("#q", "#action", "#role", "#sort", "#shown")]
+def test_the_search_and_the_menus_are_on_one_row(page):
+    boxes = [page.locator(s).bounding_box() for s in ("#q", "#action", "#role", "#sort")]
     middles = [b["y"] + b["height"] / 2 for b in boxes]
     assert max(middles) - min(middles) < 4
 
