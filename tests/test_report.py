@@ -139,6 +139,10 @@ def test_stock_folders_that_are_not_holdings_are_added_stocks(tmp_path):
     page = render(run, snap, cards)
     assert "<h2>Watchlist" in page and page.count('class="card"') == 5
     assert "Stocks that you named for this review. You do not own them." in page
+    assert (
+        '<h2>Holdings <span class="count">3</span></h2><p class="small">US stocks that you own in your IBKR account.'
+        in page
+    )
     assert page.count('data-role="added"') == 2 and page.count('class="tile"') == 5
     assert page.count('<span class="role">watchlist</span>') == 4  # 2 tiles and 2 cards
     assert action(cards[4]) == ("NOT ANALYZED", "Not analyzed: NOPE: not in the SEC ticker list")
@@ -546,3 +550,14 @@ def test_the_method_section_is_closed_and_uses_the_engine_values(tmp_path):
     assert f"{MOS_WIDE:.0%} below it for a company with a strong, lasting edge" in method
     assert f"The price is {REVIEW_DRAWDOWN:.0%} below your cost" in method
     assert "decision support" not in page
+
+
+def test_a_deep_dive_run_without_holdings_has_one_stocks_grid(tmp_path):
+    run = make_run(tmp_path)
+    (run / "holdings.json").unlink()
+    snap, cards = load_run(run)
+    assert snap is None and {c.role for c in cards} == {"stock"}
+    page = render(run, snap, cards)
+    assert f'<h2>Stocks <span class="count">{len(cards)}</span></h2>' in page
+    assert "Stocks that you analyzed with /stock-deep-dive." in page
+    assert "<h2>Holdings" not in page and "<h2>Watchlist" not in page and 'id="role"' not in page

@@ -370,7 +370,9 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
         LEGEND,
-        _grid("Holdings" if snap else "Stocks", holdings),
+        _grid("Holdings", holdings, "US stocks that you own in your IBKR account.")
+        if snap
+        else _grid("Stocks", holdings, "Stocks that you analyzed with /stock-deep-dive."),
     ]
     if added:
         parts.append(_grid("Watchlist", added, "Stocks that you named for this review. You do not own them."))
