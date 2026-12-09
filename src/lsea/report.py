@@ -425,8 +425,7 @@ def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
         'aria-label="Search stocks" autocomplete="off">'
         f'<select id="action" aria-label="Action">{actions}</select>{roles}'
         '<select id="sort" aria-label="Sort"><option value="action">Sort: action</option>'
-        '<option value="ticker">Sort: ticker</option><option value="ptv-asc">Sort: price ÷ IV, low first</option>'
-        '<option value="ptv-desc">Sort: price ÷ IV, high first</option></select>'
+        '<option value="ticker">Sort: ticker</option></select>'
         '<span id="shown" class="shown"></span></div></div>'
     )
 
@@ -441,8 +440,7 @@ def _grid(title: str, rows: list[tuple[Card, str, str]], note: str = "") -> str:
 
 
 def _tile(c: Card, label: str, reason: str) -> str:
-    a, lv, q, inp = c.analysis, c.levels, c.quality, c.inputs
-    ptv = a.price_to_value if a else None
+    lv, q, inp = c.levels, c.quality, c.inputs
     method = inp.primary_method.value if inp and inp.primary_method else ""
     search = " ".join([c.ticker, q.name if q else "", inp.business_type.value if inp else "", method]).lower()
     price = f'<span class="px">{money(lv.close) if lv else "—"}</span>'
@@ -454,7 +452,7 @@ def _tile(c: Card, label: str, reason: str) -> str:
     return (
         f'<a href="#{e(c.ticker)}" class="tile" data-ticker="{e(c.ticker)}" data-role="{e(c.role)}" '
         f'data-action="{e(label)}" data-order="{ACTION_ORDER.index(label)}" '
-        f'data-ptv="{"" if ptv is None else f"{ptv:.4f}"}" data-search="{e(search)}">'
+        f'data-search="{e(search)}">'
         f'<span class="tile-head"><span class="tk">{e(c.ticker)}</span><span class="role">{ROLE_NAMES[c.role]}</span>'
         f'{badge(label)}</span><span class="name">{e(q.name) if q else "&nbsp;"}</span>'
         f'<span class="price">{price}</span>{_ruler(c)}'
@@ -886,12 +884,6 @@ JS = r"""
   function compare(a, b) {
     const byTicker = a.dataset.ticker.localeCompare(b.dataset.ticker);
     if (state.sort === 'ticker') return byTicker;
-    if (state.sort.startsWith('ptv')) {
-      const pa = parseFloat(a.dataset.ptv), pb = parseFloat(b.dataset.ptv);
-      if (isNaN(pa) !== isNaN(pb)) return isNaN(pa) ? 1 : -1;
-      if (!isNaN(pa) && pa !== pb) return state.sort === 'ptv-asc' ? pa - pb : pb - pa;
-      return byTicker;
-    }
     return a.dataset.order - b.dataset.order || byTicker;
   }
 

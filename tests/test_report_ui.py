@@ -131,22 +131,9 @@ def test_slash_moves_the_focus_to_the_search_and_is_text_in_it(page):
 
 def test_each_sort_orders_the_tiles_of_each_group(page, report):
     holdings = [c for c in report.cards if c.role == "holding"]
-
-    def ptv(c: Card) -> float | None:
-        return c.analysis.price_to_value if c.analysis else None
-
-    def by_ptv(reverse: bool) -> list[str]:
-        known = sorted((c for c in holdings if ptv(c) is not None), key=lambda c: c.ticker)
-        known.sort(key=lambda c: ptv(c), reverse=reverse)  # stable: a tie keeps the ticker order
-        return [c.ticker for c in known] + sorted(c.ticker for c in holdings if ptv(c) is None)
-
     first = ".group:first-of-type .tile"
-    order = {
-        "ticker": sorted(c.ticker for c in holdings),
-        "ptv-asc": by_ptv(reverse=False),
-        "ptv-desc": by_ptv(reverse=True),
-        "action": report.tickers("holding"),
-    }
+    order = {"ticker": sorted(c.ticker for c in holdings), "action": report.tickers("holding")}
+    expect(page.locator("#sort option")).to_have_text(["Sort: action", "Sort: ticker"])
     for value, tickers in order.items():
         page.select_option("#sort", value)
         assert page.eval_on_selector_all(first, "ts => ts.map((t) => t.dataset.ticker)") == tickers, value
