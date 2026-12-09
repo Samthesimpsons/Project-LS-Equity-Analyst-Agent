@@ -15,7 +15,7 @@ from lsea.cli import main
 from lsea.contract import AnalystInputs, Fundamentals, StockAnalysis
 from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
-from lsea.levels import LevelPlan, Mode, TriggerStatus, plan_levels
+from lsea.levels import MOS_WIDE, REVIEW_DRAWDOWN, LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import Status, assess
 from lsea.report import Card, action, load_run, money, render, ruler_marks, runs_root, write_journal
 
@@ -534,3 +534,12 @@ def test_a_source_that_two_agents_cite_is_listed_once(tmp_path):
 def test_a_folder_outside_runs_data_is_not_a_run_folder(tmp_path):
     with pytest.raises(ValueError, match="is not a run folder"):
         runs_root(tmp_path / "2026-12-03")
+
+
+def test_the_method_section_is_closed_and_uses_the_engine_values(tmp_path):
+    run = make_run(tmp_path)
+    page = render(run, *load_run(run))
+    method = page[page.index('<details class="panel method">') : page.index("</details>")]
+    assert "<summary><h2>Method and assumptions</h2>" in method
+    assert f"{MOS_WIDE:.0%} below it for a company with a strong, lasting edge" in method
+    assert f"The price is {REVIEW_DRAWDOWN:.0%} below your cost" in method

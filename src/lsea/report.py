@@ -13,8 +13,15 @@ from lsea.levels import (
     BREAK_ATR,
     BREAK_CLOSES,
     CYCLICAL_MOS,
+    FALL_YEARS,
     HEURISTIC,
+    MAX_ADD_ZONES,
     MAX_RISK_ATR,
+    MOS_OTHER,
+    MOS_WIDE,
+    REVIEW_DRAWDOWN,
+    REVIEW_RELATIVE,
+    TARGET_R,
     VOLATILITY_STOP_ATR,
     AddZone,
     LevelPlan,
@@ -22,7 +29,7 @@ from lsea.levels import (
     TriggerStatus,
 )
 from lsea.provenance import Finding, check
-from lsea.quality import QualityReport, Status
+from lsea.quality import DEBT_TO_EBITDA_MAX, QualityReport, Status
 
 TITLE = "Stock review"
 REFUSED = "refused.txt"
@@ -676,23 +683,91 @@ def _sources(c: Card) -> str:
     )
 
 
+METHOD = [
+    (
+        "Where the numbers come from",
+        [
+            "Company financials: the latest yearly report (10-K) that the company files with the SEC.",
+            "Prices: the daily closing prices from Yahoo Finance.",
+            "Your holdings and your average cost: your IBKR account. The workflow only reads it.",
+        ],
+    ),
+    (
+        "Intrinsic value (IV)",
+        [
+            "The IV is an estimate of what one share of the business is worth.",
+            (
+                "An AI analyst writes 3 growth cases: bear (bad), base (expected), and bull (good). "
+                "The code calculates the value of each case. The IV is the base case."
+            ),
+            (
+                "The discount rate is the yearly return that you ask for: 8% by default, 7% for strong and steady "
+                "companies, and 9–10% for weak or cyclical companies. You can set another rate."
+            ),
+        ],
+    ),
+    (
+        "When to add (ADD)",
+        [
+            (
+                f"Only well below the IV: {MOS_WIDE:.0%} below it for a company with a strong, lasting edge "
+                f"(a wide moat), and {MOS_OTHER:.0%} below it for other companies. This buffer is the margin of safety."
+            ),
+            "Only in a support zone: a price range where buyers stopped a fall before.",
+            f"In up to {MAX_ADD_ZONES} equal parts, one for each zone.",
+        ],
+    ),
+    (
+        "When to sell (EXIT)",
+        [
+            "The price reaches the bull value: the stock is expensive.",
+            (
+                f"The story breaks: the sales and the cash flow fall for {FALL_YEARS} years in a row, the debt is more than "
+                f"{DEBT_TO_EBITDA_MAX:g} years of operating profit (EBITDA), the analyst lowers the moat, "
+                "or the red team finds the thesis broken. Then sell at any price."
+            ),
+            "A price at the IV is not a reason to sell.",
+        ],
+    ),
+    (
+        "Special cases",
+        [
+            (
+                "Cyclical companies (their profits rise and fall with the economy): the value uses the typical profit "
+                f"margin of 10 years, or the book value. The margin of safety is {MOS_OTHER:.0%}."
+            ),
+            (
+                "Companies that the method cannot value (STOP-MANAGED): no IV. A stop price limits the loss, "
+                f"and a target at {TARGET_R:g} × the risk takes the profit."
+            ),
+        ],
+    ),
+    (
+        "Review alerts (not sell signals)",
+        [
+            (
+                f"The price is {REVIEW_DRAWDOWN:.0%} below your cost, or it is {REVIEW_RELATIVE:.0%} behind the "
+                "S&P 500 (SPY) over 12 months or since you bought it."
+            ),
+            "A STOP-MANAGED holding closes below the stop of your last review.",
+        ],
+    ),
+]
+
+
 def _method() -> str:
-    return """<section class="panel method"><h2>Method and assumptions</h2><ul>
-<li>Data: SEC EDGAR company facts (latest fiscal year, not trailing twelve months) and Yahoo Finance daily prices.</li>
-<li>The analyst agent picks the business type, the method, the growth scenarios, the discount rate, and the moat.
-The engine computes every value. The final intrinsic value (IV) is the base value.</li>
-<li>Discount rate defaults: 8%; 7% for a wide moat with high quality; 9–10% for weak or cyclical companies.
-The user can set another rate.</li>
-<li>Value exit: sell the position at or above the bull value. A price at the IV alone is not a sell signal.
-A thesis-exit trigger is an exit at any price.</li>
-<li>Add zones: support zones below IV × (1 − margin of safety): 15% for a wide moat, 30% otherwise.
-At most 3 tranches of 1/3 each.</li>
-<li>Cyclical companies use normalized P/E (the median net margin of 10 years) or, with losses in the cycle,
-mean P/B. Their margin of safety is 30% for any moat.</li>
-<li>Companies outside the method are stop-managed: a stop and a target, no add zones.
-For a held stock, a close below the stop forces a new deep dive.</li>
-<li>Review triggers (−20% from cost, −15% against SPY) force a new deep dive. They are not sell signals.</li>
-</ul><p class="small">This report is decision support, not financial advice. The workflow never places orders.</p></section>"""
+    """How the report works, in plain words. It stays closed until the reader opens it."""
+    blocks = "".join(
+        f"<section><h3>{e(title)}</h3><ul>{''.join(f'<li>{e(x)}</li>' for x in items)}</ul></section>"
+        for title, items in METHOD
+    )
+    return (
+        '<details class="panel method"><summary><h2>Method and assumptions</h2>'
+        '<span class="small">How the report gets its numbers and actions</span></summary>'
+        f'<div class="method-grid">{blocks}</div>'
+        '<p class="small">This report is decision support, not financial advice. The workflow never places orders.</p>'
+        "</details>"
+    )
 
 
 HEAD_JS = (
@@ -785,7 +860,8 @@ box-shadow:0 0 0 2px var(--surface)}
 .lab{position:absolute;font:11px var(--mono);color:var(--ink2);white-space:nowrap;transform:translateX(-50%)}
 .lab.top{top:0;color:var(--ink)}.lab.bottom{top:31px}.lab.l{transform:none}.lab.r{transform:translateX(-100%)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:0 0 20px}
-.method ul{font-size:13px;color:var(--ink2)}
+.method summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px}.method summary::-webkit-details-marker{display:none}.method summary::before{content:"▸";color:var(--ink2)}.method[open] summary::before{content:"▾"}.method summary h2{margin:0}.method>p.small{margin-top:14px}
+.method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;margin-top:8px}.method h3{font-size:14px;margin:12px 0 4px}.method ul{font-size:13px;margin:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 0 24px;margin:16px 0}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;
 border-bottom:1px solid var(--line);background:var(--surface)}

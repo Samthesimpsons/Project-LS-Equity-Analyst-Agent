@@ -321,3 +321,12 @@ def test_the_page_and_an_open_card_fit_a_phone_screen(browser, report):
     expect(page.locator("#details")).to_be_in_viewport(ratio=1)  # after the slide-in transition
     page.context.close()
     assert errors == []
+
+
+def test_the_method_section_opens_only_on_a_click(page):
+    text = page.get_by_text("This buffer is the margin of safety.")
+    expect(text).to_be_hidden()
+    page.click("details.method summary")
+    expect(text).to_be_visible()
+    page.click("details.method summary")
+    expect(text).to_be_hidden()
