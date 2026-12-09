@@ -463,7 +463,8 @@ def test_a_stop_managed_card_shows_the_stop_and_the_target_and_no_iv(tmp_path):
     )
     assert [m.kind for m in ruler_marks(cards[0])] == ["stop", "target", "price"]
     page = render(run, None, cards)
-    assert "<dt>Stop</dt><dd>498.10</dd>" in page
+    tile = page.split('<a href="#MA" class="tile"')[1].split("</a>")[0]
+    assert "Stop 498.10, target 725.35." in tile and "<dl" not in tile and "Price ÷ IV" not in tile
     assert "<b>Stop-managed:</b>" in page and 'data-tip="IV range' not in page
 
 

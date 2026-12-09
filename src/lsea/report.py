@@ -440,14 +440,6 @@ def _grid(title: str, rows: list[tuple[Card, str, str]], note: str = "") -> str:
     )
 
 
-def _exit_stat(lv: LevelPlan | None) -> tuple[str, str]:
-    if lv and lv.value_exit:
-        return "Value exit", money(lv.value_exit.price)
-    if lv and lv.trade:
-        return "Stop", money(lv.trade.stop)
-    return "Value exit", "—"
-
-
 def _tile(c: Card, label: str, reason: str) -> str:
     a, lv, q, inp = c.analysis, c.levels, c.quality, c.inputs
     ptv = a.price_to_value if a else None
@@ -457,12 +449,6 @@ def _tile(c: Card, label: str, reason: str) -> str:
     if lv and c.cost:
         gain = lv.close / c.cost - 1
         price += f'<span class="pl {"up" if gain >= 0 else "down"}">{pct(gain, sign=True)} vs cost</span>'
-    stats = [
-        ("Price ÷ IV", money(ptv)),
-        _exit_stat(lv),
-        ("Red team", c.bear.verdict.value.replace("thesis_", "").replace("_", " ") if c.bear else "—"),
-    ]
-    dl = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in stats)
     n = len(c.unmatched)
     flag = f'<p class="flag">{n} {"number" if n == 1 else "numbers"} without a source</p>' if n else ""
     return (
@@ -471,7 +457,7 @@ def _tile(c: Card, label: str, reason: str) -> str:
         f'data-ptv="{"" if ptv is None else f"{ptv:.4f}"}" data-search="{e(search)}">'
         f'<span class="tile-head"><span class="tk">{e(c.ticker)}</span><span class="role">{ROLE_NAMES[c.role]}</span>'
         f'{badge(label)}</span><span class="name">{e(q.name) if q else "&nbsp;"}</span>'
-        f'<span class="price">{price}</span>{_ruler(c)}<dl class="stats">{dl}</dl>'
+        f'<span class="price">{price}</span>{_ruler(c)}'
         f'<span class="reason">{e(reason)}</span>{flag}</a>'
     )
 
@@ -822,11 +808,7 @@ border-radius:8px;padding:14px;color:inherit;text-decoration:none;transition:bor
 .name{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .price{display:flex;align-items:baseline;gap:8px}.px{font:600 20px var(--mono);font-variant-numeric:tabular-nums}
 .pl{font:12px var(--mono)}.pl.up{color:var(--up)}.pl.down{color:var(--down)}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 0;padding-top:8px;
-border-top:1px solid var(--hair)}.stats dt{font-size:11px;color:var(--ink2)}
-.stats dd{margin:0;font:13px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;
-text-overflow:ellipsis}
-.tile .reason{font-size:12.5px;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
+.tile .reason{font-size:13px;color:var(--ink);padding-top:8px;border-top:1px solid var(--hair);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
 overflow:hidden}.flag{margin:0;font-size:12px;color:var(--down)}
 .ruler{position:relative;height:46px;margin:2px 0}
 .ruler::before{content:"";position:absolute;left:0;right:0;top:21px;height:2px;border-radius:1px;background:var(--hair)}
