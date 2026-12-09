@@ -765,7 +765,6 @@ def _method() -> str:
         '<details class="panel method"><summary><h2>Method and assumptions</h2>'
         '<span class="small">How the report gets its numbers and actions</span></summary>'
         f'<div class="method-grid">{blocks}</div>'
-        '<p class="small">This report is decision support, not financial advice. The workflow never places orders.</p>'
         "</details>"
     )
 
@@ -860,7 +859,7 @@ box-shadow:0 0 0 2px var(--surface)}
 .lab{position:absolute;font:11px var(--mono);color:var(--ink2);white-space:nowrap;transform:translateX(-50%)}
 .lab.top{top:0;color:var(--ink)}.lab.bottom{top:31px}.lab.l{transform:none}.lab.r{transform:translateX(-100%)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:0 0 20px}
-.method summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px}.method summary::-webkit-details-marker{display:none}.method summary::before{content:"▸";color:var(--ink2)}.method[open] summary::before{content:"▾"}.method summary h2{margin:0}.method>p.small{margin-top:14px}
+.method summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px}.method summary::-webkit-details-marker{display:none}.method summary::before{content:"▸";color:var(--ink2)}.method[open] summary::before{content:"▾"}.method summary h2{margin:0}
 .method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;margin-top:8px}.method h3{font-size:14px;margin:12px 0 4px}.method ul{font-size:13px;margin:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 0 24px;margin:16px 0}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;
