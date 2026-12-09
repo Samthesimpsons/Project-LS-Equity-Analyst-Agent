@@ -173,7 +173,8 @@ def test_the_run_facts_are_a_table_at_the_top(tmp_path):
     assert "<thead><tr>" + "".join(f"<th>{h}</th>" for h in head) + "</tr></thead>" in top
     assert "<td>2026-11-29</td><td>2026-08-21</td><td>2026-11-29</td><td>3</td>" in top
     assert "Added stocks" not in top
-    assert "Decision support only: the workflow never trades." in top
+    assert '<p class="meta">ETFs and non-US stocks are not analyzed.</p>' in top
+    assert "never trades" not in page
 
 
 def test_the_page_is_one_offline_file_with_no_external_resource(tmp_path):

@@ -417,7 +417,7 @@ def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int, an
         '<header class="top"><div class="wrap top-in"><div>'
         f'<p class="crumb">runs/{e(report_path(run).relative_to(runs_root(run)).as_posix())}</p><h1>{TITLE}</h1>'
         + table(list(facts), [list(facts.values())], "facts")
-        + '<p class="meta">ETFs and non-US stocks are not analyzed. Decision support only: the workflow never trades.</p>'
+        + '<p class="meta">ETFs and non-US stocks are not analyzed.</p>'
         '</div><button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
         "</div></header>"
     )
