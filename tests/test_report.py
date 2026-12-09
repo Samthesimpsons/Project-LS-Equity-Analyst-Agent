@@ -137,8 +137,10 @@ def test_stock_folders_that_are_not_holdings_are_added_stocks(tmp_path):
         ("NOPE", "added"),
     ]
     page = render(run, snap, cards)
-    assert "<h2>Added stocks" in page and page.count('class="card"') == 5
+    assert "<h2>Watchlist" in page and page.count('class="card"') == 5
+    assert "Stocks that you named for this review. You do not own them." in page
     assert page.count('data-role="added"') == 2 and page.count('class="tile"') == 5
+    assert page.count('<span class="role">watchlist</span>') == 4  # 2 tiles and 2 cards
     assert action(cards[4]) == ("NOT ANALYZED", "Not analyzed: NOPE: not in the SEC ticker list")
 
 
@@ -171,7 +173,7 @@ def test_the_run_facts_are_a_table_at_the_top(tmp_path):
     top = page[page.index('<header class="top">') : page.index("</header>")]
     assert "<thead><tr><th>Review date</th><th>US stocks held</th></tr></thead>" in top
     assert "<tbody><tr><td>2026-11-29</td><td>3</td></tr></tbody>" in top
-    assert "Added stocks" not in top
+    assert "Watchlist" not in top
     assert '<p class="meta">ETFs and non-US stocks are not analyzed.</p>' in top
     assert "never trades" not in page
 

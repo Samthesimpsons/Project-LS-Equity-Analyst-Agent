@@ -272,6 +272,7 @@ def table(head: list[str], rows: list[list[str]], cls: str = "") -> str:
 ACTION_ORDER = ["EXIT", "ADD", "STOP-MANAGED", "HOLD", "WAIT", "NOT ANALYZED"]
 ICONS = {"EXIT": "▼", "ADD": "▲", "STOP-MANAGED": "◆", "HOLD": "●", "WAIT": "○", "NOT ANALYZED": "✕"}
 MODE_NAMES = {Mode.INVESTMENT: "investment", Mode.TRADE: "stop-managed", Mode.PRICE_ONLY: "price only"}
+ROLE_NAMES = {"holding": "holding", "added": "watchlist", "stock": "stock"}
 TABS = {"value": "Value", "exit": "Exit", "add": "Add", "thesis": "Thesis", "red": "Red team", "data": "Data"}
 
 
@@ -372,7 +373,7 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
         _grid("Holdings" if snap else "Stocks", holdings),
     ]
     if added:
-        parts.append(_grid("Added stocks", added))
+        parts.append(_grid("Watchlist", added, "Stocks that you named for this review. You do not own them."))
     parts += [
         _method(),
         "</main>",
@@ -397,7 +398,7 @@ def _top(run: Path, snap: HoldingsSnapshot | None, holdings: int, added: int) ->
     else:
         facts["Stocks"] = str(holdings)
     if added:
-        facts["Added stocks"] = str(added)
+        facts["Watchlist"] = str(added)
     return (
         '<header class="top"><div class="wrap top-in"><div>'
         f'<p class="crumb">runs/{e(report_path(run).relative_to(runs_root(run)).as_posix())}</p><h1>{TITLE}</h1>'
@@ -428,7 +429,7 @@ def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
             '<span class="seg" role="group" aria-label="Role">'
             '<button type="button" data-filter-role="" aria-pressed="true">All</button>'
             '<button type="button" data-filter-role="holding" aria-pressed="false">Holdings</button>'
-            '<button type="button" data-filter-role="added" aria-pressed="false">Added</button></span>'
+            '<button type="button" data-filter-role="added" aria-pressed="false">Watchlist</button></span>'
         )
     return (
         '<div class="toolbar"><div class="wrap bar">'
@@ -442,11 +443,12 @@ def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
     )
 
 
-def _grid(title: str, rows: list[tuple[Card, str, str]]) -> str:
+def _grid(title: str, rows: list[tuple[Card, str, str]], note: str = "") -> str:
     tiles = "".join(_tile(c, label, reason) for c, label, reason in rows)
     return (
         f'<section class="group"><h2>{e(title)} <span class="count">{len(rows)}</span></h2>'
-        f'<div class="grid">{tiles}</div><p class="empty" hidden>No stock matches the filters.</p></section>'
+        + (f'<p class="small">{e(note)}</p>' if note else "")
+        + f'<div class="grid">{tiles}</div><p class="empty" hidden>No stock matches the filters.</p></section>'
     )
 
 
@@ -479,7 +481,7 @@ def _tile(c: Card, label: str, reason: str) -> str:
         f'<a href="#{e(c.ticker)}" class="tile" data-ticker="{e(c.ticker)}" data-role="{e(c.role)}" '
         f'data-action="{e(label)}" data-order="{ACTION_ORDER.index(label)}" '
         f'data-ptv="{"" if ptv is None else f"{ptv:.4f}"}" data-search="{e(search)}">'
-        f'<span class="tile-head"><span class="tk">{e(c.ticker)}</span><span class="role">{e(c.role)}</span>'
+        f'<span class="tile-head"><span class="tk">{e(c.ticker)}</span><span class="role">{ROLE_NAMES[c.role]}</span>'
         f'{badge(label)}</span><span class="name">{e(q.name) if q else "&nbsp;"}</span>'
         f'<span class="price">{price}</span>{_ruler(c)}<dl class="stats">{dl}</dl>'
         f'<span class="reason">{e(reason)}</span>{flag}</a>'
@@ -490,7 +492,7 @@ def _card(c: Card, label: str, reason: str) -> str:
     name = f'<span class="name">{e(c.quality.name)}</span>' if c.quality else ""
     head = (
         f'<header class="card-head"><div class="title"><span class="tk">{e(c.ticker)}</span>{name}'
-        f'<span class="role">{e(c.role)}</span></div><div class="head-r">{badge(label)}<span class="nav">'
+        f'<span class="role">{ROLE_NAMES[c.role]}</span></div><div class="head-r">{badge(label)}<span class="nav">'
         '<button type="button" data-step="-1" aria-label="Previous stock" title="Previous (←)">←</button>'
         '<button type="button" data-step="1" aria-label="Next stock" title="Next (→)">→</button>'
         '<button type="button" data-close aria-label="Close" title="Close (Esc)">✕</button></span></div></header>'
