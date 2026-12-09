@@ -290,7 +290,7 @@ def badge(label: str) -> str:
 
 @dataclass(frozen=True)
 class Mark:
-    """One mark on the value ruler. kind: band (bear to bull), zone, base, stop, target, or price."""
+    """One mark on the value ruler. kind: zone (add zone), base (intrinsic value), exit, stop, target, or price."""
 
     kind: str
     low: float
@@ -298,63 +298,109 @@ class Mark:
     tip: str
 
 
-DRAW_ORDER = {"band": 0, "zone": 1, "base": 2, "stop": 2, "target": 2, "price": 3}
+DRAW_ORDER = {"zone": 0, "exit": 0, "stop": 0, "base": 1, "target": 1, "price": 2}
 
 
 def ruler_marks(card: Card) -> list[Mark]:
-    """The marks of the value ruler. They show the IV range, the base value, the add zones, the trade levels, and the price."""
+    """The marks of the value ruler: the levels that change the action, and the price."""
     lv, a = card.levels, card.analysis
     if lv is None:
         return []
-    marks = []
-    if a and a.bear is not None and a.base is not None and a.bull is not None:
-        marks.append(Mark("band", a.bear, a.bull, f"IV range {money(a.bear)}–{money(a.bull)}"))
-        marks.append(Mark("base", a.base, a.base, f"IV (base) {money(a.base)}"))
-    marks += [
+    marks = [
         Mark("zone", z.zone.bottom, z.zone.top, f"Add zone {money(z.zone.bottom)}–{money(z.zone.top)}")
         for z in lv.add_zones
     ]
+    if a and a.base is not None:
+        marks.append(Mark("base", a.base, a.base, f"Intrinsic value {money(a.base)}"))
+    if lv.value_exit:
+        p = lv.value_exit.price
+        marks.append(Mark("exit", p, p, f"Exit at or above {money(p)} (the bull value)"))
     if lv.trade:
         marks.append(Mark("stop", lv.trade.stop, lv.trade.stop, f"Stop {money(lv.trade.stop)}"))
         marks.append(Mark("target", lv.trade.target, lv.trade.target, f"Target {money(lv.trade.target)}"))
-    marks.append(Mark("price", lv.close, lv.close, f"Price {money(lv.close)}"))
+    marks.append(Mark("price", lv.close, lv.close, f"Now {money(lv.close)}"))
     return marks
 
 
 def _ruler(card: Card) -> str:
-    """The value ruler: one horizontal scale from the lowest to the highest mark, with a 5% pad."""
+    """The value ruler: a scale from the lowest to the highest level, with an 8% pad.
+
+    Green: the add zones. Red: the exit area (at or above the value exit), or the area below the stop.
+    Above the bar: the intrinsic value and the price. Below the bar: the add, exit, stop, and target levels.
+    """
     marks = ruler_marks(card)
-    if not marks:
+    if len(marks) < 2:  # the price alone tells nothing
         return ""
     lo, hi = min(m.low for m in marks), max(m.high for m in marks)
-    pad = (hi - lo) * 0.05 or abs(hi) * 0.05 or 1.0
+    pad = (hi - lo) * 0.08 or abs(hi) * 0.05 or 1.0
     lo, hi = lo - pad, hi + pad
 
     def x(v: float) -> float:
         return (v - lo) / (hi - lo) * 100
 
-    def label(v: float, text: str, where: str) -> str:
-        side = " l" if x(v) < 12 else " r" if x(v) > 88 else ""
-        return f'<span class="lab {where}{side}" style="left:{x(v):.2f}%">{e(text)}</span>'
+    def label(v: float, text: str, row: str, kind: str = "") -> str:
+        side = " l" if x(v) < 14 else " r" if x(v) > 86 else ""
+        return f'<span class="lab {row}{side} {kind}" style="left:{x(v):.2f}%">{e(text)}</span>'
 
     out = []
     for m in sorted(marks, key=lambda m: DRAW_ORDER[m.kind]):
-        width = f";width:{x(m.high) - x(m.low):.2f}%" if m.high > m.low else ""
-        out.append(f'<span class="m {m.kind}" style="left:{x(m.low):.2f}%{width}" data-tip="{e(m.tip)}"></span>')
-    price = next(m for m in marks if m.kind == "price")
-    out.append(label(price.low, money(price.low), "top"))
-    if base := next((m for m in marks if m.kind == "base"), None):
-        out.append(label(base.low, f"IV {money(base.low)}", "bottom"))
+        if m.kind == "exit":
+            where = f"left:{x(m.low):.2f}%;right:0"
+        elif m.kind == "stop":
+            where = f"left:0;width:{x(m.low):.2f}%"
+        elif m.high > m.low:
+            where = f"left:{x(m.low):.2f}%;width:{x(m.high) - x(m.low):.2f}%"
+        else:
+            where = f"left:{x(m.low):.2f}%"
+        out.append(f'<span class="m {m.kind}" style="{where}" data-tip="{e(m.tip)}"></span>')
+    kinds = {m.kind: m for m in marks}
+    if base := kinds.get("base"):
+        out.append(label(base.low, f"Intrinsic value {money(base.low)}", "t1"))
+    out.append(label(kinds["price"].low, f"Now {money(kinds['price'].low)}", "t2"))
+    if zones := [m for m in marks if m.kind == "zone"]:
+        z0, z1 = min(m.low for m in zones), max(m.high for m in zones)
+        out.append(label((z0 + z1) / 2, f"Add {money(z0)}–{money(z1)}", "b", "add"))
+    if ex := kinds.get("exit"):
+        out.append(label(ex.low, f"Exit ≥ {money(ex.low)}", "b", "exit"))
+    if stop := kinds.get("stop"):
+        out.append(label(stop.low, f"Stop {money(stop.low)}", "b", "exit"))
+    if target := kinds.get("target"):
+        out.append(label(target.low, f"Target {money(target.low)}", "b"))
     aria = ". ".join(m.tip for m in marks)
-    return f'<div class="ruler" role="img" aria-label="{e(aria)}">{"".join(out)}</div>'
+    iv = " has-iv" if base else ""
+    return f'<div class="ruler{iv}" role="img" aria-label="{e(aria)}">{"".join(out)}</div>'
 
 
-LEGEND = (
-    '<p class="legend" aria-hidden="true"><span><i class="k price"></i>Price</span>'
-    '<span><i class="k base"></i>IV (base)</span><span><i class="k band"></i>IV range: bear to bull (value exit)</span>'
-    '<span><i class="k zone"></i>Add zone</span><span><i class="k stop"></i>Stop</span>'
-    '<span><i class="k target"></i>Target</span></p>'
-)
+def _levels(card: Card) -> str:
+    """The levels that change the action, each with its distance from the price now."""
+    lv, a = card.levels, card.analysis
+    if lv is None:
+        return ""
+    now = lv.close
+
+    def away(v: float) -> str:
+        return f"{v / now - 1:+.0%}"
+
+    rows = []
+    if a and a.base is not None:
+        rows.append(("Intrinsic value", money(a.base), away(a.base), ""))
+    for z in sorted(lv.add_zones, key=lambda z: -z.zone.top):
+        b, t = z.zone.bottom, z.zone.top
+        # The distance to the near edge: how far the price must move to enter the zone.
+        where = "in zone" if b <= now <= t else away(t if now > t else b)
+        rows.append(("Add", f"{money(b)}–{money(t)}", where, "add"))
+    if ve := lv.value_exit:
+        rows.append(("Exit", money(ve.price), "reached" if ve.reached else away(ve.price), "exit"))
+    if t := lv.trade:
+        rows.append(("Stop", money(t.stop), away(t.stop), "exit"))
+        rows.append(("Target", money(t.target), away(t.target), ""))
+    if not rows:
+        return ""
+    body = "".join(f'<tr class="{k}"><th>{e(n)}</th><td>{e(v)}</td><td>{e(d)}</td></tr>' for n, v, d, k in rows)
+    return (
+        '<table class="lv"><thead><tr><th></th><th>Level</th><th>From now</th></tr></thead>'
+        f"<tbody>{body}</tbody></table>"
+    )
 
 
 def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
@@ -369,7 +415,6 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
         _top(run),
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
-        LEGEND,
         _grid("Holdings", holdings, "US stocks that you own in your IBKR account.")
         if snap
         else _grid("Stocks", holdings, "Stocks that you analyzed with /stock-deep-dive."),
@@ -454,7 +499,7 @@ def _tile(c: Card, label: str) -> str:
         f'data-search="{e(search)}">'
         f'<span class="tile-head"><span class="tk">{e(c.ticker)}</span><span class="role">{ROLE_NAMES[c.role]}</span>'
         f'{badge(label)}</span><span class="name">{e(q.name) if q else "&nbsp;"}</span>'
-        f'<span class="price">{price}</span>{_ruler(c)}</a>'
+        f'<span class="price">{price}</span>{_ruler(c)}{_levels(c)}</a>'
     )
 
 
@@ -477,7 +522,7 @@ def _card(c: Card, label: str, reason: str) -> str:
     if lv:
         held = f" · Cost {money(c.cost)} ({pct(lv.close / c.cost - 1, sign=True)})" if c.cost else ""
         out.append(f'<p class="meta">Close {money(lv.close)} on {e(lv.as_of)}{held} · Mode {MODE_NAMES[lv.mode]}</p>')
-        out += [_ruler(c), LEGEND]
+        out += [_ruler(c), _levels(c)]
     panes = []
     if a and inp:
         panes.append(("value", _value(a, inp)))
@@ -749,14 +794,14 @@ HEAD_JS = (
 
 CSS = """
 :root{--page:#f6f8fa;--surface:#fff;--ink:#1f2328;--ink2:#59636e;--line:#d1d9e0;--hair:#e8ecf0;--accent:#0969da;
---band:#c8ddf8;--good:#0aac23;--critical:#dc3c3d;--serious:#f18a59;--neutral:#6e7781;--up:#1a7f37;--down:#cf222e;
+--good:#0aac23;--critical:#dc3c3d;--serious:#f18a59;--neutral:#6e7781;--up:#1a7f37;--down:#cf222e;
 --note:#fff8c5;--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
 --sans:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#0d1117;--surface:#151b23;--ink:#f0f6fc;
---ink2:#9198a1;--line:#3d444d;--hair:#262c36;--accent:#4493f8;--band:#1e3a5f;--up:#3fb950;--down:#f85149;
+--ink2:#9198a1;--line:#3d444d;--hair:#262c36;--accent:#4493f8;--up:#3fb950;--down:#f85149;
 --note:#2d2610;color-scheme:dark}}
 :root[data-theme="dark"]{--page:#0d1117;--surface:#151b23;--ink:#f0f6fc;--ink2:#9198a1;--line:#3d444d;--hair:#262c36;
---accent:#4493f8;--band:#1e3a5f;--up:#3fb950;--down:#f85149;--note:#2d2610;color-scheme:dark}
+--accent:#4493f8;--up:#3fb950;--down:#f85149;--note:#2d2610;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--page);color:var(--ink);font:14px/1.55 var(--sans);-webkit-text-size-adjust:100%}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
@@ -783,12 +828,6 @@ border-radius:6px;padding:6px 10px;min-width:0}.search{flex:1 1 240px}
 background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 6px;white-space:nowrap}
 .badge.exit{border-color:var(--critical)}.badge.add{border-color:var(--good)}.badge.stop-managed{border-color:var(--serious)}
 main.wrap{padding-top:16px;padding-bottom:48px}
-.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--ink2);margin:0 0 14px}
-.legend span{display:inline-flex;align-items:center;gap:6px}
-.k{display:inline-block;width:16px;height:6px;border-radius:3px}.k.band{background:var(--band)}.k.zone{background:var(--good)}
-.k.base,.k.stop{width:2px;height:12px;border-radius:1px;background:var(--accent)}.k.stop{background:var(--critical)}
-.k.target{width:0;height:12px;border-radius:0;border-left:2px dashed var(--ink2)}
-.k.price{width:10px;height:10px;border-radius:50%;background:var(--ink)}
 .group{margin:0 0 28px}.count{font:500 11px var(--mono);color:var(--ink2);background:var(--hair);border-radius:999px;
 padding:1px 7px;margin-left:4px;letter-spacing:0;text-transform:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px}
@@ -803,17 +842,29 @@ border-radius:8px;padding:14px;color:inherit;text-decoration:none;transition:bor
 .name{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .price{display:flex;align-items:baseline;gap:8px}.px{font:600 20px var(--mono);font-variant-numeric:tabular-nums}
 .pl{font:12px var(--mono)}.pl.up{color:var(--up)}.pl.down{color:var(--down)}
-.ruler{position:relative;height:46px;margin:2px 0}
-.ruler::before{content:"";position:absolute;left:0;right:0;top:21px;height:2px;border-radius:1px;background:var(--hair)}
-.m{position:absolute;top:19px;height:6px}.m::after{content:"";position:absolute;inset:-8px -5px}
-.m.band{border-radius:3px;background:var(--band)}
-.m.zone{min-width:3px;border-radius:3px;background:var(--good);box-shadow:0 0 0 2px var(--surface)}
-.m.base,.m.stop,.m.target{top:14px;width:2px;height:16px;margin-left:-1px;border-radius:1px;background:var(--accent)}
-.m.stop{background:var(--critical)}.m.target{width:0;border-radius:0;background:none;border-left:2px dashed var(--ink2)}
-.m.price{top:17px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--ink);
-box-shadow:0 0 0 2px var(--surface)}
+.ruler{--y:0px;position:relative;height:calc(52px + var(--y));margin:6px 0 0}.ruler.has-iv{--y:15px}
+.ruler::before{content:"";position:absolute;left:0;right:0;top:calc(22px + var(--y));height:4px;border-radius:2px;
+background:var(--hair)}
+.m{position:absolute;top:calc(20px + var(--y));height:8px;border-radius:4px}.m::after{content:"";position:absolute;inset:-8px -5px}
+.m.zone{min-width:12px;background:var(--good)}
+.m.exit,.m.stop{background:color-mix(in srgb,var(--critical) 35%,transparent)}
+.m.base,.m.target{top:calc(15px + var(--y));width:2px;height:18px;margin-left:-1px;border-radius:1px;background:var(--accent)}
+.m.target{background:var(--ink)}
+.m.price{top:calc(18px + var(--y));width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--ink);
+box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--ink)}
 .lab{position:absolute;font:11px var(--mono);color:var(--ink2);white-space:nowrap;transform:translateX(-50%)}
-.lab.top{top:0;color:var(--ink)}.lab.bottom{top:31px}.lab.l{transform:none}.lab.r{transform:translateX(-100%)}
+.lab.t1{top:0}.lab.t2{top:var(--y);color:var(--ink);font-weight:600}.lab.b{top:calc(36px + var(--y))}
+.lab.l{transform:none}.lab.r{transform:translateX(-100%)}.lab.add{color:var(--good)}.lab.exit{color:var(--critical)}
+table.lv{width:100%;border-collapse:collapse;font:12px var(--mono);margin:6px 0 0}
+table.lv th,table.lv td{padding:3px 4px;text-align:right;border:0;border-top:1px solid var(--hair);background:none;
+white-space:nowrap}
+table.lv td:last-child{white-space:normal}table.lv th:first-child,table.lv td:first-child{padding-left:0}
+table.lv th:last-child,table.lv td:last-child{padding-right:0}
+table.lv thead th{font:11px var(--sans);color:var(--ink2);border-top:0}
+table.lv tbody th{text-align:left;font:600 12px var(--sans)}
+table.lv tr.add th,table.lv tr.add td:last-child{color:var(--good)}
+table.lv tr.exit th,table.lv tr.exit td:last-child{color:var(--critical)}
+.card>table.lv{width:min(420px,calc(100% - 40px))}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:0 0 20px}
 .method summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px}.method summary::-webkit-details-marker{display:none}.method summary::before{content:"▸";color:var(--ink2)}.method[open] summary::before{content:"▾"}.method summary h2{margin:0}
 .method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;margin-top:8px}.method h3{font-size:14px;margin:12px 0 4px}.method ul{font-size:13px;margin:0}
@@ -825,7 +876,7 @@ border-bottom:1px solid var(--line);background:var(--surface)}
 .nav{display:inline-flex;gap:4px}.nav button{width:28px;height:28px;border:1px solid var(--line);border-radius:6px;
 background:var(--surface);color:var(--ink);font:13px var(--mono);cursor:pointer}
 .nav button:hover,.icon-btn:hover{border-color:var(--accent)}
-.card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.legend,.pane{margin-left:20px;margin-right:20px}
+.card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.lv,.pane{margin-left:20px;margin-right:20px}
 .card>.reason{margin-top:14px;font-size:14px}.card>.meta{font:12px var(--mono);color:var(--ink2)}
 .card>.ruler{margin-top:10px}
 .tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:10px 0 0;padding:0 14px}
@@ -856,7 +907,7 @@ html.js .card-head{position:sticky;top:0;z-index:2}
 html:not(.js) .toolbar,html:not(.js) .nav,html:not(.js) .tabs{display:none}
 @media (max-width:640px){h1{font-size:19px}.toolbar{position:static}
 .card-head{padding:12px 14px;flex-wrap:wrap}.card-head .name{display:none}
-.card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.legend,.pane{margin-left:14px;margin-right:14px}.tabs{padding:0 8px}}
+.card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.lv,.pane{margin-left:14px;margin-right:14px}.card>table.lv{width:calc(100% - 28px)}.tabs{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 """
 

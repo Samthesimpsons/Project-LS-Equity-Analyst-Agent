@@ -285,7 +285,7 @@ def test_a_ruler_mark_shows_its_tip_on_hover(page, report):
     hold = next(c for c in report.cards if c.ticker == "HOLD")
     page.hover('.tile[data-ticker="HOLD"] .m.base')
     expect(page.locator("#tip")).to_be_visible()
-    expect(page.locator("#tip")).to_have_text(f"IV (base) {money(hold.analysis.base)}")
+    expect(page.locator("#tip")).to_have_text(f"Intrinsic value {money(hold.analysis.base)}")
     page.mouse.move(1, 1)
     expect(page.locator("#tip")).to_be_hidden()
 

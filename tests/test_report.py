@@ -204,17 +204,18 @@ def test_each_stock_has_one_tile_that_links_to_its_detail(tmp_path):
     assert '<option value="NOT ANALYZED">Action: ✕ NOT ANALYZED (2)</option>' in page
 
 
-def test_the_value_ruler_shows_the_price_the_iv_range_and_the_add_zones(tmp_path):
+def test_the_value_ruler_shows_the_price_the_intrinsic_value_the_add_zones_and_the_exit(tmp_path):
     run = make_run(tmp_path)
     _, cards = load_run(run)
     ma = cards[0]
     marks = {m.kind: m for m in ruler_marks(ma)}
     a, lv = ma.analysis, ma.levels
-    assert (marks["band"].low, marks["band"].high, marks["base"].low) == (a.bear, a.bull, a.base)
+    assert (marks["base"].low, marks["exit"].low) == (a.base, lv.value_exit.price) == (a.base, a.bull)
     assert marks["price"].low == lv.close and marks["zone"].low == lv.add_zones[0].zone.bottom
     page = render(run, None, cards)
-    ruler = re.search(r'<div class="ruler" role="img" aria-label="([^"]+)">(.*?)</div>', page)
-    assert f"Price {lv.close:,.2f}" in ruler[1] and "IV (base) 607.17" in ruler[1]
+    ruler = re.search(r'<div class="ruler has-iv" role="img" aria-label="([^"]+)">(.*?)</div>', page)
+    assert f"Now {lv.close:,.2f}" in ruler[1] and "Intrinsic value 607.17" in ruler[1]
+    assert "Intrinsic value 607.17</span>" in ruler[2] and f"Exit ≥ {a.bull:,.2f}</span>" in ruler[2]
     lefts = [float(x) for x in re.findall(r"left:([\d.]+)%", ruler[2])]
     assert lefts and all(0 <= x <= 100 for x in lefts)
 
@@ -567,3 +568,46 @@ def test_a_deep_dive_run_without_holdings_has_one_stocks_grid(tmp_path):
     assert f'<h2>Stocks <span class="count">{len(cards)}</span></h2>' in page
     assert "Stocks that you analyzed with /stock-deep-dive." in page
     assert "<h2>Holdings" not in page and "<h2>Watchlist" not in page and 'id="role"' not in page
+
+
+def test_the_levels_table_gives_each_level_and_its_distance_from_the_price(tmp_path):
+    run = make_run(tmp_path)
+    _, cards = load_run(run)
+    ma = cards[0]
+    lv, a = ma.levels, ma.analysis
+    zone = lv.add_zones[0].zone
+    page = render(run, None, cards)
+    tile = page.split('<a href="#MA" class="tile"')[1].split("</a>")[0]
+    rows = re.findall(r"<tr class=\"(\w*)\"><th>([^<]+)</th><td>([^<]+)</td><td>([^<]+)</td></tr>", tile)
+    assert rows == [
+        ("", "Intrinsic value", f"{a.base:,.2f}", f"{a.base / lv.close - 1:+.0%}"),
+        ("add", "Add", f"{zone.bottom:,.2f}–{zone.top:,.2f}", f"{zone.top / lv.close - 1:+.0%}"),
+        ("exit", "Exit", f"{a.bull:,.2f}", f"{a.bull / lv.close - 1:+.0%}"),
+    ]
+    inside = (zone.bottom + zone.top) / 2
+    exit_hit = Card(**(vars(ma) | {"levels": lv.model_copy(update={"close": inside})}))
+    table = render(run, None, [exit_hit]).split('<table class="lv">')[1]
+    assert "<td>in zone</td>" in table
+    below = Card(**(vars(ma) | {"levels": lv.model_copy(update={"close": zone.bottom * 0.9})}))
+    assert f"<td>{zone.bottom / (zone.bottom * 0.9) - 1:+.0%}</td>" in render(run, None, [below])
+    reached = lv.model_copy(update={"value_exit": lv.value_exit.model_copy(update={"reached": True})})
+    assert "<td>reached</td>" in render(run, None, [Card(**(vars(ma) | {"levels": reached}))])
+
+
+def test_a_stop_managed_tile_shows_the_stop_area_and_the_target_and_no_intrinsic_value(tmp_path):
+    run = make_run(tmp_path, OUTSIDE)
+    _, cards = load_run(run)
+    t = cards[0].levels.trade
+    tile = render(run, None, cards).split('<a href="#MA" class="tile"')[1].split("</a>")[0]
+    assert '<div class="ruler" role="img"' in tile and "Intrinsic value" not in tile
+    assert f"Stop {t.stop:,.2f}</span>" in tile and f"Target {t.target:,.2f}</span>" in tile
+    assert '<tr class="exit"><th>Stop</th>' in tile and '<tr class=""><th>Target</th>' in tile
+
+
+def test_a_price_only_tile_has_no_ruler_and_no_levels_table(tmp_path):
+    run = make_run(tmp_path)
+    _, cards = load_run(run)
+    b = bars()
+    card = Card(**(vars(cards[0]) | {"analysis": None, "levels": plan_levels("MA", b, b[-1].day, cost=500.0)}))
+    tile = render(run, None, [card]).split('<a href="#MA" class="tile"')[1].split("</a>")[0]
+    assert 'class="ruler' not in tile and 'class="lv"' not in tile
