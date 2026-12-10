@@ -326,7 +326,7 @@ def _ruler(card: Card) -> str:
     """The value ruler: a scale from the lowest to the highest level, with an 8% pad.
 
     Green: the add zones. Red: the exit area (at or above the value exit), or the area below the stop.
-    Above the bar: the intrinsic value and the price. Below the bar: the add, exit, stop, and target levels.
+    Above the bar: the intrinsic value (IV) and the price. Below the bar: the add, exit, stop, and target levels.
     """
     marks = ruler_marks(card)
     if len(marks) < 2:  # the price alone tells nothing
@@ -355,7 +355,7 @@ def _ruler(card: Card) -> str:
         out.append(f'<span class="m {m.kind}" style="{where}" data-tip="{e(m.tip)}"></span>')
     kinds = {m.kind: m for m in marks}
     if base := kinds.get("base"):
-        out.append(label(base.low, f"Intrinsic value {money(base.low)}", "t1", "iv"))
+        out.append(label(base.low, f"IV {money(base.low)}", "t1", "iv"))
     out.append(label(kinds["price"].low, f"Now {money(kinds['price'].low)}", "t2"))
     if zones := [m for m in marks if m.kind == "zone"]:
         z0, z1 = min(m.low for m in zones), max(m.high for m in zones)
@@ -383,7 +383,7 @@ def _levels(card: Card) -> str:
 
     rows = []
     if a and a.base is not None:
-        rows.append(("Intrinsic value", money(a.base), away(a.base), "iv"))
+        rows.append(("IV", money(a.base), away(a.base), "iv"))
     for z in sorted(lv.add_zones, key=lambda z: -z.zone.top):
         b, t = z.zone.bottom, z.zone.top
         # The distance to the near edge: how far the price must move to enter the zone.

@@ -216,7 +216,7 @@ def test_the_value_ruler_shows_the_price_the_intrinsic_value_the_add_zones_and_t
     page = render(run, None, cards)
     ruler = re.search(r'<div class="ruler has-iv" role="img" aria-label="([^"]+)">(.*?)</div>', page)
     assert f"Now {lv.close:,.2f}" in ruler[1] and "Intrinsic value 607.17" in ruler[1]
-    assert "Intrinsic value 607.17</span>" in ruler[2] and f"Exit ≥ {a.bull:,.2f}</span>" in ruler[2]
+    assert "IV 607.17</span>" in ruler[2] and f"Exit ≥ {a.bull:,.2f}</span>" in ruler[2]
     lefts = [float(x) for x in re.findall(r"left:([\d.]+)%", ruler[2])]
     assert lefts and all(0 <= x <= 100 for x in lefts)
 
@@ -582,7 +582,7 @@ def test_the_levels_table_gives_each_level_and_its_distance_from_the_price(tmp_p
     tile = page.split('<a href="#MA" class="tile"')[1].split("</a>")[0]
     rows = re.findall(r"<tr class=\"(\w*)\"><th>([^<]+)</th><td>([^<]+)</td><td>([^<]+)</td></tr>", tile)
     assert rows == [
-        ("iv", "Intrinsic value", f"{a.base:,.2f}", f"{a.base / lv.close - 1:+.0%}"),
+        ("iv", "IV", f"{a.base:,.2f}", f"{a.base / lv.close - 1:+.0%}"),
         ("add", "Add", f"{zone.bottom:,.2f}–{zone.top:,.2f}", f"{zone.top / lv.close - 1:+.0%}"),
         ("exit", "Exit", f"{a.bull:,.2f}", f"{a.bull / lv.close - 1:+.0%}"),
     ]
@@ -601,7 +601,7 @@ def test_a_stop_managed_tile_shows_the_stop_area_and_the_target_and_no_intrinsic
     _, cards = load_run(run)
     t = cards[0].levels.trade
     tile = render(run, None, cards).split('<a href="#MA" class="tile"')[1].split("</a>")[0]
-    assert '<div class="ruler" role="img"' in tile and "Intrinsic value" not in tile
+    assert '<div class="ruler" role="img"' in tile and ">IV " not in tile and '<tr class="iv">' not in tile
     assert f"Stop {t.stop:,.2f}</span>" in tile and f"Target {t.target:,.2f}</span>" in tile
     assert '<tr class="exit"><th>Stop</th>' in tile and '<tr class=""><th>Target</th>' in tile
 
