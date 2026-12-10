@@ -271,7 +271,6 @@ def table(head: list[str], rows: list[list[str]], cls: str = "") -> str:
 
 ACTION_ORDER = ["EXIT", "ADD", "STOP-MANAGED", "HOLD", "WAIT", "NOT ANALYZED"]
 ICONS = {"EXIT": "▼", "ADD": "▲", "STOP-MANAGED": "◆", "HOLD": "●", "WAIT": "○", "NOT ANALYZED": "✕"}
-MODE_NAMES = {Mode.INVESTMENT: "investment", Mode.TRADE: "stop-managed", Mode.PRICE_ONLY: "price only"}
 ROLE_NAMES = {"holding": "holding", "added": "watchlist", "stock": "stock"}
 TABS = {"value": "Value", "exit": "Exit", "add": "Add", "thesis": "Thesis", "red": "Red team", "data": "Data"}
 
@@ -526,17 +525,14 @@ def _card(c: Card, label: str, reason: str) -> str:
         '<button type="button" data-step="-1" aria-label="Previous stock" title="Previous (←)">←</button>'
         '<button type="button" data-step="1" aria-label="Next stock" title="Next (→)">→</button>'
         '<button type="button" data-close aria-label="Close" title="Close (Esc)">✕</button></span></div></header>'
-        f'<p class="reason">{e(reason)}</p>'
     )
-    if c.problem and c.levels is None:
-        return f'<section class="card" id="{e(c.ticker)}">{head}</section>'
+    if c.problem and c.levels is None:  # no chart: the reason is the only text, for example why it is not analyzed
+        return f'<section class="card" id="{e(c.ticker)}">{head}<p class="reason">{e(reason)}</p></section>'
     out = [head]
     if c.problem:
         out.append(f'<p class="warn">{e(c.problem)}</p>')
     lv, a, inp = c.levels, c.analysis, c.inputs
     if lv:
-        held = f" · Cost {money(c.cost)} ({pct(lv.close / c.cost - 1, sign=True)})" if c.cost else ""
-        out.append(f'<p class="meta">Close {money(lv.close)} on {e(lv.as_of)}{held} · Mode {MODE_NAMES[lv.mode]}</p>')
         out += [_ruler(c), _levels(c)]
     panes = []
     if a and inp:
@@ -837,7 +833,7 @@ p{margin:6px 0}ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
 .when{margin-left:10px;font:400 13px var(--mono);color:var(--ink2);white-space:nowrap}
 #run{margin-left:4px;padding:3px 6px;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);
 border-radius:6px;cursor:pointer}#run:hover{border-color:var(--accent)}
-html.js .run-date,html:not(.js) #run{display:none}.meta{margin:4px 0 0;color:var(--ink2);font-size:13px}
+html.js .run-date,html:not(.js) #run{display:none}
 .icon-btn{flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
 color:var(--ink);font-size:15px;cursor:pointer}.top-r{display:flex;gap:8px}#method-btn{font-weight:700}
 .toolbar{position:sticky;top:0;z-index:10;background:var(--page);border-bottom:1px solid var(--line)}
@@ -902,8 +898,8 @@ border-bottom:1px solid var(--line);background:var(--surface)}
 .nav{display:inline-flex;gap:4px}.nav button{width:28px;height:28px;border:1px solid var(--line);border-radius:6px;
 background:var(--surface);color:var(--ink);font:13px var(--mono);cursor:pointer}
 .nav button:hover,.icon-btn:hover{border-color:var(--accent)}
-.card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.lv,.pane{margin-left:20px;margin-right:20px}
-.card>.reason{margin-top:14px;font-size:14px}.card>.meta{font:12px var(--mono);color:var(--ink2)}
+.card>.reason,.card>.warn,.card>.ruler,.card>.lv,.pane{margin-left:20px;margin-right:20px}
+.card>.reason{margin-top:14px;font-size:14px}.card>.ruler{margin-top:16px}
 .card>.ruler{margin-top:10px}
 .tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:10px 0 0;padding:0 14px}
 .tabs button{flex:none;border:0;border-bottom:2px solid transparent;background:none;color:var(--ink2);font:13px var(--sans);
@@ -933,7 +929,7 @@ html.js .card-head{position:sticky;top:0;z-index:2}
 html:not(.js) .toolbar,html:not(.js) .nav,html:not(.js) .tabs{display:none}
 @media (max-width:640px){h1{font-size:19px}.toolbar{position:static}
 .card-head{padding:12px 14px;flex-wrap:wrap}.card-head .name{display:none}
-.card>.reason,.card>.meta,.card>.warn,.card>.ruler,.card>.lv,.pane{margin-left:14px;margin-right:14px}.card>table.lv{width:calc(100% - 28px)}.tabs{padding:0 8px}}
+.card>.reason,.card>.warn,.card>.ruler,.card>.lv,.pane{margin-left:14px;margin-right:14px}.card>table.lv{width:calc(100% - 28px)}.tabs{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 """
 

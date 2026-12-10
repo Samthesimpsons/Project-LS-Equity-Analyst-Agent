@@ -68,19 +68,22 @@ def test_the_mock_run_shows_each_action(tmp_path):
     assert new.quality and new.quality.fy is None and new.problem == ""
 
 
+MOAT_EXIT = 'data-ticker="MOAT" data-role="holding" data-action="EXIT"'  # the moat downgrade since the last run
+
+
 def test_the_default_render_is_the_mock_run_with_the_moat_downgrade_of_the_last_run():
     page = dev_html.render(None)
-    assert page.startswith("<!doctype html>") and "moat_downgrade (moat wide → narrow since the last run)" in page
+    assert page.startswith("<!doctype html>") and MOAT_EXIT in page
     assert "What changed" not in page
 
 
 def test_the_render_of_a_run_folder_compares_it_with_the_previous_run_that_has_a_report(tmp_path):
     old = mock_run.build_run(tmp_path, mock_run.LAST_RUN, mock_run.PREVIOUS)
     new = mock_run.build_run(tmp_path, mock_run.TODAY, mock_run.CURRENT)
-    assert "since the last run" not in dev_html.render(new)
+    assert MOAT_EXIT not in dev_html.render(new)
     report_path(old).parent.mkdir(parents=True)
     report_path(old).write_text("<!doctype html>")
-    assert "moat_downgrade (moat wide → narrow since the last run)" in dev_html.render(new)
+    assert MOAT_EXIT in dev_html.render(new)
 
 
 def test_the_render_flag_prints_the_page(tmp_path, monkeypatch, capsys):

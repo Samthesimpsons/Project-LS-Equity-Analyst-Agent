@@ -414,7 +414,8 @@ def test_a_stock_folder_without_agent_files_shows_the_price_only_levels(tmp_path
     _, cards = load_run(run)
     assert cards[0].problem == "Incomplete: missing inputs.json, analysis.json, bear.json."
     card = render(run, None, cards).split('<section class="card" id="MA">')[1].split("</section>")[0]
-    assert "Mode price only" in card and "Thesis-exit trigger" not in card and "Review trigger" in card
+    assert '<p class="warn">Incomplete: missing inputs.json, analysis.json, bear.json.</p>' in card
+    assert "Mode " not in card and "Thesis-exit trigger" not in card and "Review trigger" in card
     assert re.findall(r'data-tab="(\w+)"', card) == ["exit", "add", "data"]
 
 
@@ -482,7 +483,9 @@ def test_a_stop_managed_card_shows_the_stop_and_the_target_and_no_iv(tmp_path):
     tile = page.split('<a href="#MA" class="tile"')[1].split("</a>")[0]
     card = page.split('<section class="card" id="MA">')[1]
     assert 'class="reason"' not in tile and "<dl" not in tile and "Price ÷ IV" not in tile
-    assert '<p class="reason">Stop 498.10, target 725.35.' in card
+    head_to_tabs = card.split('<nav class="tabs"')[0]
+    assert 'class="reason"' not in head_to_tabs and 'class="meta"' not in head_to_tabs  # the chart follows the header
+    assert '<tr class="exit"><th>Stop</th><td>498.10</td>' in card
     assert "<b>Stop-managed:</b>" in page and 'data-tip="IV range' not in page
 
 
