@@ -74,7 +74,7 @@ CURRENT = [
     Mock("TRDE", "Mock Outside Method Ltd.", BASE[:-1] + [TRADE_CLOSE], cost=400.0, inputs=OUTSIDE),
     Mock("CYCL", "Mock Cyclical Steel Inc.", cost=450.0, inputs=CYCLICAL, fund=CYCLE),
     Mock("FALL", "Mock Falling Price Inc.", BASE[:-1] + [470.0], cost=640.0, inputs=OUTSIDE),
-    Mock("NOPE", "", cost=90.0, refused="NOPE: FY2025 forms ['20-F']. v1 analyzes only 10-K filers."),
+    Mock("NOPE", "", cost=90.0, refused="NOPE: FY2025 forms ['20-F']. Version 1 analyzes only 10-K filers."),
     Mock("WAIT", "Mock Watchlist Co."),
     Mock("ADDN", "Mock New Idea Corp", BASE[:-1] + [ADD_CLOSE]),
     Mock(
@@ -174,9 +174,13 @@ def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
             "ticker": m.ticker,
             "as_of": day.isoformat(),
             "verdict": m.verdict,
-            "summary": "Mock red team. The price already implies strong growth.",
+            "summary": ["Mock red team.", "The price already implies strong growth."],
             "points": [
-                {"claim": "The implied growth leaves little room for error.", "severity": "high"},
+                {
+                    "claim": "The implied growth leaves little room for error.",
+                    "evidence": ["The price implies more growth than the history.", "One weak year cuts the value."],
+                    "severity": "high",
+                },
                 {"claim": "Regulation can cut interchange fees.", "severity": "medium"},
                 {"claim": "Stablecoins can take payment volume.", "severity": "low"},
             ],

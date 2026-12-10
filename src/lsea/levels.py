@@ -48,8 +48,8 @@ MAX_ADD_ZONES = 3
 FALL_YEARS = 2
 FALL_RULE = f"revenue and OCF both fall in each of the last {FALL_YEARS} fiscal years (plan line 128)"
 INCOME_FALL_RULE = (
-    f"revenue and net income both fall in each of the last {FALL_YEARS} fiscal years (plan line 128; "
-    "net income replaces OCF for banks and financial firms)"
+    f"revenue and net income both fall in each of the last {FALL_YEARS} fiscal years (plan line 128). "
+    "For banks and financial firms, net income replaces OCF."
 )
 INCOME_TYPES = frozenset({BusinessType.BANK, BusinessType.FINANCIAL})
 LEVERAGE_RULE = f"Debt/EBITDA above {DEBT_TO_EBITDA_MAX}: the debt gate fails (plan line 128)"
@@ -61,9 +61,9 @@ HEURISTIC = "Heuristic levels: no backtest against random levels supports them y
 BROKEN = "A broken zone is candidate resistance (report line 191). It is not support, and it is not a short signal."
 REVIEW = "A review trigger forces a new deep dive. It is not a sell signal (plan PM-3)."
 VALUE_EXIT = (
-    "Sell the position when the price is way above the IV: at or above the bull value (plan decision 13; "
-    "part-1-notes.md:121, 209; part-2-notes.md:63). Do not sell only because the price reaches the base value "
-    "(part-1-notes.md:233)."
+    "Sell the position at or above the bull value (plan decision 13; part-1-notes.md:121, 209; "
+    "part-2-notes.md:63). At that price, the stock is expensive. "
+    "Do not sell only because the price reaches the IV (part-1-notes.md:233)."
 )
 TRADE = (
     "Stop-managed, not investment mode: the business is outside the method, so no value sets the levels. "
@@ -73,7 +73,7 @@ TRADE = (
     "It is not a sell signal (plan decision 12)."
 )
 NO_ZONE = (
-    f"No intact support zone lies below the close, so the stop is {VOLATILITY_STOP_ATR:g} x ATR below the close: "
+    f"No intact support zone lies below the close. The stop is {VOLATILITY_STOP_ATR:g} x ATR below the close: "
     "the widest stop that the trade rules allow (report line 193). It is no new entry: Khoo does not buy "
     'without support, because "cheap can get cheaper" (report line 48).'
 )

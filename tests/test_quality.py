@@ -438,9 +438,7 @@ def test_temporary_capex_gives_a_fallback_type_for_capex_that_does_not_level_off
     suggestion = assess(company, OTHER, splits=[]).suggestion
     assert suggestion.business_type is BusinessType.TEMPORARY_CAPEX
     assert suggestion.fallback is BusinessType.CONSISTENT_EARNINGS
-    assert any(
-        r.startswith("If CapEx does not level off") and "consistent_ocf is skipped" in r for r in suggestion.reasons
-    )
+    assert any(r.startswith("If CapEx does not level off") and "skips consistent_ocf" in r for r in suggestion.reasons)
     assert assess(history(), OTHER, splits=[]).suggestion.fallback is None
 
 

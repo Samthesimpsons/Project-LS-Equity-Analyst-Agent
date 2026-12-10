@@ -1,8 +1,11 @@
 """The bullet format of the agent text and the ASD-STE100 checks of lsea validate (plan decision 22)."""
 
+import ast
 import json
+import re
 from pathlib import Path
 
+import mock_run
 import pytest
 
 from lsea.cli import main
@@ -97,3 +100,44 @@ def test_cli_validate_prints_each_style_problem_and_fails(tmp_path, capsys):
     path.write_text(json.dumps(MA_INPUTS))
     assert main(["validate", "inputs", str(path)]) == 0
     assert capsys.readouterr().out == f"OK: {path} is a valid AnalystInputs\n"
+
+
+def _code_texts(path: Path):
+    """The string literals of a module without its docstrings, CSS, and JS. A formatted value is one word "X"."""
+    tree = ast.parse(path.read_text())
+    skip = {
+        id(n.body[0].value)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Module | ast.FunctionDef | ast.ClassDef) and n.body and isinstance(n.body[0], ast.Expr)
+    }
+    skip |= {
+        id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) in ("CSS", "JS")
+    }
+    for node in ast.walk(tree):
+        if id(node) in skip:
+            continue
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node.lineno, node.value
+        elif isinstance(node, ast.JoinedStr):
+            yield node.lineno, "".join(v.value if isinstance(v, ast.Constant) else "X" for v in node.values)
+
+
+def test_each_sentence_that_the_code_writes_has_at_most_20_words():
+    """The notes, rules, flags, and report text that the engine writes follow the limit of the agent text."""
+    src = Path(__file__).parents[1] / "src" / "lsea"
+    long = [
+        f"{path.relative_to(src)}:{line}: {s}"
+        for path in sorted(src.rglob("*.py"))
+        for line, text in _code_texts(path)
+        for s in sentences(" ".join(re.sub(r"<[^>]*>", " ", text).split()))
+        if len(s.split()) > MAX_WORDS
+    ]
+    assert long == []
+
+
+def test_the_agent_files_of_the_mock_run_meet_the_style_rules(tmp_path):
+    """The preview shows the format that the agents must write."""
+    run, _ = mock_run.build(tmp_path)
+    for folder in sorted(p for p in run.iterdir() if (p / "bear.json").exists()):
+        assert style_problems(AnalystInputs.model_validate_json((folder / "inputs.json").read_text())) == []
+        assert style_problems(BearCase.model_validate_json((folder / "bear.json").read_text())) == []

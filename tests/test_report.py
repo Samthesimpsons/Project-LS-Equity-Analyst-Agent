@@ -596,7 +596,7 @@ def test_the_method_section_is_a_popover_of_the_header_button_and_uses_the_engin
     assert '<button id="method-btn" class="icon-btn" type="button" popovertarget="method" ' in page
     method = page[page.index('<div id="method" popover') : page.index('<div class="toolbar')]
     assert '<h2 id="method-h">Method and assumptions</h2>' in method and 'popovertargetaction="hide"' in method
-    assert f"{MOS_WIDE:.0%} below it for a company with a strong, lasting edge" in method
+    assert f"{MOS_WIDE:.0%} below it for a wide moat (a strong, lasting edge)" in method
     assert f"The price is {REVIEW_DRAWDOWN:.0%} below your cost" in method
     assert "decision support" not in page
 

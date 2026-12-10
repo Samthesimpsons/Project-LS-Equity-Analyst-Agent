@@ -752,8 +752,8 @@ METHOD = [
                 "The code calculates the value of each case. The IV is the base case."
             ),
             (
-                "The discount rate is the yearly return that you ask for: 8% by default, 7% for strong and steady "
-                "companies, and 9–10% for weak or cyclical companies. You can set another rate."
+                "The discount rate is the yearly return that you ask for. It is 8% by default, 7% for strong and "
+                "steady companies, and 9–10% for weak or cyclical companies. You can set another rate."
             ),
         ],
     ),
@@ -761,8 +761,8 @@ METHOD = [
         "When to add (ADD)",
         [
             (
-                f"Only well below the IV: {MOS_WIDE:.0%} below it for a company with a strong, lasting edge "
-                f"(a wide moat), and {MOS_OTHER:.0%} below it for other companies. This buffer is the margin of safety."
+                f"Only well below the IV: {MOS_WIDE:.0%} below it for a wide moat (a strong, lasting edge), "
+                f"{MOS_OTHER:.0%} for other companies. This buffer is the margin of safety."
             ),
             "Only in a support zone: a price range where buyers stopped a fall before.",
             f"In up to {MAX_ADD_ZONES} equal parts, one for each zone.",
@@ -773,9 +773,13 @@ METHOD = [
         [
             "The price reaches the bull value: the stock is expensive.",
             (
-                f"The story breaks: the sales and the cash flow fall for {FALL_YEARS} years in a row, the debt is more than "
-                f"{DEBT_TO_EBITDA_MAX:g} years of operating profit (EBITDA), the analyst lowers the moat, "
-                "or the red team finds the thesis broken. Then sell at any price."
+                "The story breaks. Then sell at any price. Each of these facts breaks it:",
+                [
+                    f"The sales and the cash flow fall for {FALL_YEARS} years in a row.",
+                    f"The debt is more than {DEBT_TO_EBITDA_MAX:g} years of operating profit (EBITDA).",
+                    "The analyst lowers the moat.",
+                    "The red team finds the thesis broken.",
+                ],
             ),
             "A price at the IV is not a reason to sell.",
         ],
@@ -784,7 +788,7 @@ METHOD = [
         "Special cases",
         [
             (
-                "Cyclical companies (their profits rise and fall with the economy): the value uses the typical profit "
+                "Cyclical companies: their profits rise and fall with the economy. The value uses the typical profit "
                 f"margin of 10 years, or the book value. The margin of safety is {MOS_OTHER:.0%}."
             ),
             (
@@ -796,14 +800,20 @@ METHOD = [
     (
         "Review alerts (not sell signals)",
         [
-            (
-                f"The price is {REVIEW_DRAWDOWN:.0%} below your cost, or it is {REVIEW_RELATIVE:.0%} behind the "
-                "S&P 500 (SPY) over 12 months or since you bought it."
-            ),
+            f"The price is {REVIEW_DRAWDOWN:.0%} below your cost.",
+            f"The stock is {REVIEW_RELATIVE:.0%} behind the S&P 500 (SPY) over 12 months, or since you bought it.",
             "A STOP-MANAGED holding closes below the stop of your last review.",
         ],
     ),
 ]
+
+
+def _method_item(item: str | tuple[str, list[str]]) -> str:
+    """One bullet of the Method panel. A (text, items) pair gives a bullet with a sub-list."""
+    if isinstance(item, str):
+        return f"<li>{e(item)}</li>"
+    text, sub = item
+    return f"<li>{e(text)}{bullets(sub)}</li>"
 
 
 def _method() -> str:
@@ -812,7 +822,7 @@ def _method() -> str:
     The browser closes it on Escape or on a click outside it, also without JS.
     """
     blocks = "".join(
-        f"<section><h3>{e(title)}</h3><ul>{''.join(f'<li>{e(x)}</li>' for x in items)}</ul></section>"
+        f"<section><h3>{e(title)}</h3><ul>{''.join(_method_item(x) for x in items)}</ul></section>"
         for title, items in METHOD
     )
     return (
@@ -936,7 +946,7 @@ tbody tr:last-child td{border-bottom:0}th{background:var(--page);color:var(--ink
 .sev{display:inline-flex;align-items:center;gap:6px;min-width:70px;font:600 11px var(--mono);text-transform:uppercase}
 .sev::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--neutral)}
 .sev.high::before{background:var(--critical)}.sev.medium::before{background:var(--serious)}
-.points>li,.sources li{margin:6px 0}.points ul{margin:2px 0 8px}td ul.small{margin:2px 0 0;padding-left:16px}.sources{font-size:12.5px;color:var(--ink2);word-break:break-word}
+.points{list-style:none;padding-left:0}.points>li{display:grid;grid-template-columns:76px 1fr;align-items:baseline}.points>li>ul{grid-column:2;margin:2px 0 8px;padding-left:18px}.points>li,.sources li{margin:6px 0}td ul.small{margin:2px 0 0;padding-left:16px}.sources{font-size:12.5px;color:var(--ink2);word-break:break-word}
 #tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--surface);font:12px var(--mono);
 padding:4px 8px;border-radius:4px;white-space:nowrap}
 #scrim{display:none}
@@ -949,7 +959,7 @@ html.js body.detail-open{overflow:hidden}
 html.js #details .card{display:none;margin:0;border:0;border-radius:0}html.js #details .card.open{display:block}
 html.js .card-head{position:sticky;top:0;z-index:2}
 html:not(.js) .toolbar,html:not(.js) .nav,html:not(.js) .tabs{display:none}
-@media (max-width:640px){h1{font-size:19px}.toolbar{position:static}
+@media (max-width:640px){.points>li>ul{grid-column:1/-1}h1{font-size:19px}.toolbar{position:static}
 .card-head{padding:12px 14px;flex-wrap:wrap}.card-head .name{display:none}
 .card>.reason,.card>.warn,.card>.ruler,.card>.lv,.pane{margin-left:14px;margin-right:14px}.card>table.lv{width:calc(100% - 28px)}.tabs{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

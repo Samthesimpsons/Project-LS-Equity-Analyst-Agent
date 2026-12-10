@@ -55,7 +55,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     if not all(form.startswith("10-K") for form in forms) or prices.currency != history.currency:
         raise DataError(
             f"{history.ticker}: FY{latest} forms {forms}, reporting currency {history.currency}, "
-            f"price currency {prices.currency}. v1 analyzes only 10-K filers that report in the price currency."
+            f"price currency {prices.currency}. Version 1 analyzes only 10-K filers that report in the price currency."
         )
     as_of, price = prices.closes[-1]
     flags = [f"FY values, not TTM: the latest fiscal year is FY{latest}, which ends {ends[latest]}"]

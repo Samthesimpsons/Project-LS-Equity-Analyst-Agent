@@ -205,15 +205,15 @@ def assess(
     if business_type is BusinessType.TEMPORARY_CAPEX:
         fallback, why = suggest_business_type(history, industry, skip=CAPEX_PHASE_SKIP)
         reasons.append(
-            f"If CapEx does not level off, use {fallback.value}: the next type in the order. consistent_ocf is "
-            f"skipped, because DCF-20 ignores CapEx (plan decision 17). {why[-1]}"
+            f"If CapEx does not level off, use {fallback.value}: the next type in the order. The order skips "
+            f"consistent_ocf, because DCF-20 ignores CapEx (plan decision 17). {why[-1]}"
         )
     end = max(f.end for facts in history.series.values() for f in facts if f.fy == fy)
     notes = [f"FY values, not TTM: FY{fy} ends {end}"]
     if business_type in (BusinessType.BANK, BusinessType.FINANCIAL):
         notes.append(
             "The debt gates are for industrial companies (stockoracle-notes.md:336-341). "
-            "For banks and insurers, interest expense and OCF have another meaning, and companyfacts often "
+            "For banks and insurers, interest expense and OCF have another meaning. Also, companyfacts often "
             "has no operating income and no current assets. Judge the gates with care."
         )
     facts = Source(
@@ -570,8 +570,8 @@ def suggest_business_type(
         reasons.append(f"{sic} is not a bank, finance, or insurance code")
         if cyclical_industry := any(industry.sic in codes for codes in CYCLICAL_SIC):
             reasons.append(
-                f"{sic} is a cyclical industry: commodity prices or capital spending drive its profits, "
-                "and a 10-year window can hold only the up-cycle"
+                f"{sic} is a cyclical industry. Commodity prices or capital spending drive its profits, "
+                "so a 10-year window can hold only the up-cycle"
             )
 
     table = _table(history)

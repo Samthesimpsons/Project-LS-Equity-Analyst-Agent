@@ -318,7 +318,7 @@ def test_the_value_exit_is_a_full_exit_at_the_bull_value():
     b = series(*SUPPORT)
     exit_ = plan(b, analysis=analysis(base=80.0, bull=95.0)).value_exit
     assert (exit_.price, exit_.from_close, exit_.reached) == (95.0, 0.0, True)
-    assert "way above" in exit_.note and "decision 13" in exit_.note
+    assert "the stock is expensive" in exit_.note and "decision 13" in exit_.note
     exit_ = plan(b, analysis=analysis(base=80.0, bull=95.01)).value_exit
     assert (exit_.price, exit_.reached) == (95.01, False)
     assert exit_.from_close == pytest.approx(95.01 / 95 - 1)
