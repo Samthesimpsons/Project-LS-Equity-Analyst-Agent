@@ -4,6 +4,7 @@ The page is the mock run of scripts/mock_run.py, which has each action. The expe
 Set up the browser once per clone: uv run poe setup
 """
 
+import re
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ import mock_run
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
+from lsea.pipeline import write_report, write_site
 from lsea.report import ACTION_ORDER, Card, action, load_run, money, render
 
 OPEN = "#details .card.open"
@@ -23,6 +25,7 @@ OPEN = "#details .card.open"
 class Report:
     url: str
     cards: list[Card]
+    site: str  # the folder of the site pages (lsea site): one page per mock review
 
     def label(self, ticker: str) -> str:
         return action(next(c for c in self.cards if c.ticker == ticker))[0]
@@ -49,9 +52,13 @@ def report(tmp_path_factory) -> Iterator[Report]:
     old = load_run(previous)[1]
     snap, cards = load_run(run, previous=old)
     (root / "report.html").write_text(render(run, snap, cards))
+    write_report(previous, None)
+    write_report(run, previous)
+    write_site(root)
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(root)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield Report(url=f"http://127.0.0.1:{server.server_port}/report.html", cards=cards)
+    base = f"http://127.0.0.1:{server.server_port}"
+    yield Report(url=f"{base}/report.html", cards=cards, site=f"{base}/site/")
     server.shutdown()
     server.server_close()
 
@@ -343,3 +350,19 @@ def test_the_method_button_opens_the_method_and_escape_the_close_button_or_a_cli
         expect(text).to_be_in_viewport()
         close()
         expect(text).to_be_hidden()
+
+
+def test_the_site_index_opens_the_newest_review_and_the_date_menu_opens_another_with_the_same_card(browser, report):
+    errors: list[str] = []
+    today, last = mock_run.TODAY.isoformat(), mock_run.LAST_RUN.isoformat()
+    page = new_page(browser, report.site + "index.html#HOLD", errors)
+    expect(page).to_have_url(re.compile(rf"/site/{today}\.html#HOLD$"))
+    expect(page.locator(OPEN)).to_have_id("HOLD")
+    expect(page.locator("#run")).to_have_value(today)
+    page.select_option("#run", last)
+    expect(page).to_have_url(re.compile(rf"/site/{last}\.html#HOLD$"))
+    expect(page.locator(OPEN)).to_have_id("HOLD")
+    expect(page.locator("#run")).to_have_value(last)
+    expect(page.locator(".run-date")).to_be_hidden()
+    page.context.close()
+    assert errors == []

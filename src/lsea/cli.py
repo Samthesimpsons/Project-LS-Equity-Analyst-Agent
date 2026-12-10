@@ -12,7 +12,7 @@ from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapsho
 from lsea.data.cache import DataError
 from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
-from lsea.pipeline import level_plan, quality_report, write_report
+from lsea.pipeline import SITE, level_plan, quality_report, write_report, write_site
 from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
 from lsea.report import journal_path, report_path, summary_text
 from lsea.valuation import ValuationInputError
@@ -52,6 +52,10 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument(
         "--previous", type=Path, help="The last run folder, for the stop check and the moat-downgrade exit."
     )
+    st = sub.add_parser(
+        "site", help="Write runs/site/: one page per finished review with a date menu, and index.html (the newest)."
+    )
+    st.add_argument("runs", type=Path, nargs="?", default=Path("runs"), help="The runs folder. Default: runs.")
     rs = sub.add_parser("resolve", help="Find the ticker for each ticker or company name (SEC ticker list, JSON).")
     rs.add_argument("queries", nargs="+", help='Tickers or company names, for example INTU "Allstate".')
     pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
@@ -92,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
             cards = write_report(args.run, args.previous)
             print(f"OK: {report_path(args.run)}: {len(cards)} stock cards; journal {journal_path(args.run)}")
             print(summary_text(cards))
+        elif args.command == "site":
+            dates = write_site(args.runs)
+            print(f"OK: {args.runs / SITE}: reviews {', '.join(dates)}; index.html opens {dates[0]}")
         elif args.command == "resolve":
             rows = ticker_rows()
             print(json.dumps([resolve(q, rows) for q in args.queries], indent=2))

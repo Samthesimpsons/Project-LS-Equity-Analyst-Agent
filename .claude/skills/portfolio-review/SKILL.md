@@ -42,7 +42,7 @@ This is a stock analysis, not portfolio management (plan decision 14). The holdi
 9. **Provenance.** For each stock, run `uv run lsea provenance F`. If it prints UNMATCHED lines, start the agent that owns the file once more (`equity-analyst` for `inputs.json`, `bear-analyst` for `bear.json`). Give it the folder and the UNMATCHED lines, and ask it to fix only those numbers. Run the check again. If it still fails, go on: the report shows the warning.
 10. **Report.** Find the latest earlier run folder in `runs/data/` that has a report in `runs/report/`. Run `uv run lsea report R` (add `--previous <that folder>` when one exists: the stop check and the moat-downgrade exit compare with it). It writes `runs/report/<date>.html` and `runs/journal/<date>.csv`, and prints a text summary. Each stock folder that is not a holding is an added stock: it shows in the "Watchlist" section.
 11. **Answer.** Show the text summary as it is. Then give 2 to 4 sentences: each EXIT or ADD action and each fired review trigger, with its reason. For an added stock, ADD means that the price is in a buy zone. Copy each number from the summary. Do not calculate new numbers.
-12. **Publish on request.** The report is a local file. Publish it as a private claude.ai page only when the user asks (plan decision 2).
+12. **Publish.** Run `uv run poe publish`. It writes `runs/site/` (one page per finished review, with a date menu) and uploads only that folder to the private Vercel project `lsea-reports`. Only a login with the user's Vercel account opens it (plan decision 21). Give the user the production URL from the output. If the upload fails, for example because the Vercel CLI is not logged in, give the error. The local report is still complete.
 
 ## Notes
 

@@ -403,16 +403,17 @@ def _levels(card: Card) -> str:
     )
 
 
-def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
+def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], runs: list[str] | None = None) -> str:
     """The report as one offline HTML file: a stock grid with filters, and one detail card per stock.
 
     The code computes each number and each action. Agent text and source text go in as written, HTML-escaped.
+    runs: the review dates of the site, newest first. The header then has a date menu that opens <date>.html.
     """
     rows = [(c, *action(c)) for c in cards]
     holdings = [r for r in rows if r[0].role != "added"]
     added = [r for r in rows if r[0].role == "added"]
     parts = [
-        _top(run),
+        _top(run, runs),
         _method(),
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
@@ -437,15 +438,31 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card]) -> str:
     )
 
 
-def _top(run: Path) -> str:
+def render_index(latest: str) -> str:
+    """The index page of the site: it opens the page of the newest review, with the same #ticker."""
+    page = f"{e(latest)}.html"
+    return (
+        '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        f'<title>{TITLE}</title>\n<meta http-equiv="refresh" content="0; url={page}">\n'
+        f"<script>location.replace('{page}' + location.hash)</script>\n</head>\n"
+        f'<body><p><a href="{page}">Latest review: {e(latest)}</a></p></body>\n</html>\n'
+    )
+
+
+def _top(run: Path, runs: list[str] | None = None) -> str:
     """The title, the review date, and 2 buttons: the method panel and the theme.
 
     A full review gets the holdings, the research, and the prices on that day.
     The grid titles and the toolbar show the stock counts.
+    With runs (the site), the date is a menu of the review dates. Without JS, the date shows as text.
     """
+    date = e(run.name)
+    if runs:
+        options = "".join(f'<option value="{e(r)}"{" selected" * (r == run.name)}>{e(r)}</option>' for r in runs)
+        date = f'<span class="run-date">{date}</span><select id="run" aria-label="Review date">{options}</select>'
     return (
         '<header class="top"><div class="wrap top-in">'
-        f'<h1>{TITLE} <span class="when">Review date {e(run.name)}</span></h1><span class="top-r">'
+        f'<h1>{TITLE} <span class="when">Review date {date}</span></h1><span class="top-r">'
         '<button id="method-btn" class="icon-btn" type="button" popovertarget="method" '
         'aria-label="Method and assumptions" title="Method and assumptions">!</button>'
         '<button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
@@ -817,7 +834,10 @@ p{margin:6px 0}ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
 .muted,.small{color:var(--ink2)}.small{font-size:12px}.warn{color:var(--down)}
 .top{background:var(--surface);border-bottom:1px solid var(--line)}
 .top-in{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:14px;padding-bottom:14px}
-.when{margin-left:10px;font:400 13px var(--mono);color:var(--ink2);white-space:nowrap}.meta{margin:4px 0 0;color:var(--ink2);font-size:13px}
+.when{margin-left:10px;font:400 13px var(--mono);color:var(--ink2);white-space:nowrap}
+#run{margin-left:4px;padding:3px 6px;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);
+border-radius:6px;cursor:pointer}#run:hover{border-color:var(--accent)}
+html.js .run-date,html:not(.js) #run{display:none}.meta{margin:4px 0 0;color:var(--ink2);font-size:13px}
 .icon-btn{flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
 color:var(--ink);font-size:15px;cursor:pointer}.top-r{display:flex;gap:8px}#method-btn{font-weight:700}
 .toolbar{position:sticky;top:0;z-index:10;background:var(--page);border-bottom:1px solid var(--line)}
@@ -935,6 +955,9 @@ JS = r"""
   }
   padTop();
   window.addEventListener('resize', padTop);
+
+  // The date menu of the site: open the page of that review, with the same stock card open.
+  $('#run')?.addEventListener('change', (ev) => { location.href = `${ev.target.value}.html${location.hash}`; });
 
   $('#theme').addEventListener('click', () => {
     const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;

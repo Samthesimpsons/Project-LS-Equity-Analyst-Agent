@@ -13,6 +13,7 @@ from lsea.report import (
     Card,
     load_run,
     render,
+    render_index,
     report_path,
     runs_root,
     write_journal,
@@ -20,6 +21,7 @@ from lsea.report import (
 
 BENCHMARK = "SPY"
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+SITE = "site"
 
 
 def quality_report(ticker: str, refresh: bool = False) -> QualityReport:
@@ -60,13 +62,44 @@ def write_report(run: Path, previous: Path | None) -> list[Card]:
     return cards
 
 
-def previous_run(run: Path) -> Path | None:
-    """The newest run folder with holdings.json and a report that comes before run in the run order.
+def review_runs(root: Path) -> list[Path]:
+    """The finished reviews under root (runs/), in date order: runs/data/<date> folders with holdings.json and a report.
 
-    The run order is the date order of the run folders (runs/data/<date>). A folder with another name is not in it.
+    A folder with another name is not in the run order. A deep dive has no holdings.json.
     """
-    folders = sorted(f for f in (runs_root(run) / DATA).iterdir() if DATE.fullmatch(f.name))
-    if run not in folders:
+    folders = sorted(f for f in (root / DATA).iterdir() if DATE.fullmatch(f.name))
+    return [f for f in folders if (f / "holdings.json").exists() and report_path(f).exists()]
+
+
+def previous_run(run: Path) -> Path | None:
+    """The newest finished review that comes before run in the run order (review_runs).
+
+    A ValueError for a folder that is not in runs/data (runs_root).
+    """
+    root = runs_root(run)
+    if not DATE.fullmatch(run.name):
         return None
-    done = [f for f in folders[: folders.index(run)] if (f / "holdings.json").exists() and report_path(f).exists()]
+    done = [f for f in review_runs(root) if f.name < run.name]
     return done[-1] if done else None
+
+
+def write_site(root: Path) -> list[str]:
+    """Write root/site/: one page per finished review, and index.html, which opens the newest. Return the dates.
+
+    Each page is the report of its review, made again with the current code, so all pages have one layout.
+    Its header has a menu of all review dates, newest first. The page of a date that is gone is removed.
+    """
+    runs = review_runs(root)[::-1]
+    if not runs:
+        raise ValueError(f"no finished review (holdings.json and a report) in {root / DATA}")
+    out = root / SITE
+    out.mkdir(exist_ok=True)
+    for page in out.glob("*.html"):
+        page.unlink()
+    dates = [r.name for r in runs]
+    for run in runs:
+        previous = previous_run(run)
+        snap, cards = load_run(run, previous=load_run(previous)[1] if previous else None)
+        (out / f"{run.name}.html").write_text(render(run, snap, cards, dates))
+    (out / "index.html").write_text(render_index(dates[0]))
+    return dates

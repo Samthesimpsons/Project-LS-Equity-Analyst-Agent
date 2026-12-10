@@ -171,6 +171,17 @@ def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
     assert "<p><b>Engine note:</b> The mean P/E &lt;expanded&gt;.</p>" in render(run, snap, cards)
 
 
+def test_the_site_header_has_a_menu_of_the_review_dates_and_the_report_has_none(tmp_path):
+    run = make_run(tmp_path)
+    snap, cards = load_run(run)
+    page = render(run, snap, cards, ["2026-11-30", "2026-11-29"])
+    assert (
+        '<span class="when">Review date <span class="run-date">2026-11-29</span><select id="run" aria-label="Review date">'
+        '<option value="2026-11-30">2026-11-30</option><option value="2026-11-29" selected>2026-11-29</option>'
+    ) in page
+    assert '<select id="run"' not in render(run, snap, cards)
+
+
 def test_the_header_is_only_the_title_the_review_date_and_2_buttons(tmp_path):
     run = make_run(tmp_path)
     page = render(run, *load_run(run))

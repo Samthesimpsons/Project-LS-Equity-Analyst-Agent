@@ -30,7 +30,7 @@ uv run lsea --help            # all steps
 uv run lsea report --help     # the arguments of one step
 ```
 
-The development tasks (`setup`, `check`, `format`, `dev-html`) are [poe](https://poethepoet.natn.io) tasks: `uv run poe --help`.
+The development tasks (`setup`, `check`, `format`, `dev-html`, `publish`) are [poe](https://poethepoet.natn.io) tasks: `uv run poe --help`.
 
 ## How it works
 
@@ -78,12 +78,15 @@ flowchart LR
 ```
 runs/                              each review writes <date>
 ├── report/<date>.html             the report: one offline HTML file
+├── site/                          one page per review with a date menu, and index.html (lsea site)
 ├── data/<date>/                   holdings.json (IBKR snapshot) and one folder per stock
 │   └── <TICKER>/                  fundamentals, quality, analysis, levels (engine); inputs (analyst); bear (red team)
 └── journal/<date>.csv             one row per stock, for a later test of the levels
 ```
 
 The report has one tile per stock with a value ruler, and a detail view with the tabs Value, Exit, Add, Thesis, Red team, and Data. The stop check and the moat-downgrade exit read the last review, so keep at least the newest data folder.
+
+`uv run poe publish` writes `runs/site/` and uploads only that folder to the Vercel project `lsea-reports`. The project has Vercel Authentication on all deployments, so only a login with your Vercel account opens it, on a PC or a phone. The upload goes from your PC to Vercel. Git and GitHub never get `runs/`. Do not connect the project to the GitHub repository: a build from GitHub has no `runs/` folder and would replace the site with an empty one.
 
 ### Actions
 

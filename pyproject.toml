@@ -50,6 +50,11 @@ sequence = ["ruff check .", "ruff format --check .", "ty check", "pytest -q --co
 default_item_type = "cmd"
 help = "Lint, format check, type check, and offline tests with 100% line and branch coverage. The pre-push hook runs it."
 
+[tool.poe.tasks.publish]
+sequence = ["lsea site", "vercel deploy runs/site --project lsea-reports --prod --yes"]
+default_item_type = "cmd"
+help = "Write runs/site/ and upload only that folder to the private Vercel project lsea-reports (a Vercel login opens it)"
+
 [tool.poe.tasks.format]
 sequence = ["ruff check --fix .", "ruff format ."]
 default_item_type = "cmd"
