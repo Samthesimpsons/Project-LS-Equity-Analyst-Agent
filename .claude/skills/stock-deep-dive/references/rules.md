@@ -109,7 +109,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 - `catalysts`: dated events that can close the gap. `expected` is `YYYY-MM-DD` or `YYYY-Qn`.
 - `kill_criteria`: concrete facts that end the thesis, for example "OCF falls 2 years in a row". Each criterion must be observable in public data. Do not use a fact that the company does not disclose.
   - Include at least one driver metric that the company reports each quarter, for example net revenue retention, units shipped, or same-store sales. A driver metric warns earlier than an annual total. Give it a level and a time span, so that one weak quarter does not end the thesis.
-- **Pending share issues** `[inferred]`: the dilution flag in `quality.json` uses past share counts only. Search the latest 10-Q, 8-Ks, and prospectus filings (424B, S-3) for an at-the-market (ATM) program, a forward sale, or a convertible issue. If one exists, cite it in `sources`, name it in `method_reason`, and add a kill criterion with a number, for example "diluted shares rise more than 5% in the next 4 quarters". The bear analyst checks that this search was done.
+- **Pending share issues** `[inferred]`: the dilution flag in `quality.json` uses past share counts only. Search the latest 10-Q, 8-Ks, and prospectus filings (424B, S-3) for an at-the-market (ATM) program, a forward sale, or a convertible issue. Write one bullet per issue in `share_issues`, with its size and its filing date, and cite it in `sources`. Also add a kill criterion with a number, for example "diluted shares rise more than 5% in the next 4 quarters". When you find none, write `"share_issues": []`. `lsea validate` refuses a file without the field. The bear analyst checks the search.
 - `sources`: one entry per outside fact: claim, URL, access date. Prefer primary sources: company investor relations pages and SEC filings. The bear analyst can use the sources in `inputs.json` without citing them again.
 
 ## 7. Levels (for context; the engine computes them)
@@ -133,7 +133,7 @@ The code checks these rules:
 
 - A sentence has at most 20 words. A number, a date, and a ticker count as one word each.
 - A bullet has one idea: at most 2 sentences.
-- `method_reason` is a list of at most 8 bullets. `variant_view` is a list of at most 6 bullets.
+- `method_reason` is a list of at most 8 bullets. `variant_view` is a list of at most 6 bullets. `share_issues` has at most 4 bullets.
 - `summary` (red team) is a list of at most 4 bullets. Each point has a `claim` of one sentence and an `evidence` list of at most 5 bullets.
 - No idioms, for example "headwind", "tailwind", "runway", "priced in", or "secular". Write the fact and its effect.
 

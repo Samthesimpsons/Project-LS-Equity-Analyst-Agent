@@ -90,6 +90,22 @@ def test_a_red_team_claim_has_one_sentence_and_its_evidence_at_most_5_bullets():
     ]
 
 
+def test_cli_validate_refuses_a_new_analyst_file_without_share_issues(tmp_path, capsys):
+    """A file of an older run has no share_issues and still loads. A new agent file must have the field."""
+    old = {k: v for k, v in MA_INPUTS.items() if k != "share_issues"}
+    assert AnalystInputs.model_validate(old).share_issues is None
+    path = tmp_path / "inputs.json"
+    path.write_text(json.dumps(old))
+    assert main(["validate", "inputs", str(path)]) == 1
+    assert "share_issues is missing. Search the 10-Q, the 8-Ks, and the 424B and S-3 filings" in capsys.readouterr().err
+
+
+def test_share_issues_follow_the_bullet_limit():
+    issues = ["An ATM program of up to 5% of the shares."] * 5
+    problems = style_problems(AnalystInputs.model_validate(MA_INPUTS | {"share_issues": issues}))
+    assert problems == ["share_issues: 5 bullets (limit 4). Keep the most important ones."]
+
+
 def test_cli_validate_prints_each_style_problem_and_fails(tmp_path, capsys):
     path = tmp_path / "inputs.json"
     path.write_text(json.dumps(MA_INPUTS | {"variant_view": [WORDS_21]}))

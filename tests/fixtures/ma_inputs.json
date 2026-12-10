@@ -12,6 +12,7 @@
   "variant_view": ["Test fixture.", "The scenarios copy the 3 cases in the video."],
   "catalysts": [],
   "kill_criteria": ["Test fixture: free cash flow falls for 2 years in a row."],
+  "share_issues": [],
   "sources": [
     {
       "claim": "Growth scenarios: FactSet 17.22%, Adam 9.5%, user 12% for years 6-10",

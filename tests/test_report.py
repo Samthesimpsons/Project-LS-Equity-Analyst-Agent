@@ -197,6 +197,23 @@ def test_the_tabs_show_the_agent_text_as_bullets_and_a_red_team_point_as_a_claim
     assert "<b>Regulation can cut interchange fees.</b></li>" in card  # one sentence: no evidence list
 
 
+@pytest.mark.parametrize(
+    "issues, expected",
+    [
+        (["An ATM program of up to 5% of the shares, filed 2026-11-02."], "<li>An ATM program of up to 5%"),
+        ([], "None found in the 10-Q, the 8-Ks, and the 424B and S-3 filings."),
+        (None, None),  # a file from before the field
+    ],
+)
+def test_the_thesis_tab_shows_the_planned_share_issues(tmp_path, issues, expected):
+    inputs = {k: v for k, v in MA_INPUTS.items() if k != "share_issues"}
+    run = make_run(tmp_path, inputs | ({"share_issues": issues} if issues is not None else {}))
+    card = render(run, *load_run(run)).split('<section class="card" id="MA">')[1]
+    assert ("<h4>Planned share issues</h4>" in card) is (expected is not None)
+    if expected:
+        assert expected in card
+
+
 def test_the_site_header_has_a_menu_of_the_review_dates_and_the_report_has_none(tmp_path):
     run = make_run(tmp_path)
     snap, cards = load_run(run)

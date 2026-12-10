@@ -5,7 +5,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationInfo, model_validator
 
 from lsea.valuation import Growth, Method
 
@@ -160,11 +160,16 @@ class Catalyst(Strict):
     expected: str = Field(min_length=4, description="A date (YYYY-MM-DD) or a quarter (YYYY-Qn).")
 
 
+AGENT_FILE = "agent_file"  # the validation context of lsea validate: a new agent file, not a file of an older run
+
+
 class AnalystInputs(Strict):
     """The judgment of the analyst agent for one stock. It contains no computed value.
 
     primary_method must be in PRIMARY_METHODS. PEG is a quick check only, so it is never primary.
     A discounted method needs discount_rate and growth with bear <= base <= bull. Others need discount_rate null.
+    share_issues: the planned share issues (ATM program, forward sale, convertible), one bullet each, or [] when the
+    search finds none. It is None in a file from before the field. A new agent file must have it (AGENT_FILE).
     """
 
     ticker: str
@@ -180,7 +185,17 @@ class AnalystInputs(Strict):
     variant_view: Bullets
     catalysts: list[Catalyst]
     kill_criteria: list[str] = Field(min_length=1)
+    share_issues: list[Annotated[str, Field(min_length=3)]] | None = None
     sources: list[Source] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _share_issues_in_a_new_file(self, info: ValidationInfo) -> Self:
+        if self.share_issues is None and info.context and info.context.get(AGENT_FILE):
+            raise ValueError(
+                "share_issues is missing. Search the 10-Q, the 8-Ks, and the 424B and S-3 filings (rules §6). "
+                "Write [] when you find none."
+            )
+        return self
 
     @model_validator(mode="after")
     def _method_fits_the_business(self) -> Self:
@@ -310,7 +325,7 @@ class BearCase(Strict):
 
 MAX_WORDS = 20  # ASD-STE100 sets 20 words for instructions and 25 for descriptions. The user uses 20 for all text.
 MAX_SENTENCES = 2  # in one bullet
-BULLETS = {"method_reason": 8, "variant_view": 6, "summary": 4, "evidence": 5}
+BULLETS = {"method_reason": 8, "variant_view": 6, "share_issues": 4, "summary": 4, "evidence": 5}
 IDIOMS = {
     "headwind": "the cause and its effect, for example 'higher rates cut sales'",
     "tailwind": "the cause and its effect, for example 'lower rates increase sales'",
@@ -340,6 +355,7 @@ def style_problems(model: AnalystInputs | BearCase) -> list[str]:
     if isinstance(model, AnalystInputs):
         lists = {"method_reason": model.method_reason, "variant_view": model.variant_view}
         lists["kill_criteria"] = model.kill_criteria
+        lists["share_issues"] = model.share_issues or []
         texts = [(f"catalysts[{i}].event", c.event) for i, c in enumerate(model.catalysts)]
     else:
         lists = {"summary": model.summary} | {f"points[{i}].evidence": p.evidence for i, p in enumerate(model.points)}

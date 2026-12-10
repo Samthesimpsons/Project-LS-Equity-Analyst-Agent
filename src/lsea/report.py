@@ -558,7 +558,11 @@ def _card(c: Card, label: str, reason: str) -> str:
         panes += [("exit", _exit(lv, inp)), ("add", _add(lv))]
     if inp:
         cats = "".join(f'<li>{e(x.event)} <span class="muted">({e(x.expected)})</span></li>' for x in inp.catalysts)
-        panes.append(("thesis", f"<h3>Thesis</h3>{bullets(inp.variant_view)}<h4>Catalysts</h4><ul>{cats}</ul>"))
+        issues = ""
+        if inp.share_issues is not None:  # None: a file from before the field
+            none = '<p class="small">None found in the 10-Q, the 8-Ks, and the 424B and S-3 filings.</p>'
+            issues = f"<h4>Planned share issues</h4>{bullets(inp.share_issues) if inp.share_issues else none}"
+        panes.append(("thesis", f"<h3>Thesis</h3>{bullets(inp.variant_view)}<h4>Catalysts</h4><ul>{cats}</ul>{issues}"))
     if c.bear:
         pts = "".join(
             f'<li><span class="sev {p.severity.value}">{e(p.severity.value)}</span> <b>{e(p.claim)}</b>'

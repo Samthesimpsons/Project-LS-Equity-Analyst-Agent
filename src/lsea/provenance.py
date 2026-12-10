@@ -98,7 +98,7 @@ def _texts(name: str, data: dict) -> list[tuple[str, str]]:
         )
         out += [(f"catalysts[{i}].event", c.get("event", "")) for i, c in enumerate(data.get("catalysts", []))]
         out += [(f"kill_criteria[{i}]", k) for i, k in enumerate(data.get("kill_criteria", []))]
-        return out
+        return out + _bullets("share_issues", data.get("share_issues") or [])
     out = _bullets("summary", data.get("summary", ""))
     for i, p in enumerate(data.get("points", [])):
         out += [(f"points[{i}].claim", p.get("claim", "")), *_bullets(f"points[{i}].evidence", p.get("evidence", []))]
