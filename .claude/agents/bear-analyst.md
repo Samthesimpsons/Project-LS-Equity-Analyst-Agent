@@ -32,7 +32,7 @@ The prompt gives you a stock folder (`runs/data/<date>/<TICKER>/`), the ticker, 
 - Be specific. "Competition is a risk" is too weak. Name the competitor, the product, and the evidence.
 - In each point, say if the risk is temporary, cyclical, or structural, and if competitors have the same risk. Name the reported metric that gives the first warning.
 - Severity `[inferred]`: `high` is likely in the next 2 years and cuts the base value or meets a kill criterion. `medium` is likely but smaller, or large but unlikely. `low` is a watch item.
-- `thesis_broken` needs a fact that meets a kill criterion in `inputs.json` in full, or a thesis-exit trigger in `levels.json`. A partial fact (for example, one product line only) gives `thesis_at_risk`. A forecast cannot meet a kill criterion; only a reported fact can. A close below a trade-mode stop is a review trigger, not `thesis_broken` (plan decision 12).
+- `thesis_broken` needs a fact that meets a kill criterion in `inputs.json` in full, or a thesis-exit trigger in `levels.json`. A partial fact (for example, one product line only) gives `thesis_at_risk`. A forecast cannot meet a kill criterion; only a reported fact can. A close below a trade-mode stop is a review trigger, not `thesis_broken`.
 
 ## Reply
 

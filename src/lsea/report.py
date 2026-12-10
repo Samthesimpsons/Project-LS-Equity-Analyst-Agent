@@ -1,4 +1,4 @@
-"""HTML report and journal for one run folder (plan P8)."""
+"""HTML report and journal for one run folder."""
 
 import csv
 import html
@@ -78,7 +78,7 @@ class Card:
     """Everything the report knows about one stock.
 
     role: "holding", "added", or "stock" (a run without holdings.json).
-    problem: why the stock has no full analysis. previous: the same stock in the last run (plan P11).
+    problem: why the stock has no full analysis. previous: the same stock in the last run.
     """
 
     ticker: str
@@ -123,9 +123,9 @@ def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSna
     """The holdings snapshot (if any), one card per US stock holding, and one card per added stock.
 
     A run folder holds holdings.json (the IBKR snapshot) and one stock folder per ticker.
-    A stock folder that is not a US stock holding is an added stock (plan decision 16).
+    A stock folder that is not a US stock holding is an added stock.
     A stock folder has fundamentals.json, or refused.txt with the error of `lsea fundamentals`.
-    previous: the cards of the last run. They set Card.previous (plan P11).
+    previous: the cards of the last run. They set Card.previous.
     """
     snap = None
     entries: list[tuple[str, str, float | None]] = []
@@ -172,7 +172,7 @@ MOAT_RANK = {"none": 0, "narrow": 1, "wide": 2}
 
 
 def _moat_downgrade(card: Card) -> str:
-    """The moat_downgrade thesis-exit trigger (plan line 128): the moat is lower than in the last run."""
+    """The moat_downgrade thesis-exit trigger: the moat is lower than in the last run."""
     p = card.previous
     if p and p.inputs and card.inputs and MOAT_RANK[card.inputs.moat.value] < MOAT_RANK[p.inputs.moat.value]:
         return f"moat {p.inputs.moat.value} → {card.inputs.moat.value} since the last run"
@@ -180,7 +180,7 @@ def _moat_downgrade(card: Card) -> str:
 
 
 def _stop_break(card: Card) -> str:
-    """Plan decision 12: for a held stock, a close below the trade stop of the last run forces a review."""
+    """For a held stock, a close below the trade stop of the last run forces a review."""
     p = card.previous
     if (
         card.role == "holding"
@@ -197,9 +197,9 @@ def _stop_break(card: Card) -> str:
 def action(card: Card) -> tuple[str, str]:
     """The action label and its reason. Order: thesis exit, value exit, stop-managed, add, hold.
 
-    A thesis-exit trigger or a broken thesis is an exit at any price (plan decision 13).
+    A thesis-exit trigger or a broken thesis is an exit at any price.
     A stock that is not held gets WAIT in place of EXIT or HOLD.
-    A fired review trigger adds a note, not an action. A review is not a sell signal (plan decision 12).
+    A fired review trigger adds a note, not an action. A review is not a sell signal.
     """
     label, reason = _action(card)
     review = []

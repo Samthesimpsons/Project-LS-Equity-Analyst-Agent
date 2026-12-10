@@ -1,4 +1,4 @@
-"""The bullet format of the agent text and the ASD-STE100 checks of lsea validate (plan decision 22)."""
+"""The bullet format of the agent text and the ASD-STE100 checks of lsea validate."""
 
 import ast
 import json

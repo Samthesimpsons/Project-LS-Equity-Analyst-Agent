@@ -40,28 +40,26 @@ SMA_DAYS = (50, 150, 200)
 
 MOS_WIDE = 0.15
 MOS_OTHER = 0.30
-CYCLICAL_MOS = (
-    "cyclical: the margin of safety is 30% for any moat, because the cycle can cut the earnings (plan decision 17)"
-)
+CYCLICAL_MOS = "cyclical: the margin of safety is 30% for any moat, because the cycle can cut the earnings"
 TRANCHE = 1 / 3
 MAX_ADD_ZONES = 3
 FALL_YEARS = 2
-FALL_RULE = f"revenue and OCF both fall in each of the last {FALL_YEARS} fiscal years (plan line 128)"
+FALL_RULE = f"revenue and OCF both fall in each of the last {FALL_YEARS} fiscal years"
 INCOME_FALL_RULE = (
-    f"revenue and net income both fall in each of the last {FALL_YEARS} fiscal years (plan line 128). "
+    f"revenue and net income both fall in each of the last {FALL_YEARS} fiscal years. "
     "For banks and financial firms, net income replaces OCF."
 )
 INCOME_TYPES = frozenset({BusinessType.BANK, BusinessType.FINANCIAL})
-LEVERAGE_RULE = f"Debt/EBITDA above {DEBT_TO_EBITDA_MAX}: the debt gate fails (plan line 128)"
+LEVERAGE_RULE = f"Debt/EBITDA above {DEBT_TO_EBITDA_MAX}: the debt gate fails"
 REVIEW_DRAWDOWN = 0.20
 REVIEW_RELATIVE = 0.15
 
 MILLION = 1e6
-HEURISTIC = "Heuristic levels: no backtest against random levels supports them yet (plan LS-7, risks)."
+HEURISTIC = "Heuristic levels: no backtest against random levels supports them yet."
 BROKEN = "A broken zone is candidate resistance (report line 191). It is not support, and it is not a short signal."
-REVIEW = "A review trigger forces a new deep dive. It is not a sell signal (plan PM-3)."
+REVIEW = "A review trigger forces a new deep dive. It is not a sell signal."
 VALUE_EXIT = (
-    "Sell the position at or above the bull value (plan decision 13; part-1-notes.md:121, 209; "
+    "Sell the position at or above the bull value (part-1-notes.md:121, 209; "
     "part-2-notes.md:63). At that price, the stock is expensive. "
     "Do not sell only because the price reaches the IV (part-1-notes.md:233)."
 )
@@ -70,7 +68,7 @@ TRADE = (
     "Khoo trades such stocks with a stop and a target of at least 2R (part-1-notes.md:210; report lines 42, 65-67). "
     f"The entry is the close at as_of, for reference. A risk above {MAX_RISK_ATR} x ATR is no new entry "
     "(line 193). For a held position, a close below the stop forces a new deep dive. "
-    "It is not a sell signal (plan decision 12)."
+    "It is not a sell signal."
 )
 NO_ZONE = (
     f"No intact support zone lies below the close. The stop is {VOLATILITY_STOP_ATR:g} x ATR below the close: "
@@ -124,7 +122,7 @@ class Return(Strict):
 
 
 class Trend(Strict):
-    """Trend context (plan LS-6). from_52w_high = close / 52-week high - 1.
+    """Trend context. from_52w_high = close / 52-week high - 1.
 
     With too few bars, a value is None, and a list or dict does not include the entry.
     """
@@ -189,7 +187,7 @@ class Trigger(Strict):
 
 
 class TradePlan(Strict):
-    """A stop-managed plan (plan line 129). risk = entry - stop (1R). target = entry + TARGET_R x risk.
+    """A stop-managed plan. risk = entry - stop (1R). target = entry + TARGET_R x risk.
 
     zone: the support zone under the stop. None: no intact zone is below the close, so the stop is the volatility stop.
     """
@@ -212,7 +210,7 @@ class LevelPlan(Strict):
     """The levels of one stock or ETF at as_of. as_of is the date of the last bar on or before the requested date.
 
     zones (with the broken zones) and add_zones go highest first.
-    no_add_reason is empty if and only if add_zones has a zone (plan D3).
+    no_add_reason is empty if and only if add_zones has a zone.
     """
 
     ticker: str
@@ -329,7 +327,7 @@ def _break(after: Sequence[Bar], bottom: float, atr: float) -> date | None:
 
 
 def trend_context(bars: Sequence[Bar], as_of: date, benchmark: Sequence[Bar] | None = None) -> Trend:
-    """Trend context at as_of (plan LS-6). benchmark: the bars of the benchmark, for example SPY."""
+    """Trend context at as_of. benchmark: the bars of the benchmark, for example SPY."""
     cut = _cut(bars, as_of)
     return _trend(cut, _bench(benchmark, as_of))
 
@@ -414,8 +412,8 @@ def plan_levels(
 ) -> LevelPlan:
     """The levels of one stock or ETF at as_of. The Mode follows from analysis and its business type.
 
-    It uses only the bars on or before as_of (plan D6). The levels are long-only and give no short signal.
-    A cyclical company gets MOS_OTHER for any moat (plan decision 17). history: company facts known at as_of.
+    It uses only the bars on or before as_of. The levels are long-only and give no short signal.
+    A cyclical company gets MOS_OTHER for any moat. history: company facts known at as_of.
     cost: the cost basis per share (Position.average_price). It adds the review triggers. held_since None: 12 months.
     """
     if analysis is not None and analysis.ticker != ticker:
@@ -506,7 +504,8 @@ def _value_exit(close: float, bull: float | None) -> ValueExit | None:
 
 
 def _thesis_exit(history: FinancialHistory | None, inputs: AnalystInputs) -> list[Trigger]:
-    """The thesis-exit triggers of plan line 128. Code evaluates two. The agent or a later phase checks two.
+    """The thesis-exit triggers. Code evaluates two. The bear analyst and the report check moat_downgrade.
+    No code checks value_trap.
 
     Banks and financial firms use net income, because their OCF holds loan, deposit, and float flows.
     """
@@ -528,16 +527,16 @@ def _thesis_exit(history: FinancialHistory | None, inputs: AnalystInputs) -> lis
         Trigger(
             name="moat_downgrade",
             status=TriggerStatus.AGENT_CHECK,
-            rule="the moat rank falls (plan line 128)",
+            rule="the moat rank falls",
             values={},
             note=f"needs judgment; the moat in this analysis is {moat}",
         ),
         Trigger(
             name="value_trap",
             status=TriggerStatus.UNKNOWN,
-            rule="the value falls on each run, a value trap (plan line 128)",
+            rule="the value falls on each run, a value trap",
             values={},
-            note="needs the values of earlier runs (journal, plan phase P8)",
+            note="needs the values of earlier runs (journal)",
         ),
     ]
 
@@ -573,10 +572,7 @@ def _leverage(history: FinancialHistory) -> Trigger:
 
 
 def _review(cut: list[Bar], bench: list[Bar] | None, cost: float, held_since: date | None) -> list[Trigger]:
-    """The review triggers of plan PM-3 for a position with this cost basis.
-
-    The plan names the sector ETF as the benchmark. The caller gives the benchmark (the CLI gives SPY).
-    """
+    """The review triggers for a position with this cost basis. The caller gives the benchmark (the CLI gives SPY)."""
     close = cut[-1].close
     drawdown = Trigger(
         name="drawdown_from_cost",

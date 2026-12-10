@@ -28,12 +28,12 @@ Source: `worklog/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inpu
 
 - `quality.json` → `suggestion` gives a data-based suggestion with reasons. It is advice, not a decision. If you choose a different type, say why in `method_reason`.
 - PEG is never primary. It is a quick check only.
-- **New listing** (plan decision 18): the first `fundamentals.json` flag starts with "new listing". No method fits without 10-K history, so use `outside_method`. Read the prospectus (S-1 and 424B4) and each 10-Q, and cite them in `sources`. In `variant_view`, name the first 10-K as the event that can bring the stock into a method (§6).
+- **New listing**: the first `fundamentals.json` flag starts with "new listing". No method fits without 10-K history, so use `outside_method`. Read the prospectus (S-1 and 424B4) and each 10-Q, and cite them in `sources`. In `variant_view`, name the first 10-K as the event that can bring the stock into a method (§6).
 - Read `fundamentals.json` → `flags`. A flag can block a method (for example, CapEx is missing for recent years). Then choose another method or `outside_method`, and name the flag in `method_reason`.
 - **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then mean P/E does not fit.
 - **A mean multiple needs a stable history** (`part-2-notes.md:90`). `analysis.json` → `notes` (and the note of a secondary value) says when the mean multiple of the last 5 years is 1.3 times or more the mean of the 5 years before. Then the base value assumes that the higher multiple lasts. Say in `method_reason` why it lasts, or lower the moat and the confidence of the thesis. The bear analyst checks this point.
 - **PEG cross-check:** `analysis.json` → `secondary` has a PEG value from the historical EPS growth (`fundamentals.json` → `eps_growth`, capped at 25%). It is history, not a forecast. Use it as context only. A PEG value far below the primary value means the price needs more growth than the company had.
-- **Cyclical** (plan decision 17): value the company on mid-cycle earnings, not on current earnings or sales.
+- **Cyclical**: value the company on mid-cycle earnings, not on current earnings or sales.
   - `quality.json` → `suggestion` names the method from the loss years. With at most 2 loss years in 10, use normalized P/E. With more, use mean P/B.
   - Normalized P/E = the median net margin of 10 years × the latest sales per share × the median positive P/E of 10 years. Bear and bull use the lower and upper quartile of the margins.
   - `analysis.json` → `notes` gives the latest net margin against the median. A latest margin far above the median means that the price assumes peak earnings last. Say where the cycle is in `variant_view`.
@@ -42,7 +42,7 @@ Source: `worklog/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inpu
 - **Temporary CapEx** `[inferred]`: the method assumes that CapEx falls back to the 5-year mean (`part-2-notes.md:101`). Check the guidance and the purchase commitments in the latest 10-Q or 10-K:
   - CapEx levels off or falls within the next fiscal year: use `temporary_capex`.
   - CapEx rises next year, and the company guides it to level off after that: use `temporary_capex` with a lower base growth, and add a kill criterion "CapEx rises again in the year after next".
-  - CapEx rises for 2 years or more, or the company gives no sign that it will level off: `temporary_capex` does not fit. Use `quality.json` → `suggestion.fallback`, the next type in the order (usually `consistent_earnings` with mean P/E). Use `outside_method` only when the fallback is `outside_method` (plan decision 17).
+  - CapEx rises for 2 years or more, or the company gives no sign that it will level off: `temporary_capex` does not fit. Use `quality.json` → `suggestion.fallback`, the next type in the order (usually `consistent_earnings` with mean P/E). Use `outside_method` only when the fallback is `outside_method`.
   - With the fallback, add a kill criterion that tests the return on the new CapEx, for example "operating income falls for 2 years in a row while CapEx rises". Depreciation lags CapEx, so earnings can look better than the cash flows for some years.
   - Count the years from the first fiscal year after the latest 10-K. "Guidance comes on the next call" is no sign.
   - Compare guidance with the engine CapEx (purchases of property and equipment). If the guidance also includes finance leases, say so in `method_reason`.
@@ -80,7 +80,7 @@ Free data has no consensus estimates. Start from the company's own history and g
 
 The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), which the notes call low (`:267`).
 
-- The user can set the rate. Then the prompt gives it: use it for a discounted method, and say so in `method_reason`. Otherwise use these defaults (plan decision 10).
+- The user can set the rate. Then the prompt gives it: use it for a discounted method, and say so in `method_reason`. Otherwise use these defaults.
 - Default: **8%**.
 - 7% for a wide-moat company with High predictability and High financial strength.
 - 9–10% for lower quality, high debt, or cyclical cash flows.
@@ -96,7 +96,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 - Give the moat evidence in `method_reason`.
 - `narrow`: some advantage, but weaker or less certain.
 - `none`: no clear advantage.
-- The margin of safety follows the moat: 15% for `wide`, 30% for the rest (plan §3.4). Thus an overstated moat gives add zones that are too high.
+- The margin of safety follows the moat: 15% for `wide`, 30% for the rest. Thus an overstated moat gives add zones that are too high.
 
 ## 6. Thesis text
 
@@ -114,20 +114,20 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 
 ## 7. Levels (for context; the engine computes them)
 
-Source: plan §3.4, PM-3, LS-6. `levels.json` holds the results.
+`levels.json` holds the results.
 
 - Add zones: support zones with a top at or below base value × (1 − margin of safety). At most 3 tranches of 1/3 each. In a clear downtrend, wait for a demand sign first.
-- Value exit: sell the position at or above the bull value, when the price is way above the IV (plan decision 13). Do not sell only because the price reaches the base value (`part-1-notes.md:233`).
+- Value exit: sell the position at or above the bull value, when the price is way above the IV. Do not sell only because the price reaches the base value (`part-1-notes.md:233`).
 - Thesis exit: revenue and OCF fall 2 years in a row (revenue and net income for `bank` and `financial`), Debt/EBITDA above 3 (the debt includes finance leases), a moat downgrade, or a value that falls on each review.
 - The `moat_downgrade` trigger has status `agent_check`. The bear analyst decides it and says so in a point. The baseline is the moat in `inputs.json`: the trigger is met when the evidence supports a lower moat than the analyst gives. With moat `none`, it cannot fire.
-- The report also compares the moat with the last run (plan P11). A lower moat than in the last run fires the trigger, and the action becomes EXIT.
+- The report also compares the moat with the last run. A lower moat than in the last run fires the trigger, and the action becomes EXIT.
 - Review triggers: −20% from cost, or −15% against SPY. A review trigger forces a new deep dive. It is not a sell signal.
-- Stop-managed (`outside_method` only): a stop and a target, plus the thesis-exit triggers. It has no add zones, so it never gets ADD. For a held position, a close below the stop forces a new deep dive. It is not a sell signal (plan decision 12).
+- Stop-managed (`outside_method` only): a stop and a target, plus the thesis-exit triggers. It has no add zones, so it never gets ADD. For a held position, a close below the stop forces a new deep dive. It is not a sell signal.
 - With no intact zone below the close, the stop is the volatility stop: 2 × ATR below the close. A trade is a new entry only when a support zone lies below the close and the risk is at most 2 × ATR (`levels.json` → `trade.zone`, `trade.risk_atr`).
 
 ## 8. Writing style (ASD-STE100)
 
-The user reads the report on a phone. Write each text field in ASD-STE100 Simplified Technical English (plan decision 22). `uv run lsea validate` checks the rules that code can check. Fix each `STYLE` line, then run the command again.
+The user reads the report on a phone. Write each text field in ASD-STE100 Simplified Technical English. `uv run lsea validate` checks the rules that code can check. Fix each `STYLE` line, then run the command again.
 
 The code checks these rules:
 

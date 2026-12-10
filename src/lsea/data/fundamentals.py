@@ -43,7 +43,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     Multiples use the last close up to each year end. Debt includes finance leases.
     Cash includes noncurrent marketable debt securities. Book value excludes preferred stock. Book value per share
     uses the common shares at the year end, else the diluted shares.
-    Only 10-K filers that report in the price currency get Fundamentals (plan decision 9).
+    Only 10-K filers that report in the price currency get Fundamentals.
     """
     by_year = {concept: {f.fy: f for f in facts} for concept, facts in history.series.items()}
 
@@ -291,7 +291,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
 def new_listing_fundamentals(filer: NewFiler, prices: PriceHistory) -> Fundamentals:
     """The Fundamentals of a new listing: a NewFiler with closes for at most NEW_LISTING_DAYS days.
 
-    No method fits without 10-K history, so the stock is outside_method: a stop and a target (plan decision 18).
+    No method fits without 10-K history, so the stock is outside_method: a stop and a target.
     The stop needs ATR_DAYS daily bars. shares, debt, and cash come from the latest 10-Q, on the split basis of the
     closes: debt with finance leases (as for a 10-K), cash without long-term securities. None without a 10-Q value.
     A longer price history means a holding-company change: its annual history is under the old CIK.

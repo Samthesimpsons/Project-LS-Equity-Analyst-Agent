@@ -36,7 +36,7 @@ type Bullets = Annotated[list[Annotated[str, Field(min_length=3)]], BeforeValida
 
 
 class Kind(StrEnum):
-    """How the workflow treats a position. Only US_STOCK gets an analysis (plan Part 5, decision 14).
+    """How the workflow treats a position. Only US_STOCK gets an analysis.
 
     The other kinds count in the snapshot totals only.
     """
@@ -139,7 +139,7 @@ PRIMARY_METHODS: dict[BusinessType, frozenset[Method]] = {
     BusinessType.TEMPORARY_CAPEX: frozenset({Method.DFCF_20}),
     BusinessType.CONSISTENT_OCF: frozenset({Method.DCF_20}),
     BusinessType.CONSISTENT_EARNINGS: frozenset({Method.MEAN_PE}),
-    # Plan decision 17: a current multiple overstates value at the cycle peak.
+    # A current multiple overstates value at the cycle peak.
     BusinessType.CYCLICAL: frozenset({Method.NORMALIZED_PE, Method.MEAN_PB}),
     BusinessType.FINANCIAL: frozenset({Method.DNI_20}),
     BusinessType.BANK: frozenset({Method.MEAN_PB}),
@@ -346,7 +346,7 @@ def _short(text: str) -> str:
 
 
 def style_problems(model: AnalystInputs | BearCase) -> list[str]:
-    """The ASD-STE100 rules that code can check, for lsea validate (plan decision 22).
+    """The ASD-STE100 rules that code can check, for lsea validate.
 
     A sentence has at most MAX_WORDS words, a bullet at most MAX_SENTENCES sentences, and a red-team claim one
     sentence. A list has at most its BULLETS count, and no text uses an idiom in IDIOMS. The agents read the other

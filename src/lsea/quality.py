@@ -160,7 +160,7 @@ class Flag(Strict):
 class Suggestion(Strict):
     """The business type that the data suggests, and the checks that led to it, in order.
 
-    fallback: for temporary_capex only, the type if CapEx does not level off (plan decision 17). The analyst decides.
+    fallback: for temporary_capex only, the type if CapEx does not level off. The analyst decides.
     """
 
     business_type: BusinessType
@@ -206,7 +206,7 @@ def assess(
         fallback, why = suggest_business_type(history, industry, skip=CAPEX_PHASE_SKIP)
         reasons.append(
             f"If CapEx does not level off, use {fallback.value}: the next type in the order. The order skips "
-            f"consistent_ocf, because DCF-20 ignores CapEx (plan decision 17). {why[-1]}"
+            f"consistent_ocf, because DCF-20 ignores CapEx. {why[-1]}"
         )
     end = max(f.end for facts in history.series.values() for f in facts if f.fy == fy)
     notes = [f"FY values, not TTM: FY{fy} ends {end}"]
@@ -237,7 +237,7 @@ def assess(
 NEW_FILER = (
     "No 10-K facts in SEC companyfacts yet: a new listing, a spin-off, or a holding-company change. The gates, the "
     "ranks, the earnings-quality flags, and the business-type rules need 10-K history. Use outside_method until "
-    "the first 10-K (plan decision 18)."
+    "the first 10-K."
 )
 
 
@@ -450,7 +450,7 @@ def _strength(name: GateName, gate: Gate) -> Measure:
 def earnings_flags(
     history: FinancialHistory, splits: Sequence[tuple[date, float]] | None = None
 ) -> dict[FlagName, Flag]:
-    """Earnings-quality flags of plan LS-5 for the latest fiscal year.
+    """Earnings-quality flags for the latest fiscal year.
 
     splits: PriceHistory.splits for the share basis. Without splits, dilution is unknown. A count of 0 is missing.
     [inferred] FCF <= 0 raises the SBC flag. Net income <= 0 makes the FCF conversion unknown.
@@ -610,7 +610,7 @@ def suggest_business_type(
             *reasons,
             (
                 f"Net income is below 0 in {losses} of {len(income)} years: use {method}. A cyclical uses mid-cycle "
-                f"earnings, or book value with more than {MAX_LOSS_YEARS} loss years (plan decision 17)."
+                f"earnings, or book value with more than {MAX_LOSS_YEARS} loss years."
             ),
         ]
 
@@ -637,7 +637,7 @@ def suggest_business_type(
         ]
     return BusinessType.OUTSIDE_METHOD, [
         *reasons,
-        "No rule fits. The agent decides, or marks the stock outside the method (plan LS-8).",
+        "No rule fits. The agent decides, or marks the stock outside the method.",
     ]
 
 

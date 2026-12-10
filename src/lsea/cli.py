@@ -54,9 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("validate", help="Validate an agent file: analyst inputs or a bear case.")
     v.add_argument("kind", choices=["inputs", "bear"])
     v.add_argument("path", type=Path)
-    rp = sub.add_parser(
-        "report", help="Write the report of a run folder to runs/report/ and update the journal (plan P8)."
-    )
+    rp = sub.add_parser("report", help="Write the report of a run folder to runs/report/ and update the journal.")
     rp.add_argument("run", type=Path, help="A run folder, for example runs/data/2026-11-29.")
     rp.add_argument(
         "--previous", type=Path, help="The last run folder, for the stop check and the moat-downgrade exit."
@@ -67,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("runs", type=Path, nargs="?", default=Path("runs"), help="The runs folder. Default: runs.")
     rs = sub.add_parser("resolve", help="Find the ticker for each ticker or company name (SEC ticker list, JSON).")
     rs.add_argument("queries", nargs="+", help='Tickers or company names, for example INTU "Allstate".')
-    pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source (plan D4).")
+    pv = sub.add_parser("provenance", help="Check that each number in the agent text has a source.")
     pv.add_argument("folder", type=Path, help="A stock folder with the engine files and the agent files.")
     args = parser.parse_args(argv)
 

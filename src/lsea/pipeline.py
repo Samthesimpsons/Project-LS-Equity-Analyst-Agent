@@ -51,7 +51,7 @@ def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, 
 def write_report(run: Path, previous: Path | None) -> list[Card]:
     """Write the report and the journal of a run. Return the cards.
 
-    previous: the last run folder. The stop check and the moat-downgrade exit compare with it (plan decision 12).
+    previous: the last run folder. The stop check and the moat-downgrade exit compare with it.
     """
     old = load_run(previous)[1] if previous else None
     snap, cards = load_run(run, previous=old)

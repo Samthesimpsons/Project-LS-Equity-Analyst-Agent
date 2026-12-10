@@ -4,7 +4,6 @@ This file gives the source of the fixed values and rules in the engine code. `[i
 
 Short names in the code text:
 
-- "plan": `worklog/plans/portfolio-review-workflow-plan.md`.
 - "report": `worklog/research/support-levels-for-stock-entries.md`.
 
 ## `lsea.contract`
@@ -21,7 +20,7 @@ Short names in the code text:
 
 ## `lsea.valuation`
 
-- Sources: `worklog/cheap-or-expensive/part-1-notes.md`, `worklog/cheap-or-expensive/part-2-notes.md`, `worklog/stockoracle/stockoracle-notes.md`, and finding LS-2 of the plan.
+- Sources: `worklog/cheap-or-expensive/part-1-notes.md`, `worklog/cheap-or-expensive/part-2-notes.md`, and `worklog/stockoracle/stockoracle-notes.md`.
 - `[inferred]`: `CYCLE_YEARS`, `MIN_CYCLE_YEARS`, `MIN_PE_YEARS`, the `normalized_pe` quartiles, the `mean_ps` formula, the debt and cash step of `dcf20` and `dni20`, and the percent-point growth of `peg_value`.
 
 ## `lsea.analysis`
@@ -35,7 +34,7 @@ Short names in the code text:
 
 ## `lsea.levels`
 
-- The levels are heuristics with no backtest yet (plan LS-7). Zone tolerances are multiples of ATR(14).
+- The levels are heuristics with no backtest yet. Zone tolerances are multiples of ATR(14).
 - `[inferred]`: `DECAY_DAYS`, `BREAK_CLOSES`, `MAX_WIDTH_ATR`, `VOLATILITY_STOP_ATR`, `YEAR_DAYS`, `HALF_YEAR_DAYS`, `MOS_WIDE`, `MOS_OTHER`, `TRANCHE`, `MAX_ADD_ZONES`, `REVIEW_RELATIVE`, `INCOME_FALL_RULE`, Wilder smoothing, and `_downtrend`.
 
 ## `lsea.provenance`

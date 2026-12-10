@@ -70,7 +70,7 @@ flowchart LR
 - **Blue** steps are the `lsea` engine. It computes every number.
 - **Amber** steps are agents. They write judgment only, with the rules in `.claude/skills/stock-deep-dive/references/rules.md`.
 - Each stock uses 2 agents, and the agents of all stocks run in parallel. A run with 5 stocks takes about 15 minutes.
-- Data: IBKR positions (read-only), SEC EDGAR 10-K data and SIC codes, and Yahoo Finance daily prices. During US market hours, the engine uses the last close.
+- Data: IBKR positions (read-only), SEC EDGAR 10-K and 10-Q data and SIC codes, and Yahoo Finance daily prices. During US market hours, the engine uses the last close.
 - Each report is a full review. The holdings and the research are from the review date in the report header. The prices are the last US close on that date. For new data, run the review again.
 
 ### Outputs
@@ -115,6 +115,25 @@ flowchart TD
 - The IV is the base value. An add zone is a support zone below base value × (1 − margin of safety). The margin is 15% for a wide moat, and 30% for other moats and for each cyclical stock.
 - Thesis-exit triggers: revenue and operating cash flow fall 2 years in a row (net income for banks and insurers), Debt/EBITDA is above 3, or the moat is lower than in the last run.
 - Review triggers add a note, not a sell signal: −20% from cost, −15% against SPY, or a close below the last trade stop.
+
+## Limits
+
+- **The values depend on the assumptions.** The analyst chooses the growth, the discount rate, and the moat. The report shows the bear, base, and bull values, the sensitivity, and the growth that the price implies.
+- **The levels are heuristics.** No backtest against random levels supports the add zones or the stops. The journal keeps one row per stock for a later test.
+- **The value-trap trigger has no check.** Its status is always "unknown".
+- **Only the latest values are TTM.** The 10-year multiples and margins, the quality gates, and the thesis-exit triggers use fiscal years. When the latest 10-Q does not give a value, the engine uses the fiscal-year value and adds a flag.
+- **SEC companyfacts has gaps.** Each gap gives a flag or a refusal, not a guessed value:
+  - A company that reports EPS and shares per share class only (for example BRK-B or ARES) gets no analysis.
+  - Without a year-end share count (for example MA), book value per share uses the diluted shares.
+  - The generic `Investments` tag can be short-term or long-term, so cash leaves it out (MA: 332).
+  - Some companies use their own tags, for example NVDA CapEx for FY2017–FY2021.
+  - A missing debt or cash value becomes 0.
+- **GAAP EPS includes non-recurring items.**
+- **The debt gates are for industrial companies.** The SEC data of banks and insurers has no operating income and no current assets.
+- **Only 10-K filers get an analysis,** and only when they report in the price currency. The engine refuses ADRs and other 20-F filers.
+- **A new listing gets no value.** Without a 10-K, it gets a stop and a target. The stop needs 14 daily bars.
+- **Provenance proves that a number has a source.** It does not prove that the number is used correctly, or that the source page contains it. It does not check plain integers up to 12.
+- **Free data can fail or change.** Yahoo Finance is unofficial. Many news sites block automated reads, so the agents then use secondary sources.
 
 ## Safety Guardrails
 

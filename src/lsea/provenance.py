@@ -1,4 +1,4 @@
-"""Provenance check (plan D4): each number in the agent text comes from the engine files or a cited source."""
+"""Provenance check: each number in the agent text comes from the engine files or a cited source."""
 
 import json
 import re

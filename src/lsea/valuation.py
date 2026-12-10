@@ -174,7 +174,7 @@ def mean_pb(pb_history: Sequence[float], book_per_share: float) -> Valuation:
 
 
 def normalized_pe(margin_history: Sequence[float], pe_history: Sequence[float], sales_per_share: float) -> ValueRange:
-    """Normalized P/E for a cyclical company (plan decision 17): net margin x sales per share x median P/E.
+    """Normalized P/E for a cyclical company: net margin x sales per share x median P/E.
 
     The margin is the median (base) or the lower or upper quartile (bear, bull) of the last CYCLE_YEARS years.
     The P/E median skips loss years. A non-positive lower-quartile margin raises: use mean P/B.
