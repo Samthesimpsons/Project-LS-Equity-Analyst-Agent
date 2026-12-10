@@ -46,7 +46,10 @@ uv run lsea report --help     # the options of one step
 /stock-deep-dive TICKER [--cost PRICE] [--rate PERCENT]
 ```
 
-`/portfolio-review` analyzes your US stock holdings and the stocks that you name, for example `/portfolio-review INTU, Coca-Cola`. Without names, it asks you. `/stock-deep-dive` analyzes one stock. `--rate` replaces the default discount rate (8%), and `--only` limits the run to some holdings.
+- `/portfolio-review` analyzes your US stock holdings and the stocks that you name, for example `/portfolio-review INTU, Coca-Cola`. Without names, it asks you.
+- `/stock-deep-dive` analyzes one stock. It shows the result in the chat and writes no report.
+- `--only` limits the review to the holdings that you list.
+- `--rate` sets the discount rate. Without it, the analyst uses 8%: 7% for a strong, steady company, and 9–10% for a weak or cyclical one.
 
 ```mermaid
 flowchart LR
@@ -62,43 +65,47 @@ flowchart LR
         levels --> bear["bear-analyst<br/>red-team verdict"]
         bear --> prov["provenance<br/>each number has a source"]
     end
-    inputs --> stock --> report["report"]
+    inputs --> stock --> report["report"] --> site["publish<br/>private site"]
 
     classDef engine fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef agent fill:#fef3c7,stroke:#d97706,color:#78350f
     classDef source fill:#f3f4f6,stroke:#6b7280,color:#111827
-    class snap,resolve,data,levels,prov,report engine
+    class snap,resolve,data,levels,prov,report,site engine
     class analyst,bear agent
     class ibkr,names source
     style inputs fill:none,stroke:#9ca3af,stroke-dasharray:4 3
     style stock fill:none,stroke:#9ca3af,stroke-dasharray:4 3
 ```
 
-- **Blue** steps are the `lsea` engine. It computes every number.
-- **Amber** steps are agents. They write judgment only, with the rules in `.claude/skills/stock-deep-dive/references/rules.md`.
-- Each stock uses 2 agents, and the agents of all stocks run in parallel. A run with 5 stocks takes about 15 minutes.
-- Data: IBKR positions (read-only), SEC EDGAR 10-K and 10-Q data and SIC codes, and Yahoo Finance daily prices. During US market hours, the engine uses the last close.
-- Each report is a full review. The holdings and the research are from the review date in the report header. The prices are the last US close on that date. For new data, run the review again.
+- **Blue** steps are the `lsea` engine. The engine calculates every number.
+- **Amber** steps are Claude agents. They write only judgment, with the rules in `.claude/skills/stock-deep-dive/references/rules.md`.
+- The analysts of all stocks run in parallel. Then the red-team agents of all stocks run in parallel.
+- A review of 5 to 7 stocks takes about 20 minutes.
+- Data: IBKR positions, SEC EDGAR filings and SIC codes, Yahoo Finance daily prices, and web searches by the agents.
+- The engine uses the last US close before the review. During US market hours, it does not use the open session.
+- Each report is a full review on one date. For new data, run the review again.
 
 ### Outputs
 
 ```
-runs/                              each review writes <date>
+runs/                              one set of files per review date
 ├── report/<date>.html             the report: one offline HTML file
 ├── site/                          one page per review with a date menu, and index.html (lsea site)
 └── data/<date>/                   holdings.json (IBKR snapshot) and one folder per stock
-    └── <TICKER>/                  fundamentals, quality, analysis, levels (engine); inputs (analyst); bear (red team)
+    └── <TICKER>/                  engine: fundamentals, quality, analysis, levels. Agents: inputs, bear
 ```
 
-The report has one tile per stock with a value ruler, and a detail view with the tabs Value, Exit, Add, Thesis, Red team, and Data. The stop check and the moat-downgrade exit read the last review, so keep at least the newest data folder.
-
-`uv run poe publish` writes `runs/site/` and uploads only that folder to the Vercel project `lsea-reports`. The project has Vercel Authentication on all deployments, so only a login with your Vercel account opens it, on a PC or a phone. The upload goes from your PC to Vercel. Git and GitHub never get `runs/`. Do not connect the project to the GitHub repository: a build from GitHub has no `runs/` folder and would replace the site with an empty one.
+- The report has one tile per stock with a value ruler. A click on a tile opens the tabs Value, Exit, Add, Thesis, Red team, and Data.
+- The stop check and the moat-downgrade exit compare with the last review. Keep the newest data folder and its report.
+- When the data of a stock fails, its folder has `refused.txt` with the reason.
+- `uv run poe publish` writes `runs/site/` and uploads only that folder to the private Vercel project `lsea-reports`. Only a login with your Vercel account opens it.
+- Do not connect the Vercel project to the GitHub repository. A build from GitHub has no `runs/` folder, so it replaces the site with an empty one.
 
 ### Actions
 
 ```mermaid
 flowchart TD
-    stock(["Each stock"]) --> q1{"Data failed or<br/>a file is missing?"}
+    stock(["Each stock"]) --> q1{"Data failed, or a file<br/>is missing or invalid?"}
     q1 -->|yes| na["NOT ANALYZED"]
     q1 -->|no| q2{"Thesis-exit trigger,<br/>thesis broken, or<br/>price ≥ bull value?"}
     q2 -->|yes| exit["EXIT<br/>WAIT if not held"]
@@ -118,6 +125,14 @@ flowchart TD
     class na,hold grey
 ```
 
-- The IV is the base value. An add zone is a support zone below base value × (1 − margin of safety). The margin is 15% for a wide moat, and 30% for other moats and for each cyclical stock.
-- Thesis-exit triggers: revenue and operating cash flow fall 2 years in a row (net income for banks and insurers), Debt/EBITDA is above 3, or the moat is lower than in the last run.
-- Review triggers add a note, not a sell signal: −20% from cost, −15% against SPY, or a close below the last trade stop.
+- The IV is the base value.
+- An add zone is an intact support zone below base value × (1 − margin of safety). The report shows up to 3 add zones.
+- The margin of safety is 15% for a wide moat. It is 30% for other moats and for each cyclical company.
+- Thesis-exit triggers:
+  - Revenue and operating cash flow fall 2 years in a row. Banks and other financial companies use net income in place of cash flow.
+  - Debt/EBITDA is above 3. The debt includes finance leases.
+  - The moat is lower than in the last review.
+- Review triggers add a note. They do not change the action:
+  - The price is 20% below your cost.
+  - The stock trails SPY by 15% over 12 months.
+  - A STOP-MANAGED holding closes below the stop of the last review.
