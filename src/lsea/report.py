@@ -1,6 +1,7 @@
 """HTML report for one run folder."""
 
 import html
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -243,22 +244,34 @@ def e(text: object) -> str:
     return html.escape(str(text))
 
 
+PLAIN_WORD = re.compile(r"[a-z]+(?:-[a-z]+)*")
+
+
+def cap(text: str) -> str:
+    """The text with a capital first letter when its first word is a plain lowercase word.
+
+    A code name, a file name, or a brand name keeps its case, for example eps_growth, quality.json, or iPhone.
+    """
+    words = text.split(maxsplit=1)
+    return text[0].upper() + text[1:] if words and PLAIN_WORD.fullmatch(words[0].rstrip(",.:;)")) else text
+
+
 def link(source: Source) -> str:
     url = str(source.url)
     target = f'<a href="{e(url)}">{e(url)}</a>' if url.startswith(("https://", "http://")) else e(url)
-    return f"<li>{e(source.claim)} — {target} (accessed {e(source.accessed)})</li>"
+    return f"<li>{e(cap(source.claim))} — {target} (accessed {e(source.accessed)})</li>"
 
 
 def table(head: list[str], rows: list[list[str]], cls: str = "") -> str:
-    """A table. Cells are HTML already: the caller escapes text."""
+    """A table. Cells are HTML already: the caller escapes text. A cell that starts with a plain word gets a capital."""
     th = "".join(f"<th>{h}</th>" for h in head)
-    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    body = "".join("<tr>" + "".join(f"<td>{cap(c)}</td>" for c in r) + "</tr>" for r in rows)
     return f'<div class="scroll"><table class="{cls}"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 ACTION_ORDER = ["EXIT", "ADD", "STOP-MANAGED", "HOLD", "WAIT", "NOT ANALYZED"]
 ICONS = {"EXIT": "▼", "ADD": "▲", "STOP-MANAGED": "◆", "HOLD": "●", "WAIT": "○", "NOT ANALYZED": "✕"}
-ROLE_NAMES = {"holding": "holding", "added": "watchlist", "stock": "stock"}
+ROLE_NAMES = {"holding": "Holding", "added": "Watchlist", "stock": "Stock"}
 TABS = {"value": "Value", "exit": "Exit", "add": "Add", "thesis": "Thesis", "red": "Red team", "data": "Data"}
 
 
@@ -382,7 +395,7 @@ def _levels(card: Card) -> str:
         rows.append(("Target", money(t.target), away(t.target), ""))
     if not rows:
         return ""
-    body = "".join(f'<tr class="{k}"><th>{e(n)}</th><td>{e(v)}</td><td>{e(d)}</td></tr>' for n, v, d, k in rows)
+    body = "".join(f'<tr class="{k}"><th>{e(n)}</th><td>{e(v)}</td><td>{e(cap(d))}</td></tr>' for n, v, d, k in rows)
     return (
         '<table class="lv"><thead><tr><th></th><th>Level</th><th>From now</th></tr></thead>'
         f"<tbody>{body}</tbody></table>"
@@ -513,7 +526,7 @@ def _tile(c: Card, label: str) -> str:
 def bullets(items: list[str], cls: str = "") -> str:
     """A bulleted list of texts, HTML-escaped. A code note gives one bullet per sentence: bullets(sentences(note))."""
     attr = f' class="{cls}"' if cls else ""
-    return f"<ul{attr}>" + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>"
+    return f"<ul{attr}>" + "".join(f"<li>{e(cap(x))}</li>" for x in items) + "</ul>"
 
 
 def _card(c: Card, label: str, reason: str) -> str:
@@ -539,7 +552,9 @@ def _card(c: Card, label: str, reason: str) -> str:
     if lv:
         panes += [("exit", _exit(lv, inp)), ("add", _add(lv))]
     if inp:
-        cats = "".join(f'<li>{e(x.event)} <span class="muted">({e(x.expected)})</span></li>' for x in inp.catalysts)
+        cats = "".join(
+            f'<li>{e(cap(x.event))} <span class="muted">({e(x.expected)})</span></li>' for x in inp.catalysts
+        )
         issues = ""
         if inp.share_issues is not None:  # None: a file from before the field
             none = '<p class="small">None found in the 10-Q, the 8-Ks, and the 424B and S-3 filings.</p>'
@@ -547,7 +562,7 @@ def _card(c: Card, label: str, reason: str) -> str:
         panes.append(("thesis", f"<h3>Thesis</h3>{bullets(inp.variant_view)}<h4>Catalysts</h4><ul>{cats}</ul>{issues}"))
     if c.bear:
         pts = "".join(
-            f'<li><span class="sev {p.severity.value}">{e(p.severity.value)}</span> <b>{e(p.claim)}</b>'
+            f'<li><span class="sev {p.severity.value}">{e(p.severity.value)}</span> <b>{e(cap(p.claim))}</b>'
             f"{bullets(p.evidence) if p.evidence else ''}</li>"
             for p in c.bear.points
         )
@@ -633,12 +648,12 @@ def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:
             )
         )
     if inp:
-        out.append("<h4>Kill criteria</h4><ul>" + "".join(f"<li>{e(k)}</li>" for k in inp.kill_criteria) + "</ul>")
+        out.append("<h4>Kill criteria</h4>" + bullets(inp.kill_criteria))
     return "".join(out)
 
 
 def _status(status: str) -> str:
-    return f'<span class="st {e(status)}">{e(status.replace("_", " "))}</span>'
+    return f'<span class="st {e(status)}">{e(cap(status.replace("_", " ")))}</span>'
 
 
 def _add(lv: LevelPlan) -> str:
@@ -690,7 +705,7 @@ def _quality(c: Card) -> str:
         if failed:
             out.append(f'<p class="warn">Failed gates: {e(", ".join(failed))}.</p>')
     if c.fundamentals:
-        out.append("<h4>Data flags</h4><ul>" + "".join(f"<li>{e(f)}</li>" for f in c.fundamentals.flags) + "</ul>")
+        out.append("<h4>Data flags</h4>" + bullets(c.fundamentals.flags))
     return "".join(out)
 
 

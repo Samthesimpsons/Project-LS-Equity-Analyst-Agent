@@ -16,7 +16,7 @@ from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import MOS_WIDE, REVIEW_DRAWDOWN, LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import Status, assess
-from lsea.report import Card, action, load_run, money, render, ruler_marks, runs_root
+from lsea.report import Card, action, cap, load_run, money, render, ruler_marks, runs_root
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
@@ -143,7 +143,7 @@ def test_stock_folders_that_are_not_holdings_are_added_stocks(tmp_path):
         in page
     )
     assert page.count('data-role="added"') == 2 and page.count('class="tile"') == 5
-    assert page.count('<span class="role">watchlist</span>') == 2  # the 2 cards; a tile shows no role
+    assert page.count('<span class="role">Watchlist</span>') == 2  # the 2 cards; a tile shows no role
     assert action(cards[4]) == ("NOT ANALYZED", "Not analyzed: NOPE: not in the SEC ticker list")
 
 
@@ -649,11 +649,11 @@ def test_the_levels_table_gives_each_level_and_its_distance_from_the_price(tmp_p
     inside = (zone.bottom + zone.top) / 2
     exit_hit = Card(**(vars(ma) | {"levels": lv.model_copy(update={"close": inside})}))
     table = render(run, None, [exit_hit]).split('<table class="lv">')[1]
-    assert "<td>in zone</td>" in table
+    assert "<td>In zone</td>" in table
     below = Card(**(vars(ma) | {"levels": lv.model_copy(update={"close": zone.bottom * 0.9})}))
     assert f"<td>{zone.bottom / (zone.bottom * 0.9) - 1:+.0%}</td>" in render(run, None, [below])
     reached = lv.model_copy(update={"value_exit": lv.value_exit.model_copy(update={"reached": True})})
-    assert "<td>reached</td>" in render(run, None, [Card(**(vars(ma) | {"levels": reached}))])
+    assert "<td>Reached</td>" in render(run, None, [Card(**(vars(ma) | {"levels": reached}))])
 
 
 def test_a_stop_managed_tile_shows_the_stop_area_and_the_target_and_no_intrinsic_value(tmp_path):
@@ -673,3 +673,22 @@ def test_a_price_only_tile_has_no_ruler_and_no_levels_table(tmp_path):
     card = Card(**(vars(cards[0]) | {"analysis": None, "levels": plan_levels("MA", b, b[-1].day, cost=500.0)}))
     tile = render(run, None, [card]).split('<a href="#MA" class="tile"')[1].split("</a>")[0]
     assert 'class="ruler' not in tile and 'class="lv"' not in tile
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("close at or below cost x (1 - 0.2)", "Close at or below cost x (1 - 0.2)"),
+        ("stop-managed: the business is outside the method", "Stop-managed: the business is outside the method"),
+        ("agent check", "Agent check"),
+        ("in zone", "In zone"),
+        ("eps_growth is missing", "eps_growth is missing"),
+        ("quality.json suggests consistent_earnings", "quality.json suggests consistent_earnings"),
+        ("iPhone revenue falls", "iPhone revenue falls"),
+        ('<span class="st pass">Pass</span>', '<span class="st pass">Pass</span>'),
+        ("+18%", "+18%"),
+        ("", ""),
+    ],
+)
+def test_a_text_that_starts_with_a_plain_word_gets_a_capital_and_a_code_or_brand_name_keeps_its_case(text, shown):
+    assert cap(text) == shown

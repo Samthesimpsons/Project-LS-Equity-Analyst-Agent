@@ -135,7 +135,7 @@ def _mean_multiple(history: Sequence[float], name: str) -> tuple[float, int]:
     """The mean and the year count of the last MEAN_YEARS multiples, or all when fewer. A loss year (<= 0) raises."""
     window = history[-MEAN_YEARS:]
     if not window:
-        raise ValuationInputError(f"{name} history is empty")
+        raise ValuationInputError(f"{name}_history is empty")
     _require_positive(**{f"{name}[{i}]": m for i, m in enumerate(window)})
     return sum(window) / len(window), len(window)
 
