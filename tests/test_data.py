@@ -28,6 +28,7 @@ from lsea.data.edgar import (
     Concept,
     Fact,
     FinancialHistory,
+    Interim,
     NewFiler,
     load_history,
     load_industry,
@@ -474,6 +475,153 @@ def test_the_cash_flag_names_the_generic_investments_but_cash_leaves_them_out():
     )
 
 
+TENQ = "0000000001-26-000009"
+
+
+def quarter(val, end="2026-09-30", days=272) -> dict:
+    """A 10-Q fact, filed 2026-10-29. 272 days from 2026-01-01 to 2026-09-30 is the year to date of Q3."""
+    return fact(val, end, "2026-10-29", form="10-Q", days=days, accn=TENQ)
+
+
+def year(val, days=364) -> dict:
+    return fact(val, "2025-12-31", "2026-02-15", days=days)
+
+
+def facts_doc(tags: dict[str, tuple[str, list[dict]]]) -> FinancialHistory:
+    """A FinancialHistory from tags with their own units: {tag: (unit, facts)}."""
+    facts = {t: {"units": {unit: xs}} for t, (unit, xs) in tags.items()}
+    doc = {"cik": 1, "entityName": "Test Co", "facts": {"us-gaap": facts}}
+    return parse_companyfacts(doc, "TEST", "https://data.sec.gov/test", date(2026, 11, 29))
+
+
+def test_the_interim_has_the_year_to_date_and_its_prior_span_from_the_latest_10q():
+    history = facts_doc(
+        {
+            "Revenues": ("USD", [year(1000e6), quarter(900e6), quarter(750e6, "2025-09-30"), quarter(300e6, days=91)]),
+            "CashAndCashEquivalentsAtCarryingValue": ("USD", [year(100e6, None), quarter(120e6, days=None)]),
+            "WeightedAverageNumberOfDilutedSharesOutstanding": (
+                "shares",
+                [year(200e6), quarter(195e6), quarter(198e6, "2025-09-30"), quarter(190e6, days=91)],
+            ),
+        }
+    )
+    revenue, cash, shares = (history.interim[c] for c in (Concept.REVENUE, Concept.CASH, Concept.DILUTED_SHARES))
+    assert revenue.prior is not None and (revenue.value.value, revenue.prior.value) == (900e6, 750e6)
+    assert (revenue.value.end, revenue.value.form, revenue.value.filed) == (
+        date(2026, 9, 30),
+        "10-Q",
+        date(2026, 10, 29),
+    )
+    assert (cash.value.value, cash.prior) == (120e6, None)
+    assert (shares.value.value, shares.prior) == (190e6, None)  # the last 3 months, not the year to date
+
+
+def test_a_flow_needs_the_tag_of_its_year_value_but_a_balance_can_use_another_tag():
+    """A TTM sum of two definitions of revenue is wrong. A balance is not added to the year, so any tag is right."""
+    history = facts_doc(
+        {
+            "Revenues": ("USD", [year(1000e6)]),
+            "RevenueFromContractWithCustomerExcludingAssessedTax": (
+                "USD",
+                [quarter(900e6), quarter(750e6, "2025-09-30")],
+            ),
+            "Cash": ("USD", [year(100e6, None)]),
+            "CashAndCashEquivalentsAtCarryingValue": ("USD", [quarter(120e6, days=None)]),
+        }
+    )
+    assert Concept.REVENUE not in history.interim
+    assert history.interim[Concept.CASH].value.tag == "us-gaap:CashAndCashEquivalentsAtCarryingValue"
+
+
+def test_a_52_53_week_year_to_date_can_start_a_few_days_after_the_year_end():
+    history = facts_doc({"Revenues": ("USD", [year(1000e6), quarter(900e6, days=269), quarter(750e6, "2025-10-02")])})
+    assert history.interim[Concept.REVENUE].value.value == 900e6
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        [year(1000e6)],  # no 10-Q
+        [year(1000e6), quarter(750e6, "2025-09-30")],  # a 10-Q before the year end
+        [year(1000e6), quarter(300e6, "2026-12-31", days=91)],  # more than 300 days after it: a 10-K is missing
+        [year(1000e6), quarter(300e6, days=91)],  # 3 months only, not a year to date
+        [year(1000e6), quarter(900e6)],  # no prior span
+        [quarter(900e6), quarter(750e6, "2025-09-30")],  # no annual value
+    ],
+)
+def test_no_interim_value_without_a_10q_year_to_date_and_its_prior_span_after_the_year(facts):
+    assert Concept.REVENUE not in facts_doc({"Revenues": ("USD", facts)}).interim
+
+
+def test_the_diluted_shares_need_a_3_month_value():
+    shares = [year(200e6), quarter(195e6), quarter(198e6, "2025-09-30")]
+    history = facts_doc(
+        {
+            "Revenues": ("USD", [year(1000e6), quarter(900e6), quarter(750e6, "2025-09-30")]),
+            "WeightedAverageNumberOfDilutedSharesOutstanding": ("shares", shares),
+        }
+    )
+    assert Concept.REVENUE in history.interim and Concept.DILUTED_SHARES not in history.interim
+
+
+def interim(value: float, prior: float | None = None, filed=date(2026, 10, 29)) -> Interim:
+    def part(v: float, end: date) -> Fact:
+        return Fact(fy=end.year, end=end, value=v, tag="us-gaap:Test", form="10-Q", filed=filed, url="https://q")
+
+    return Interim(
+        value=part(value, date(2026, 9, 30)), prior=part(prior, date(2025, 9, 30)) if prior is not None else None
+    )
+
+
+TTM = {
+    Concept.REVENUE: interim(900e6, 750e6),
+    Concept.NET_INCOME: interim(180e6, 150e6),
+    Concept.EPS_DILUTED: interim(0.9, 0.75),
+    Concept.OCF: interim(800e6, 700e6),
+    Concept.CAPEX: interim(-250e6, -200e6),
+    Concept.DILUTED_SHARES: interim(190e6),
+    Concept.TOTAL_DEBT: interim(450e6),
+    Concept.CASH: interim(120e6),
+    Concept.EQUITY: interim(600e6),
+}
+
+
+def test_a_10q_after_the_year_gives_ttm_flows_and_its_balance_sheet():
+    company = history(SPLIT_COMPANY).model_copy(update={"interim": TTM})
+    fund = to_fundamentals(company, prices())
+    # FY2025 + year to date - prior span: revenue 1000 + 900 - 750, CapEx 300 + 250 - 200, EPS 1.0 + 0.9 - 0.75.
+    assert (fund.shares, fund.debt, fund.cash) == (190, 450, 120)
+    assert (fund.ocf, fund.fcf, fund.net_income) == (1100, 1100 - 350, 230)
+    assert fund.eps_without_nri == pytest.approx(1.15)
+    assert (fund.sales_per_share, fund.book_per_share) == pytest.approx((1150 / 190, 600 / 190))
+    assert fund.flags[0].startswith("TTM values to 2026-09-30: FY2025, plus the year to date of the 10-Q")
+    assert not any("values, because" in f for f in fund.flags)
+    assert any(
+        s.claim == "Values to 2026-09-30: 10-Q filed 2026-10-29, read through companyfacts" for s in fund.sources
+    )
+    assert fund.pe_history == to_fundamentals(history(SPLIT_COMPANY), prices()).pe_history  # the histories use years
+
+
+def test_each_ttm_part_uses_its_own_split_basis_and_a_missing_10q_value_uses_the_year():
+    """A split between the 10-K and the 10-Q: the 10-Q restates its prior span, the 10-K does not change."""
+    split = prices().model_copy(update={"splits": [(date(2026, 6, 1), 2.0)]})
+    ttm = {c: p for c, p in TTM.items() if c not in (Concept.CASH, Concept.DILUTED_SHARES)}
+    company = SPLIT_COMPANY | {Concept.CAPEX: {2024: 200e6}}
+    fund = to_fundamentals(history(company).model_copy(update={"interim": ttm}), split)
+    assert fund.eps_without_nri == pytest.approx(1.0 / 2 + 0.9 - 0.75)
+    assert (fund.shares, fund.cash, fund.fcf) == (400, 100, None)  # FY2025 shares on the new basis: 200 x 2
+    assert "diluted_shares, cash_and_sti: FY2025 values, because the 10-Q for 2026-09-30 has no matching value" in (
+        fund.flags
+    )
+
+
+def test_a_company_without_equity_has_no_book_value():
+    company = {c: v for c, v in SPLIT_COMPANY.items() if c is not Concept.EQUITY}
+    fund = to_fundamentals(history(company), prices())
+    assert (fund.book_per_share, fund.pb_history) == (None, [])
+    assert "concept equity missing" in fund.flags
+
+
 def test_optional_concepts_are_not_flagged_as_missing():
     flags = " ".join(to_fundamentals(history(SPLIT_COMPANY), prices()).flags)
     assert not any(c in flags for c in ("finance_leases", "long_term_investments", "preferred_stock"))
@@ -489,7 +637,7 @@ def test_missing_concepts_and_values_are_flagged_not_hidden():
     assert "concept total_debt missing" not in fund.flags
     assert any("total_debt" in f and "FY2025" in f and "set to 0" in f for f in fund.flags)
     assert any("capex_history" in f and "FY2016-FY2023" in f for f in fund.flags)
-    assert any("not TTM" in f for f in fund.flags)
+    assert "FY values: no 10-Q follows FY2025, which ends 2025-12-31" in fund.flags
 
 
 def test_shares_come_from_net_income_and_eps_when_the_share_tag_is_missing():
@@ -1135,7 +1283,7 @@ def test_companyfacts_without_us_gaap_or_ifrs_facts_are_a_data_error():
 def test_a_latest_fiscal_year_that_ends_more_than_490_days_ago_is_flagged_stale():
     old = {c: {fy: v for fy, v in ys.items() if fy <= 2024} for c, ys in SPLIT_COMPANY.items()}
     fund = to_fundamentals(history(old | {Concept.OCF: {2024: 900e6}}), prices())
-    assert "stale: the latest fiscal year ends 2024-12-31, 696 days before 2026-11-27" in fund.flags
+    assert "stale: the latest values end 2024-12-31, 696 days before 2026-11-27" in fund.flags
 
 
 def test_a_fiscal_year_that_ends_before_the_first_close_has_no_multiple():

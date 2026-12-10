@@ -742,7 +742,10 @@ METHOD = [
     (
         "Where the numbers come from",
         [
-            "Company financials: the latest yearly report (10-K) that the company files with the SEC.",
+            (
+                "Company financials: the SEC filings. Sales, profit, and cash flow cover the last 12 months, "
+                "from the 10-K and later 10-Qs."
+            ),
             "Prices: the daily closing prices from Yahoo Finance.",
             "Your holdings and your average cost: your IBKR account. The workflow only reads it.",
             "Only US stocks get an analysis. ETFs and non-US stocks do not.",

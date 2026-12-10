@@ -33,9 +33,12 @@ def load_fundamentals(ticker: str, refresh: bool = False) -> Fundamentals:
 
 
 def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamentals:
-    """Build the latest-year valuation inputs, the 10-year multiples, the sources, and the flags.
+    """Build the latest valuation inputs, the 10-year multiples, the sources, and the flags.
 
-    Values come from the latest fiscal year, not TTM. A gap gives a flag, not a guessed value. CapEx is positive spend.
+    When a 10-Q follows the latest fiscal year, the flows are TTM: the year, plus the year to date, less the same span
+    a year before. The balance sheet and the diluted shares of the last 3 months then come from that 10-Q. A value
+    that the 10-Q does not give comes from the year, with a flag. The 10-year histories use fiscal years.
+    A gap gives a flag, not a guessed value. CapEx is positive spend.
     Per-share values and share counts use the split basis of the closes.
     Multiples use the last close up to each year end. Debt includes finance leases.
     Cash includes noncurrent marketable debt securities. Book value excludes preferred stock. Book value per share
@@ -59,9 +62,19 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
             f"price currency {prices.currency}. Version 1 analyzes only 10-K filers that report in the price currency."
         )
     as_of, price = prices.closes[-1]
-    flags = [f"FY values, not TTM: the latest fiscal year is FY{latest}, which ends {ends[latest]}"]
-    if (age := (as_of - ends[latest]).days) > STALE_DAYS:
-        flags.append(f"stale: the latest fiscal year ends {ends[latest]}, {age} days before {as_of}")
+    interim = history.interim
+    end = next(iter(interim.values())).value.end if interim else ends[latest]
+    if interim:
+        flags = [
+            (
+                f"TTM values to {end}: FY{latest}, plus the year to date of the 10-Q, less the same span a year before. "
+                f"Balance sheet values are at {end}. The diluted shares are for the 3 months to {end}"
+            )
+        ]
+    else:
+        flags = [f"FY values: no 10-Q follows FY{latest}, which ends {ends[latest]}"]
+    if (age := (as_of - end).days) > STALE_DAYS:
+        flags.append(f"stale: the latest values end {end}, {age} days before {as_of}")
     flags += [f"concept {c} missing" for c in Concept if c not in by_year and c not in OPTIONAL]
 
     def split_factor(filed: date) -> float:
@@ -86,6 +99,28 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     def millions(concept: Concept, fy: int) -> float | None:
         f = get(concept, fy)
         return f.value / MILLION if f else None
+
+    def as_millions(f: Fact) -> float:
+        return f.value / MILLION
+
+    def as_eps(f: Fact) -> float:
+        return f.value / split_factor(f.filed)
+
+    def as_shares(f: Fact) -> float:
+        return f.value * split_factor(f.filed) / MILLION
+
+    from_year: dict[str, None] = {}  # the concepts that a 10-Q exists for, but that use the year value
+
+    def recent(concept: Concept, convert=as_millions) -> float | None:
+        """The latest value: TTM for a flow, the 10-Q value for a balance, else the value of the latest year."""
+        year, part = get(concept, latest), interim.get(concept)
+        if part is None:
+            if interim and year:
+                from_year[concept] = None
+            return convert(year) if year else None
+        if part.prior is None:
+            return convert(part.value)
+        return convert(year) + convert(part.value) - convert(part.prior) if year else None
 
     def capex(fy: int) -> float | None:
         f = get(Concept.CAPEX, fy)
@@ -130,7 +165,12 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
             flags.append(f"{name} has no value for {_years(skipped)}")
         return [v for v in values.values() if v is not None]
 
-    count = shares(latest)
+    if (part := interim.get(Concept.DILUTED_SHARES)) and part.value.value > 0:
+        count = as_shares(part.value)
+    else:
+        count = shares(latest)
+        if interim:
+            from_year[Concept.DILUTED_SHARES] = None
     if not count:
         raise DataError(
             f"{history.ticker}: no diluted share count and no diluted EPS for FY{latest} in SEC companyfacts. "
@@ -139,37 +179,50 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         )
 
     def balance(concept: Concept) -> float:
-        value = millions(concept, latest)
+        value = recent(concept)
         if value is None:
             flags.append(f"{concept} has no FY{latest} value; it is set to 0")
             return 0.0
         return value
 
     debt, cash = balance(Concept.TOTAL_DEBT), balance(Concept.CASH)
-    if (f := get(Concept.CASH, latest)) and f.tag in CASH_ONLY:
-        flag = f"cash_and_sti uses {f.tag} only; short-term investments can be missing"
-        if investments := millions(Concept.GENERIC_INVESTMENTS, latest):
+    cash_fact = interim[Concept.CASH].value if Concept.CASH in interim else get(Concept.CASH, latest)
+    if cash_fact and cash_fact.tag in CASH_ONLY:
+        flag = f"cash_and_sti uses {cash_fact.tag} only; short-term investments can be missing"
+        if investments := recent(Concept.GENERIC_INVESTMENTS):
             flag += f". The generic Investments tag holds {investments:,.0f}, which can be short-term or long-term"
         flags.append(flag)
-    if leases := millions(Concept.FINANCE_LEASES, latest):
+    if leases := recent(Concept.FINANCE_LEASES):
         debt += leases
         flags.append(f"debt includes finance lease liabilities of {leases:,.0f}")
-    if securities := millions(Concept.LONG_TERM_INVESTMENTS, latest):
+    if securities := recent(Concept.LONG_TERM_INVESTMENTS):
         cash += securities
         flags.append(f"cash includes long-term marketable securities of {securities:,.0f}")
-    if preferred := millions(Concept.PREFERRED_STOCK, latest):
+    if preferred := recent(Concept.PREFERRED_STOCK):
         flags.append(f"book value leaves out preferred stock of {preferred:,.0f}")
 
-    ocf, spend = millions(Concept.OCF, latest), capex(latest)
+    ocf, spend = recent(Concept.OCF), recent(Concept.CAPEX)
+    spend = abs(spend) if spend is not None else None
+    income, revenue, latest_eps = (
+        recent(Concept.NET_INCOME),
+        recent(Concept.REVENUE),
+        recent(Concept.EPS_DILUTED, as_eps),
+    )
     capex_history = history_of("capex_history", capex)
     pe = history_of("pe_history", lambda fy: multiple(eps(fy), fy))
     ps = history_of("ps_history", lambda fy: multiple(per_share(Concept.REVENUE, fy), fy))
     pb = history_of("pb_history", lambda fy: multiple(book_per_share(fy), fy))
-    book = book_per_share(latest)
+    book, equity = None, recent(Concept.EQUITY)
+    book_count = recent(Concept.SHARES_OUTSTANDING, as_shares)
+    if not book_count:
+        book_count = count
+        diluted_book.add(latest)
+    if equity is not None:
+        book = (equity - (preferred or 0.0)) / book_count
     if diluted_book:
         flags.append(f"book value per share uses diluted shares for {_years(sorted(diluted_book))}: no year-end count")
     margins = history_of("margin_history", margin)
-    if eps(latest) is not None:
+    if latest_eps is not None:
         flags.append("eps_without_nri is GAAP diluted EPS: it includes non-recurring items")
     eps_start, eps_end = eps(latest - EPS_GROWTH_YEARS), eps(latest)
     eps_growth = None
@@ -182,6 +235,8 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         )
     if derived_shares:
         flags.append(f"diluted shares = net income / diluted EPS for {_years(sorted(derived_shares))}")
+    if from_year:
+        flags.append(f"{', '.join(from_year)}: FY{latest} values, because the 10-Q for {end} has no matching value")
 
     filings = {f.url: f for years in by_year.values() for f in years.values() if f.fy == latest}
     sources = [
@@ -198,6 +253,14 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
             )
             for url, f in sorted(filings.items())
         ),
+        *(
+            Source(
+                claim=f"Values to {f.end}: {f.form} filed {f.filed}, read through companyfacts",
+                url=url,
+                accessed=history.accessed,
+            )
+            for url, f in sorted({p.value.url: p.value for p in interim.values()}.items())
+        ),
         _close_source(prices),
     ]
     return Fundamentals(
@@ -210,11 +273,11 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         cash=cash,
         fcf=ocf - spend if ocf is not None and spend is not None else None,
         ocf=ocf,
-        net_income=millions(Concept.NET_INCOME, latest),
+        net_income=income,
         capex_history=capex_history,
-        eps_without_nri=eps(latest),
+        eps_without_nri=latest_eps,
         eps_growth=eps_growth,
-        sales_per_share=per_share(Concept.REVENUE, latest),
+        sales_per_share=revenue / count if revenue is not None else None,
         book_per_share=book,
         pe_history=pe,
         ps_history=ps,

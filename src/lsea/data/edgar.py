@@ -1,4 +1,4 @@
-"""SEC EDGAR company facts: a FinancialHistory of annual values as filed (no split or unit change), or a NewFiler."""
+"""SEC EDGAR company facts: a FinancialHistory of values as filed (no split or unit change), or a NewFiler."""
 
 import gzip
 import http.client
@@ -14,6 +14,8 @@ from datetime import date, timedelta
 from enum import StrEnum
 from pathlib import Path
 
+from pydantic import Field
+
 from lsea.contract import Strict
 from lsea.data.cache import DataError, cached
 
@@ -28,6 +30,8 @@ ANNUAL_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A"})
 YEAR_DAYS = (350, 380)
 QUARTER_FORMS = frozenset({"10-Q", "10-Q/A"})
 QUARTER_DAYS = (80, 100)
+INTERIM_DAYS_MAX = 300  # the end of a third quarter is about 273 days after the fiscal year end
+SPAN_DAYS = 7  # the tolerance for a 52/53-week year
 
 
 class Concept(StrEnum):
@@ -218,10 +222,22 @@ class Fact(Strict):
     url: str
 
 
+class Interim(Strict):
+    """A value of the latest 10-Q after the latest fiscal year, for TTM values.
+
+    For a flow, value is the year to date, and prior is the same span one year before: TTM = year + value - prior.
+    A balance sheet value and the diluted share count of the last 3 months have no prior.
+    """
+
+    value: Fact
+    prior: Fact | None = None
+
+
 class FinancialHistory(Strict):
     """The annual facts of one company, oldest year first. A concept with no value has no series.
 
     Values are in filing units: currency, currency per share, or shares. url: the companyfacts download.
+    interim: the values of the latest 10-Q after the latest fiscal year. It is empty when no 10-Q follows that year.
     """
 
     ticker: str
@@ -232,6 +248,7 @@ class FinancialHistory(Strict):
     url: str
     accessed: date
     series: dict[Concept, list[Fact]]
+    interim: dict[Concept, Interim] = Field(default_factory=dict)
 
 
 class NewFiler(Strict):
@@ -387,7 +404,94 @@ def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> Fin
         url=url,
         accessed=accessed,
         series=series,
+        interim=_interim(data, taxonomy, tags, {c: unit_of.get(c, currency) for c in TAGS[taxonomy]}, series),
     )
+
+
+INTERIM_END = (Concept.REVENUE, Concept.NET_INCOME, Concept.OCF)  # their latest 10-Q end is the end of the interim
+
+
+def _interim(
+    data: dict, taxonomy: str, tags: dict, units: dict[Concept, str], series: dict[Concept, list[Fact]]
+) -> dict[Concept, Interim]:
+    """The values of the latest 10-Q after the latest fiscal year (see Interim), all at one period end.
+
+    The period end is the latest 10-Q end of revenue, net income, or OCF, at most INTERIM_DAYS_MAX days after the
+    year end. A flow (a value with a prior) uses the candidate of its latest annual value, so that the TTM sum has one
+    definition. A balance tries that candidate first, then the others. A year to date starts the day after the year
+    end, and its prior span ends 1 year earlier, each within SPAN_DAYS days.
+    """
+    if not series:
+        return {}
+    year_end = max(f.end for facts in series.values() for f in facts)
+    latest = {c: facts[-1] for c, facts in series.items() if facts[-1].end == year_end}
+
+    def quarterly(concept: Concept, tag: str) -> list[dict]:
+        xs = tags.get(tag, {}).get("units", {}).get(units[concept], [])
+        return [x for x in xs if x.get("form") in QUARTER_FORMS]
+
+    ends = {
+        date.fromisoformat(x["end"])
+        for c in INTERIM_END
+        for candidate in TAGS[taxonomy][c]
+        for t in candidate.split("+")
+        for x in quarterly(c, t)
+    }
+    end = max((e for e in ends if 0 < (e - year_end).days <= INTERIM_DAYS_MAX), default=None)
+    if end is None:
+        return {}
+    out = {}
+    for concept, candidates in TAGS[taxonomy].items():
+        fy = latest.get(concept)
+        own = next((c for c in candidates if fy and fy.tag == "+".join(f"{taxonomy}:{t}" for t in c.split("+"))), None)
+        for candidate in ([own] if own else []) + [c for c in candidates if c != own]:
+            parts = candidate.split("+")
+            found = [
+                _interim_values(quarterly(concept, t), end, year_end, concept is Concept.DILUTED_SHARES) for t in parts
+            ]
+            pairs = [f for f in found if f is not None]
+            priors = [prior for _, prior in pairs if prior is not None]
+            if len(pairs) < len(parts) or 0 < len(priors) < len(pairs):  # a part is missing, or flows mix with instants
+                continue
+            if priors and own and candidate != own:
+                continue
+            value = _fact(data, taxonomy, parts, [v for v, _ in pairs], end.year)
+            prior = _fact(data, taxonomy, parts, priors, end.year - 1) if priors else None
+            out[concept] = Interim(value=value, prior=prior)
+            break
+    return out
+
+
+def _interim_values(xs: list[dict], end: date, year_end: date, three_months: bool) -> tuple[dict, dict | None] | None:
+    """(value, prior) of one tag at the 10-Q period end, or None. An instant has no prior. See _interim."""
+
+    def days(x: dict) -> int:
+        return (date.fromisoformat(x["end"]) - date.fromisoformat(x["start"])).days
+
+    def last(ys: list[dict]) -> dict | None:
+        return max(ys, key=lambda x: (x["filed"], x["end"])) if ys else None
+
+    at_end = [x for x in xs if x["end"] == end.isoformat()]
+    if instant := last([x for x in at_end if "start" not in x]):
+        return instant, None
+    flows = [x for x in at_end if "start" in x]
+    if three_months:
+        value = last([x for x in flows if QUARTER_DAYS[0] <= days(x) <= QUARTER_DAYS[1]])
+        return (value, None) if value else None
+    start = year_end + timedelta(days=1)
+    value = last([x for x in flows if abs((date.fromisoformat(x["start"]) - start).days) <= SPAN_DAYS])
+    if value is None:
+        return None
+    prior = last(
+        [
+            x
+            for x in xs
+            if "start" in x
+            and abs((end - date.fromisoformat(x["end"])).days - 365) <= SPAN_DAYS
+            and abs(days(x) - days(value)) <= SPAN_DAYS
+        ]
+    )
+    return (value, prior) if prior else None
 
 
 def new_filer(data: dict, ticker: str, url: str, accessed: date) -> NewFiler | None:

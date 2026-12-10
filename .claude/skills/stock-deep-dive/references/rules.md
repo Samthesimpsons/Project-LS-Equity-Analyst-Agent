@@ -71,7 +71,7 @@ Free data has no consensus estimates. Start from the company's own history and g
   | mid teens | 14–16% |
   | high teens | 17–19% |
 
-- **Newer data:** the engine uses the latest fiscal year (flag "FY values, not TTM"). If a later 10-Q, 8-K, or earnings release shows a material change (for example, in OCF, in guidance, or a new stock or debt issue), cite it, let it inform your scenarios, and name it in `method_reason`. Never edit the engine files.
+- **Newer data:** the engine uses TTM values to the latest 10-Q, and the balance sheet of that 10-Q. The first flag in `fundamentals.json` gives the date. If a later 8-K or earnings release shows a material change (for example, in OCF, in guidance, or a new stock or debt issue), cite it, let it inform your scenarios, and name it in `method_reason`. Never edit the engine files.
 - **Share count change:** if a split or a stock dividend happens after the latest 10-K, name it in `method_reason`. Run the deep dive again after the next filing.
 - **No tuning:** decide the scenarios before you run `lsea analyze`. Do not change them to move the value toward the price or away from it. If new evidence makes you change them after the run, name the evidence in `method_reason`.
 - The order must be bear ≤ base ≤ bull for `stage1` and `stage2`. The validator checks it.

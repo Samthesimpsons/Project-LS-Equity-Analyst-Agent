@@ -13,10 +13,10 @@ The prompt gives you a stock folder (`runs/data/<date>/<TICKER>/`), the ticker, 
 1. Read `.claude/skills/stock-deep-dive/references/rules.md`, then all five files in the folder.
 2. Test the analyst's choices against the data:
    - Discounted method: the base growth against history (`quality.json` → `ranks.growth`), and against the growth that the price implies (`analysis.json` → `implied_growth`).
-   - Relative method (mean P/E, P/S, P/B): the values use the latest fiscal year's earnings, sales, or book value. Check if that year is a peak or a trough, and if the 5-year multiples are typical.
+   - Relative method (mean P/E, P/S, P/B): the values use the TTM earnings or sales, or the book value of the latest 10-Q (the first flag in `fundamentals.json`). Check if that period is a peak or a trough, and if the 5-year multiples are typical.
    - `outside_method`: test the reason for no method, and apply the relative-method check to the `secondary` values in `analysis.json`. Decide the moat against `inputs.json`.
    - The discount rate and the moat claim. An overstated moat lowers the margin of safety (rules §5).
-   - The data flags in `fundamentals.json`, for example "FY values, not TTM" or a value set to 0.
+   - The data flags in `fundamentals.json`, for example a fiscal-year value because the 10-Q has none, or a value set to 0.
    - The earnings-quality flags, the debt gates, and the ranks in `quality.json`.
    - The trend context, the add zones, and the triggers in `levels.json`. Check for a clear downtrend.
    - The `moat_downgrade` trigger (status `agent_check`). Decide it, and say in a point if the moat looks weaker than the analyst claims.
