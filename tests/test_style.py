@@ -119,15 +119,12 @@ def test_cli_validate_prints_each_style_problem_and_fails(tmp_path, capsys):
 
 
 def _code_texts(path: Path):
-    """The string literals of a module without its docstrings, CSS, and JS. A formatted value is one word "X"."""
+    """The string literals of a module without its docstrings. A formatted value is one word "X"."""
     tree = ast.parse(path.read_text())
     skip = {
         id(n.body[0].value)
         for n in ast.walk(tree)
         if isinstance(n, ast.Module | ast.FunctionDef | ast.ClassDef) and n.body and isinstance(n.body[0], ast.Expr)
-    }
-    skip |= {
-        id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) in ("CSS", "JS")
     }
     for node in ast.walk(tree):
         if id(node) in skip:
