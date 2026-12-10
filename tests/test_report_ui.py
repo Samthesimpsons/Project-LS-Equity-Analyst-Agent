@@ -116,9 +116,24 @@ def test_the_action_menu_shows_only_its_stocks(page, report):
 
 
 def test_the_search_and_the_menus_are_on_one_row(page):
-    boxes = [page.locator(s).bounding_box() for s in ("#q", "#action", "#role", "#sort")]
+    boxes = [page.locator(s).bounding_box() for s in ("#q", "#action", "#role", "#clear", "#sort")]
     middles = [b["y"] + b["height"] / 2 for b in boxes]
     assert max(middles) - min(middles) < 4
+
+
+def test_the_clear_button_resets_the_action_and_show_menus_but_not_the_search(page, report):
+    expect(page.locator("#clear")).to_be_disabled()
+    page.fill("#q", "corp")
+    searched = shown(page)
+    page.select_option("#action", "HOLD")
+    page.select_option("#role", "holding")
+    expect(page.locator("#clear")).to_be_enabled()
+    page.click("#clear")
+    expect(page.locator("#action")).to_have_value("")
+    expect(page.locator("#role")).to_have_value("")
+    expect(page.locator("#q")).to_have_value("corp")
+    expect(page.locator("#clear")).to_be_disabled()
+    assert shown(page) == searched and len(searched) > 1
 
 
 def test_a_group_with_no_match_shows_the_empty_note(page):

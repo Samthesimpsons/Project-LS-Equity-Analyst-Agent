@@ -480,7 +480,7 @@ def _top(run: Path, runs: list[str] | None = None) -> str:
 
 
 def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
-    """One row: the search, the action filter, the holdings/watchlist filter, the sort, and the count."""
+    """One row: the search, the action and holdings/watchlist filters, a button that clears both, and the sort."""
     counts = Counter(label for _, label, _ in rows)
     actions = f'<option value="">Action: all ({len(rows)})</option>' + "".join(
         f'<option value="{e(a)}">Action: {ICONS.get(a, "•")} {e(a)} ({counts[a]})</option>'
@@ -498,6 +498,7 @@ def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
         '<input id="q" class="search" type="search" placeholder="Search: ticker, name, or method   ( / )" '
         'aria-label="Search stocks" autocomplete="off">'
         f'<select id="action" aria-label="Action">{actions}</select>{roles}'
+        '<button type="button" id="clear" class="clear" disabled>Clear filters</button>'
         '<select id="sort" aria-label="Sort"><option value="action">Sort: action</option>'
         '<option value="ticker">Sort: ticker</option></select>'
         "</div></div>"
@@ -870,9 +871,10 @@ html.js .run-date,html:not(.js) #run{display:none}
 color:var(--ink);font-size:15px;cursor:pointer}.top-r{display:flex;gap:8px}#method-btn{font-weight:700}
 .toolbar{position:sticky;top:0;z-index:10;background:var(--page);border-bottom:1px solid var(--line)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:10px;padding-bottom:10px}
-.search,select{font:13px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);
+.search,select,.clear{font:13px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);
 border-radius:6px;padding:6px 10px;min-width:0}.search{flex:1 1 240px}
-.search:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.clear{cursor:pointer}.clear:disabled{color:var(--ink2);opacity:.6;cursor:default}
+.search:focus,select:focus,.clear:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
 .ic-exit{color:var(--critical)}.ic-add{color:var(--good)}.ic-stop-managed{color:var(--serious)}
 .ic-hold,.ic-wait,.ic-not-analyzed{color:var(--neutral)}i[class^="ic-"]{font-style:normal;font-size:10px}
 .badge{display:inline-flex;align-items:center;gap:5px;font:600 11px var(--mono);letter-spacing:.02em;color:var(--ink);
@@ -1013,10 +1015,16 @@ JS = r"""
       $('.count', group).textContent = shown;  // the group title counts the stocks that the filters show
       $('.empty', group).hidden = shown > 0;
     }
+    $('#clear').disabled = !state.action && !state.role;
   }
 
   $('#action').addEventListener('change', (ev) => { state.action = ev.target.value; apply(); });
   $('#role')?.addEventListener('change', (ev) => { state.role = ev.target.value; apply(); });
+  $('#clear').addEventListener('click', () => {
+    state.action = state.role = '';
+    for (const menu of $$('#action, #role')) menu.value = '';
+    apply();
+  });
   $('#q').addEventListener('input', (ev) => { state.q = ev.target.value.trim().toLowerCase(); apply(); });
   $('#sort').addEventListener('change', (ev) => { state.sort = ev.target.value; apply(); });
 
