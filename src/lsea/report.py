@@ -399,7 +399,10 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], runs: li
     added = [r for r in rows if r[0].role == "added"]
     parts = [
         _top(run, runs),
-        _method(),
+        _panel(
+            "method", "Method and assumptions", "How the report gets its numbers and actions, and its limits.", METHOD
+        ),
+        _panel("safety", "Safety guardrails", "How the workflow keeps your account and your data safe.", SAFETY),
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
         _grid("Holdings", holdings, "US stocks that you own in your IBKR account.")
@@ -435,7 +438,7 @@ def render_index(latest: str) -> str:
 
 
 def _top(run: Path, runs: list[str] | None = None) -> str:
-    """The title, the review date, and 2 buttons: the method panel and the theme.
+    """The title, the review date, and 3 buttons: the method panel, the safety panel, and the theme.
 
     A full review gets the holdings, the research, and the prices on that day.
     The grid titles and the toolbar show the stock counts.
@@ -450,6 +453,8 @@ def _top(run: Path, runs: list[str] | None = None) -> str:
         f'<h1>{TITLE} <span class="when">Review date {date}</span></h1><span class="top-r">'
         '<button id="method-btn" class="icon-btn" type="button" popovertarget="method" '
         'aria-label="Method and assumptions" title="Method and assumptions">!</button>'
+        '<button id="safety-btn" class="icon-btn" type="button" popovertarget="safety" '
+        f'aria-label="Safety guardrails" title="Safety guardrails">{SHIELD}</button>'
         '<button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">◐</button>'
         "</span></div></header>"
     )
@@ -714,7 +719,10 @@ def _sources(c: Card) -> str:
     )
 
 
-METHOD = [
+# The sections of a header panel: (title, bullets). A (text, items) bullet has a sub-list.
+type Panel = list[tuple[str, list[str | tuple[str, list[str]]]]]
+
+METHOD: Panel = [
     (
         "Where the numbers come from",
         [
@@ -789,39 +797,119 @@ METHOD = [
             "A STOP-MANAGED holding closes below the stop of your last review.",
         ],
     ),
+    (
+        "Limits: the values",
+        [
+            "The values depend on the assumptions of the analyst: the growth, the discount rate, and the moat.",
+            "The add zones and the stops are simple rules. No test on past prices supports them yet.",
+            (
+                "Only the latest values cover the last 12 months. "
+                "The 10-year history, the quality checks, and the sell rules use fiscal years."
+            ),
+            "The reported EPS includes one-time gains and costs.",
+        ],
+    ),
+    (
+        "Limits: the data",
+        [
+            (
+                "The SEC data has gaps. Each gap gives a flag in the Data tab, or no analysis. The code does not guess:",
+                [
+                    "A company that reports its EPS for each share class only gets no analysis, for example BRK-B.",
+                    "Without a year-end share count, the book value per share uses the diluted shares.",
+                    "Cash leaves out the general Investments value, because it can be long-term.",
+                    "A company can use its own data names, so a value can be missing. A missing debt or cash is 0.",
+                ],
+            ),
+            "The source check shows that each number has a source. It does not show that the number is used correctly.",
+            "Free data can fail or change. Yahoo Finance is not an official source.",
+        ],
+    ),
+    (
+        "Limits: the stocks",
+        [
+            "Only companies that file a 10-K get an analysis. ADRs and other foreign filers do not.",
+            "A new listing without a 10-K gets no IV. It gets a stop and a target.",
+            "The debt checks fit industrial companies. The SEC data of banks and insurers has no operating income.",
+        ],
+    ),
+]
+
+SAFETY: Panel = [
+    (
+        "Your IBKR account is read-only",
+        [
+            "The workflow reads your positions and your average cost. It cannot place an order or change the account.",
+            (
+                "Three locks make sure of it. None of them depends on the judgment of the AI:",
+                [
+                    "The IBKR sign-in asks only for read access (the scope mcp.read).",
+                    (
+                        "A hook (.claude/hooks/ibkr_read_only.py) checks each IBKR tool call. "
+                        "It allows only a fixed list of read tools."
+                    ),
+                    "The hook blocks all other IBKR tools, also new ones. If the hook cannot run, the call stops.",
+                    (
+                        "The project settings (.claude/settings.json) deny the IBKR order and account-change tools. "
+                        "This works in every permission mode."
+                    ),
+                ],
+            ),
+            "The workflow never shows your account ID, and it never writes it to a file.",
+        ],
+    ),
+    (
+        "Your data stays private",
+        [
+            "Your holdings, your reports, and your settings never go into git or GitHub.",
+            "A check before each commit blocks run files, the settings file, holdings files, and IBKR account IDs.",
+        ],
+    ),
+    (
+        "The report site",
+        [
+            "Only a login with your Vercel account opens the site, on a PC or a phone.",
+            "Your PC uploads the reports to Vercel. GitHub never gets them.",
+        ],
+    ),
 ]
 
 
-def _method_item(item: str | tuple[str, list[str]]) -> str:
-    """One bullet of the Method panel. A (text, items) pair gives a bullet with a sub-list."""
+def _panel_item(item: str | tuple[str, list[str]]) -> str:
+    """One bullet of a header panel. A (text, items) pair gives a bullet with a sub-list."""
     if isinstance(item, str):
         return f"<li>{e(item)}</li>"
     text, sub = item
     return f"<li>{e(text)}{bullets(sub)}</li>"
 
 
-def _method() -> str:
-    """How the report works, in plain words. A popover: the ! button in the header opens it.
+def _panel(pid: str, title: str, lead: str, sections: Panel) -> str:
+    """A popover of the header, in plain words. Its button in the header opens it.
 
     The browser closes it on Escape or on a click outside it, also without JS.
     """
     blocks = "".join(
-        f"<section><h3>{e(title)}</h3><ul>{''.join(_method_item(x) for x in items)}</ul></section>"
-        for title, items in METHOD
+        f"<section><h3>{e(head)}</h3><ul>{''.join(_panel_item(x) for x in items)}</ul></section>"
+        for head, items in sections
     )
     return (
-        '<div id="method" popover role="dialog" aria-labelledby="method-h">'
-        '<div class="method-head"><h2 id="method-h">Method and assumptions</h2>'
-        '<button type="button" class="icon-btn" popovertarget="method" popovertargetaction="hide" '
+        f'<div id="{pid}" class="panel" popover role="dialog" aria-labelledby="{pid}-h">'
+        f'<div class="panel-head"><h2 id="{pid}-h">{e(title)}</h2>'
+        f'<button type="button" class="icon-btn" popovertarget="{pid}" popovertargetaction="hide" '
         'aria-label="Close" title="Close (Esc)">✕</button></div>'
-        '<p class="small">How the report gets its numbers and actions.</p>'
-        f'<div class="method-grid">{blocks}</div></div>'
+        f'<p class="small">{e(lead)}</p>'
+        f'<div class="panel-grid">{blocks}</div></div>'
     )
 
 
 # The style and the script of the page. render() puts both inline, so the report stays one offline file.
 CSS = Path(__file__).with_name("report.css").read_text()
 JS = Path(__file__).with_name("report.js").read_text()
+SHIELD = (
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>'
+)
 HEAD_JS = (
     "document.documentElement.classList.add('js');"
     "try{var t=localStorage.getItem('lsea-theme');if(t)document.documentElement.dataset.theme=t}catch(_){}"

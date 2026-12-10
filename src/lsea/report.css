@@ -24,7 +24,7 @@ p{margin:6px 0}ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
 border-radius:6px;cursor:pointer}#run:hover{border-color:var(--accent)}
 html.js .run-date,html:not(.js) #run{display:none}
 .icon-btn{flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
-color:var(--ink);font-size:15px;cursor:pointer}.top-r{display:flex;gap:8px}#method-btn{font-weight:700}
+color:var(--ink);font-size:15px;cursor:pointer}.top-r{display:flex;gap:8px}#method-btn{font-weight:700}.icon-btn svg{display:block;margin:auto}
 .toolbar{position:sticky;top:0;z-index:10;background:var(--page);border-bottom:1px solid var(--line)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:10px;padding-bottom:10px}
 .search,select,.clear{font:13px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);
@@ -73,13 +73,13 @@ table.lv tr.iv th,table.lv tr.iv td:last-child{color:var(--accent)}
 table.lv tr.add th,table.lv tr.add td:last-child{color:var(--good)}
 table.lv tr.exit th,table.lv tr.exit td:last-child{color:var(--critical)}
 .card>table.lv{width:min(420px,calc(100% - 40px))}
-#method{width:min(960px,calc(100% - 32px));max-height:calc(100% - 64px);margin:auto;padding:16px 22px 22px;
+.panel{width:min(960px,calc(100% - 32px));max-height:calc(100% - 64px);margin:auto;padding:16px 22px 22px;
 overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;
 box-shadow:0 8px 30px rgba(0,0,0,.25)}
-#method::backdrop{background:rgba(13,17,23,.4)}
-.method-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.method-head h2{margin:0}
-.method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;margin-top:4px}
-#method h3{font-size:14px;margin:12px 0 4px}#method ul{font-size:13px;margin:0}
+.panel::backdrop{background:rgba(13,17,23,.4)}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.panel-head h2{margin:0}
+.panel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;margin-top:4px}
+.panel h3{font-size:14px;margin:12px 0 4px}.panel ul{font-size:13px;margin:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 0 24px;margin:16px 0}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;
 border-bottom:1px solid var(--line);background:var(--surface)}

@@ -17,7 +17,7 @@ source .venv/bin/activate
 Then:
 
 1. Put your SEC contact in `.env`: `SEC_USER_AGENT=Your Name you@example.com`. SEC EDGAR requires it, and the engine stops without it.
-2. Sign in to IBKR when Claude Code asks. `.mcp.json` requests only the `mcp.read` scope.
+2. Sign in to IBKR when Claude Code asks. `.mcp.json` requests only the `mcp.read` scope. The sign-in has no refresh token. When it expires, run `/mcp` and sign in to `ibkr` again.
 
 The pre-commit hook blocks `runs/`, `.env`, holdings files, and IBKR account IDs. The pre-push hook runs `poe check` (lint, format check, type check, and tests) before each push from `main`. It fails below 100% line and branch coverage. The tests include the report UI in a headless browser.
 
@@ -115,30 +115,11 @@ flowchart TD
 - Thesis-exit triggers: revenue and operating cash flow fall 2 years in a row (net income for banks and insurers), Debt/EBITDA is above 3, or the moat is lower than in the last run.
 - Review triggers add a note, not a sell signal: −20% from cost, −15% against SPY, or a close below the last trade stop.
 
-## Limits
+## Limits and safety
 
-- **The values depend on the assumptions.** The analyst chooses the growth, the discount rate, and the moat. The report shows the bear, base, and bull values, the sensitivity, and the growth that the price implies.
-- **The levels are heuristics.** No backtest against random levels supports the add zones or the stops.
-- **Only the latest values are TTM.** The 10-year multiples and margins, the quality gates, and the thesis-exit triggers use fiscal years. When the latest 10-Q does not give a value, the engine uses the fiscal-year value and adds a flag.
-- **SEC companyfacts has gaps.** Each gap gives a flag or a refusal, not a guessed value:
-  - A company that reports EPS and shares per share class only (for example BRK-B or ARES) gets no analysis.
-  - Without a year-end share count (for example MA), book value per share uses the diluted shares.
-  - The generic `Investments` tag can be short-term or long-term, so cash leaves it out (MA: 332).
-  - Some companies use their own tags, for example NVDA CapEx for FY2017–FY2021.
-  - A missing debt or cash value becomes 0.
-- **GAAP EPS includes non-recurring items.**
-- **The debt gates are for industrial companies.** The SEC data of banks and insurers has no operating income and no current assets.
-- **Only 10-K filers get an analysis,** and only when they report in the price currency. The engine refuses ADRs and other 20-F filers.
-- **A new listing gets no value.** Without a 10-K, it gets a stop and a target. The stop needs 14 daily bars.
-- **Provenance proves that a number has a source.** It does not prove that the number is used correctly, or that the source page contains it. It does not check plain integers up to 12.
-- **Free data can fail or change.** Yahoo Finance is unofficial. Many news sites block automated reads, so the agents then use secondary sources.
+The report shows both:
 
-## Safety Guardrails
+- The **!** button opens *Method and assumptions*. Its last 3 sections list the limits.
+- The **shield** button opens *Safety guardrails*: the read-only IBKR access, private data, and the private site.
 
-- IBKR access is read-only. Three layers make sure of it, and none depends on Claude's judgment:
-  1. The project `ibkr` server (`.mcp.json`) signs in with the scope `mcp.read`, which gives only read tools.
-  2. The hook `.claude/hooks/ibkr_read_only.py` runs before each MCP tool call. It allows only a fixed list of read tools of the project `ibkr` server. It blocks every other IBKR tool, also tools that IBKR adds later. If the hook cannot run, the call is blocked.
-  3. `.claude/settings.json` denies every tool of the claude.ai IBKR connector, which has order tools, and the IBKR order and account-change tools. Deny rules block in every permission mode.
-- The IBKR sign-in has no refresh token. When it expires, run `/mcp` and sign in to `ibkr` again.
-- `runs/`, `.env`, and `.cache/` stay out of git.
-- The workflow never prints or writes the IBKR account ID.
+The text is in `METHOD` and `SAFETY` in `src/lsea/report.py`.

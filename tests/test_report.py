@@ -224,14 +224,14 @@ def test_the_site_header_has_a_menu_of_the_review_dates_and_the_report_has_none(
     assert '<select id="run"' not in render(run, snap, cards)
 
 
-def test_the_header_is_only_the_title_the_review_date_and_2_buttons(tmp_path):
+def test_the_header_is_only_the_title_the_review_date_and_3_buttons(tmp_path):
     run = make_run(tmp_path)
     page = render(run, *load_run(run))
     top = page[page.index('<header class="top">') : page.index("</header>")]
     assert '<h1>Stock review <span class="when">Review date 2026-11-29</span></h1>' in top
-    assert "<table" not in top and "<p" not in top
-    assert re.findall(r'<button id="([\w-]+)"', top) == ["method-btn", "theme"]
-    method = page[page.index('<div id="method" popover') :]
+    assert "<table" not in top and not re.search(r"<p[ >]", top)
+    assert re.findall(r'<button id="([\w-]+)"', top) == ["method-btn", "safety-btn", "theme"]
+    method = page[page.index('<div id="method" class="panel" popover') :]
     assert "ETFs and non-US stocks do not." in method
     assert "never trades" not in page
 
@@ -595,11 +595,29 @@ def test_the_method_section_is_a_popover_of_the_header_button_and_uses_the_engin
     run = make_run(tmp_path)
     page = render(run, *load_run(run))
     assert '<button id="method-btn" class="icon-btn" type="button" popovertarget="method" ' in page
-    method = page[page.index('<div id="method" popover') : page.index('<div class="toolbar')]
+    method = page[page.index('<div id="method" class="panel" popover') : page.index('<div id="safety"')]
     assert '<h2 id="method-h">Method and assumptions</h2>' in method and 'popovertargetaction="hide"' in method
     assert f"{MOS_WIDE:.0%} below it for a wide moat (a strong, lasting edge)" in method
     assert f"The price is {REVIEW_DRAWDOWN:.0%} below your cost" in method
+    assert [h for h in re.findall(r"<h3>([^<]+)</h3>", method) if h.startswith("Limits")] == [
+        "Limits: the values",
+        "Limits: the data",
+        "Limits: the stocks",
+    ]
+    assert "No test on past prices supports them yet." in method
     assert "decision support" not in page
+
+
+def test_the_shield_button_opens_the_safety_guardrails(tmp_path):
+    run = make_run(tmp_path)
+    page = render(run, *load_run(run))
+    top = page[page.index('<header class="top">') : page.index("</header>")]
+    assert '<button id="safety-btn" class="icon-btn" type="button" popovertarget="safety" ' in top
+    assert 'aria-label="Safety guardrails"' in top and "<svg " in top
+    safety = page[page.index('<div id="safety" class="panel" popover') : page.index('<div class="toolbar')]
+    assert '<h2 id="safety-h">Safety guardrails</h2>' in safety and 'popovertarget="safety"' in safety
+    assert "<h3>Your IBKR account is read-only</h3>" in safety and "(the scope mcp.read)" in safety
+    assert "never trades" not in page
 
 
 def test_a_deep_dive_run_without_holdings_has_one_stocks_grid(tmp_path):
