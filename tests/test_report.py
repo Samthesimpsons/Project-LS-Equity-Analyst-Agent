@@ -599,6 +599,7 @@ def test_the_method_section_is_a_popover_of_the_header_button_and_uses_the_engin
     assert '<h2 id="method-h">Method and assumptions</h2>' in method and 'popovertargetaction="hide"' in method
     assert f"{MOS_WIDE:.0%} below it for a wide moat (a strong, lasting edge)" in method
     assert f"The price is {REVIEW_DRAWDOWN:.0%} below your cost" in method
+    assert "behind the S&amp;P 500 (SPY) over 12 months.</li>" in method and "since you bought" not in method
     assert [h for h in re.findall(r"<h3>([^<]+)</h3>", method) if h.startswith("Limits")] == [
         "Limits: the values",
         "Limits: the data",

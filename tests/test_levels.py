@@ -339,12 +339,11 @@ def test_review_trigger_at_minus_20_percent_from_cost():
 def test_review_trigger_at_minus_15_percent_against_the_benchmark():
     bench = bars([100.0] * 315)
     down = bars([100.0] * 300 + path(100, 85)[1:])
-    assert review(plan(down, cost=90.0, benchmark=bench), "relative_return").status is TriggerStatus.TRIGGERED
+    trigger = review(plan(down, cost=90.0, benchmark=bench), "relative_return")
+    assert trigger.status is TriggerStatus.TRIGGERED and trigger.rule.endswith("-0.15 over 12 months")
+    assert trigger.note.startswith("window 12m")
     less = bars([100.0] * 300 + path(100, 85.5)[1:])
     assert review(plan(less, cost=90.0, benchmark=bench), "relative_return").status is TriggerStatus.CLEAR
-    since = down[310].day
-    trigger = review(plan(down, cost=90.0, benchmark=bench, held_since=since), "relative_return")
-    assert trigger.status is TriggerStatus.CLEAR and trigger.values["relative"] == pytest.approx(85 / 89 - 1)
     assert review(plan(down, cost=90.0), "relative_return").status is TriggerStatus.UNKNOWN
 
 
@@ -557,10 +556,3 @@ def test_a_base_value_at_or_below_0_gives_no_add_zone_and_says_why():
     result = plan(series(*TWO_ZONES), analysis=analysis(base=-10.0))
     assert result.add_zones == []
     assert result.no_add_reason == "base value -10.00 <= 0, so no margin-of-safety price"
-
-
-def test_a_held_since_date_before_the_first_bar_gives_an_unknown_relative_return():
-    b = series(*SUPPORT)
-    result = plan(b, analysis=analysis(base=100.0), cost=90.0, held_since=date(2000, 1, 3), benchmark=b)
-    relative = next(t for t in result.review if t.name == "relative_return")
-    assert relative.status is TriggerStatus.UNKNOWN

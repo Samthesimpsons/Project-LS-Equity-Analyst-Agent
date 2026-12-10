@@ -793,7 +793,7 @@ METHOD: Panel = [
         "Review alerts (not sell signals)",
         [
             f"The price is {REVIEW_DRAWDOWN:.0%} below your cost.",
-            f"The stock is {REVIEW_RELATIVE:.0%} behind the S&P 500 (SPY) over 12 months, or since you bought it.",
+            f"The stock is {REVIEW_RELATIVE:.0%} behind the S&P 500 (SPY) over 12 months.",
             "A STOP-MANAGED holding closes below the stop of your last review.",
         ],
     ),

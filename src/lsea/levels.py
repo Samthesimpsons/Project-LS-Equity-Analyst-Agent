@@ -342,11 +342,10 @@ def _close_on(bars: Sequence[Bar], day: date) -> float | None:
     return bars[i - 1].close if i else None
 
 
-def _return(cut: list[Bar], bench: list[Bar] | None, start: date, window: str) -> Return | None:
-    first = _close_on(cut, start)
-    if first is None:
-        return None
-    stock = cut[-1].close / first - 1
+def _return(cut: list[Bar], bench: list[Bar] | None, days: int, window: str) -> Return:
+    """The return over the last days bars, also against the benchmark. cut has more than days bars."""
+    start = cut[-1 - days].day
+    stock = cut[-1].close / cut[-1 - days].close - 1
     base = _close_on(bench, start) if bench else None
     if not bench or base is None:
         return Return(window=window, start=start, stock=stock, benchmark=None, relative=None)
@@ -360,8 +359,8 @@ def _trend(cut: list[Bar], bench: list[Bar] | None) -> Trend:
     high = max(b.high for b in cut[-YEAR_DAYS:]) if len(cut) >= YEAR_DAYS else None
     returns = []
     for days, window in ((HALF_YEAR_DAYS, "6m"), (YEAR_DAYS, "12m")):
-        if len(cut) > days and (r := _return(cut, bench, cut[-1 - days].day, window)):
-            returns.append(r)
+        if len(cut) > days:
+            returns.append(_return(cut, bench, days, window))
     sma = {days: sum(b.close for b in cut[-days:]) / days for days in SMA_DAYS if len(cut) >= days}
     down, note = _downtrend(cut, sma)
     return Trend(
@@ -408,13 +407,12 @@ def plan_levels(
     analysis: StockAnalysis | None = None,
     history: FinancialHistory | None = None,
     cost: float | None = None,
-    held_since: date | None = None,
 ) -> LevelPlan:
     """The levels of one stock or ETF at as_of. The Mode follows from analysis and its business type.
 
     It uses only the bars on or before as_of. The levels are long-only and give no short signal.
     A cyclical company gets MOS_OTHER for any moat. history: company facts known at as_of.
-    cost: the cost basis per share (Position.average_price). It adds the review triggers. held_since None: 12 months.
+    cost: the cost basis per share (Position.average_price). It adds the review triggers.
     """
     if analysis is not None and analysis.ticker != ticker:
         raise ValueError(f"the analysis is for {analysis.ticker}, not for {ticker}")
@@ -470,7 +468,7 @@ def plan_levels(
         no_add_reason=reason,
         value_exit=value_exit,
         thesis_exit=thesis,
-        review=_review(cut, bench, cost, held_since) if cost is not None else [],
+        review=_review(cut, bench, cost) if cost is not None else [],
         trade=trade,
         notes=notes,
     )
@@ -563,7 +561,7 @@ def _leverage(history: FinancialHistory) -> Trigger:
     return Trigger(name="debt_to_ebitda", status=status, rule=LEVERAGE_RULE, values=values, note=gate.note)
 
 
-def _review(cut: list[Bar], bench: list[Bar] | None, cost: float, held_since: date | None) -> list[Trigger]:
+def _review(cut: list[Bar], bench: list[Bar] | None, cost: float) -> list[Trigger]:
     """The review triggers for a position with this cost basis. The caller gives the benchmark (the CLI gives SPY)."""
     close = cut[-1].close
     drawdown = Trigger(
@@ -573,11 +571,8 @@ def _review(cut: list[Bar], bench: list[Bar] | None, cost: float, held_since: da
         values={"cost": cost, "close": close, "change": close / cost - 1},
         note=REVIEW,
     )
-    rule = f"relative return against the benchmark at or below -{REVIEW_RELATIVE}, since held_since or for 12 months"
-    if held_since is not None:
-        r = _return(cut, bench, held_since, f"since {held_since}")
-    else:
-        r = _return(cut, bench, cut[-1 - YEAR_DAYS].day, "12m") if len(cut) > YEAR_DAYS else None
+    rule = f"relative return against the benchmark at or below -{REVIEW_RELATIVE} over 12 months"
+    r = _return(cut, bench, YEAR_DAYS, "12m") if len(cut) > YEAR_DAYS else None
     if r is None or r.relative is None or r.benchmark is None:
         relative = Trigger(
             name="relative_return",
