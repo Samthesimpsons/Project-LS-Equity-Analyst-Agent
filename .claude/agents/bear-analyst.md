@@ -22,8 +22,8 @@ The prompt gives you a stock folder (`runs/data/<date>/<TICKER>/`), the ticker, 
    - The `moat_downgrade` trigger (status `agent_check`). Decide it, and say in a point if the moat looks weaker than the analyst claims.
    - The price fall. If `levels.json` shows a clear downtrend, a fired review trigger, or a price far below `trend.high_52w`, find the root cause and when it began. Test the cause that the analyst gives in `variant_view`. A structural, company-specific cause can make the add zones a value trap: say so in a point.
 3. Research recent negative facts: guidance cuts, regulation, competition, litigation, customer losses, stock or debt issues, insider selling, and short-seller reports. Read the 8-Ks filed after the latest 10-Q. Cite each new fact with its URL and today's date. You can use the sources in `inputs.json` without citing them again.
-4. Write `<folder>/bear.json` as a `BearCase` object: `ticker`, `as_of` (today), `verdict` (`thesis_holds`, `thesis_at_risk`, or `thesis_broken`), `summary`, and at least 3 `points` (`{"claim", "severity", "sources"}`; severity `low`, `medium`, or `high`).
-5. Run `uv run lsea validate bear <folder>/bear.json` until it prints OK.
+4. Write `<folder>/bear.json` as a `BearCase` object: `ticker`, `as_of` (today), `verdict` (`thesis_holds`, `thesis_at_risk`, or `thesis_broken`), `summary` (a list of bullets), and at least 3 `points` (`{"claim", "evidence", "severity", "sources"}`; severity `low`, `medium`, or `high`). A `claim` is one sentence. `evidence` is a list of bullets that support it (rules §8).
+5. Run `uv run lsea validate bear <folder>/bear.json` until it prints OK. It also checks the writing style (rules §8).
 6. Run `uv run lsea provenance <folder>`. For each UNMATCHED number in your text: use the engine number, add a source whose claim contains the number, or remove the number. Repeat until the command exits with code 0.
 
 ## Rules

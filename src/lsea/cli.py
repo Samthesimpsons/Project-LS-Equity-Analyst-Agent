@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from lsea.analysis import analyze
-from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, StockAnalysis
+from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, StockAnalysis, style_problems
 from lsea.data.cache import DataError
 from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
@@ -78,7 +78,11 @@ def main(argv: list[str] | None = None) -> int:
             print(level_plan(args.ticker, analysis, args.cost, refresh=args.refresh).model_dump_json(indent=2))
         elif args.command == "validate":
             model = AnalystInputs if args.kind == "inputs" else BearCase
-            model.model_validate_json(args.path.read_text())
+            if problems := style_problems(model.model_validate_json(args.path.read_text())):
+                for p in problems:
+                    print(f"STYLE {p}")
+                print(f"{len(problems)} style problems (ASD-STE100, rules §8). Fix them, then run this command again.")
+                return 1
             print(f"OK: {args.path} is a valid {model.__name__}")
         elif args.command == "provenance":
             if not any((args.folder / name).exists() for name in (INPUTS_FILE, BEAR_FILE)):

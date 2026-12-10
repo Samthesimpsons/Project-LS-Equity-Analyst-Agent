@@ -124,3 +124,38 @@ Source: plan §3.4, PM-3, LS-6. `levels.json` holds the results.
 - Review triggers: −20% from cost, or −15% against SPY. A review trigger forces a new deep dive. It is not a sell signal.
 - Stop-managed (`outside_method` only): a stop and a target, plus the thesis-exit triggers. It has no add zones, so it never gets ADD. For a held position, a close below the stop forces a new deep dive. It is not a sell signal (plan decision 12).
 - With no intact zone below the close, the stop is the volatility stop: 2 × ATR below the close. A trade is a new entry only when a support zone lies below the close and the risk is at most 2 × ATR (`levels.json` → `trade.zone`, `trade.risk_atr`).
+
+## 8. Writing style (ASD-STE100)
+
+The user reads the report on a phone. Write each text field in ASD-STE100 Simplified Technical English (plan decision 22). `uv run lsea validate` checks the rules that code can check. Fix each `STYLE` line, then run the command again.
+
+The code checks these rules:
+
+- A sentence has at most 20 words. A number, a date, and a ticker count as one word each.
+- A bullet has one idea: at most 2 sentences.
+- `method_reason` is a list of at most 8 bullets. `variant_view` is a list of at most 6 bullets.
+- `summary` (red team) is a list of at most 4 bullets. Each point has a `claim` of one sentence and an `evidence` list of at most 5 bullets.
+- No idioms, for example "headwind", "tailwind", "runway", "priced in", or "secular". Write the fact and its effect.
+
+Also follow these rules. The code cannot check them:
+
+- Use the active voice: "Microsoft increases CapEx", not "CapEx is increased".
+- Use the simple present or the simple past. For guidance, write "The company expects ...".
+- Use one word for one meaning. Use the engine names each time: revenue, OCF, FCF, CapEx, net income.
+- Use short, common words: "use", not "utilize". "Start", not "commence". "Help", not "facilitate".
+- Give each number its unit and its period: "revenue rose 12% in FY2026".
+- Put the most important fact first in each list.
+
+Example of a red-team point:
+
+```json
+{
+  "claim": "The base value is too high for a business that now needs much more capital.",
+  "evidence": [
+    "The base value of 563.34 uses the mean P/E of a period with low CapEx.",
+    "FY2026 CapEx is 115,948. The FY2021-FY2025 mean is 36,329."
+  ],
+  "severity": "high",
+  "sources": []
+}
+```

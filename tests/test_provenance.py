@@ -209,3 +209,11 @@ def test_a_missing_path_is_a_clear_error_not_a_traceback(tmp_path, capsys, argv)
     args = [a.format(x=tmp_path / "missing", run=run) for a in argv]
     assert main(args) == 1
     assert "No such file or directory" in capsys.readouterr().err
+
+
+def test_each_bullet_and_each_evidence_item_is_a_field_of_its_own(tmp_path):
+    inputs = MA_INPUTS | {"variant_view": ["The price fits.", "Sales grow 31.7% a year."]}
+    point = {"claim": "Growth slows.", "evidence": ["Volume fell 6.2%."], "severity": "high"}
+    findings = check(folder(tmp_path, inputs, bear(points=[point, *bear()["points"][1:]])))
+    unmatched = {(f.file, f.field, f.text) for f in findings if f.status == "unmatched"}
+    assert unmatched == {("inputs.json", "variant_view[1]", "31.7%"), ("bear.json", "points[0].evidence[0]", "6.2%")}

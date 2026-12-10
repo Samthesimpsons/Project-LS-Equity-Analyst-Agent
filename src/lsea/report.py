@@ -8,7 +8,17 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from lsea.contract import AnalystInputs, BearCase, Fundamentals, HoldingsSnapshot, Kind, Source, StockAnalysis, Verdict
+from lsea.contract import (
+    AnalystInputs,
+    BearCase,
+    Fundamentals,
+    HoldingsSnapshot,
+    Kind,
+    Source,
+    StockAnalysis,
+    Verdict,
+    sentences,
+)
 from lsea.levels import (
     BREAK_ATR,
     BREAK_CLOSES,
@@ -517,6 +527,12 @@ def _tile(c: Card, label: str) -> str:
     )
 
 
+def bullets(items: list[str], cls: str = "") -> str:
+    """A bulleted list of texts, HTML-escaped. A code note gives one bullet per sentence: bullets(sentences(note))."""
+    attr = f' class="{cls}"' if cls else ""
+    return f"<ul{attr}>" + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>"
+
+
 def _card(c: Card, label: str, reason: str) -> str:
     name = f'<span class="name">{e(c.quality.name)}</span>' if c.quality else ""
     head = (
@@ -541,14 +557,20 @@ def _card(c: Card, label: str, reason: str) -> str:
         panes += [("exit", _exit(lv, inp)), ("add", _add(lv))]
     if inp:
         cats = "".join(f'<li>{e(x.event)} <span class="muted">({e(x.expected)})</span></li>' for x in inp.catalysts)
-        panes.append(("thesis", f"<h3>Thesis</h3><p>{e(inp.variant_view)}</p><h4>Catalysts</h4><ul>{cats}</ul>"))
+        panes.append(("thesis", f"<h3>Thesis</h3>{bullets(inp.variant_view)}<h4>Catalysts</h4><ul>{cats}</ul>"))
     if c.bear:
         pts = "".join(
-            f'<li><span class="sev {p.severity.value}">{e(p.severity.value)}</span> {e(p.claim)}</li>'
+            f'<li><span class="sev {p.severity.value}">{e(p.severity.value)}</span> <b>{e(p.claim)}</b>'
+            f"{bullets(p.evidence) if p.evidence else ''}</li>"
             for p in c.bear.points
         )
         verdict = c.bear.verdict.value.replace("_", " ")
-        panes.append(("red", f'<h3>Red team: {e(verdict)}</h3><p>{e(c.bear.summary)}</p><ul class="points">{pts}</ul>'))
+        panes.append(
+            (
+                "red",
+                f'<h3>Red team: {e(verdict)}</h3>{bullets(c.bear.summary)}<h4>Points</h4><ul class="points">{pts}</ul>',
+            )
+        )
     panes.append(("data", _quality(c) + _sources(c)))
     tabs = "".join(f'<button type="button" role="tab" data-tab="{k}">{TABS[k]}</button>' for k, _ in panes)
     body = "".join(f'<div class="pane" role="tabpanel" data-pane="{k}">{v}</div>' for k, v in panes)
@@ -590,14 +612,14 @@ def _value(a: StockAnalysis, inp: AnalystInputs) -> str:
     rows += [
         [
             e(f"Cross-check: {s.method.value}"),
-            money(s.value) + (f'<div class="small">{e(s.note)}</div>' if s.note else ""),
+            money(s.value) + (bullets(sentences(s.note), "small") if s.note else ""),
         ]
         for s in a.secondary
     ]
-    notes = "".join(f"<p><b>Engine note:</b> {e(n)}</p>" for n in a.notes)
+    notes = f"<h4>Engine notes</h4>{bullets([s for n in a.notes for s in sentences(n)])}" if a.notes else ""
     return (
         f"<h3>Intrinsic value</h3>{table(['Item', 'Value'], rows, 'kv')}{notes}"
-        f"<h4>Method reason</h4><p>{e(inp.method_reason)}</p>"
+        f"<h4>Method reason</h4>{bullets(inp.method_reason)}"
     )
 
 
@@ -606,12 +628,12 @@ def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:
     if lv.value_exit:
         x = lv.value_exit
         state = "reached" if x.reached else f"{pct(x.from_close, sign=True)} from the close"
-        out.append(f"<p><b>Value exit: {money(x.price)}</b> ({e(state)}). {e(x.note)}</p>")
+        out.append(f"<p><b>Value exit: {money(x.price)}</b> ({e(state)}).</p>{bullets(sentences(x.note))}")
     if lv.trade:
         t = lv.trade
         out.append(
             f"<p><b>Stop-managed:</b> {e(_trade_text(lv))} Risk {t.risk_atr:.2f} × ATR.</p>"
-            f'<p class="small">{e(t.note)}</p>'
+            f"{bullets(sentences(t.note), 'small')}"
         )
     rows = [[f"<code>{e(t.name)}</code>", _status(t.status.value), e(t.rule)] for t in lv.thesis_exit]
     if rows:
@@ -914,7 +936,7 @@ tbody tr:last-child td{border-bottom:0}th{background:var(--page);color:var(--ink
 .sev{display:inline-flex;align-items:center;gap:6px;min-width:70px;font:600 11px var(--mono);text-transform:uppercase}
 .sev::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--neutral)}
 .sev.high::before{background:var(--critical)}.sev.medium::before{background:var(--serious)}
-.points li,.sources li{margin:6px 0}.sources{font-size:12.5px;color:var(--ink2);word-break:break-word}
+.points>li,.sources li{margin:6px 0}.points ul{margin:2px 0 8px}td ul.small{margin:2px 0 0;padding-left:16px}.sources{font-size:12.5px;color:var(--ink2);word-break:break-word}
 #tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--surface);font:12px var(--mono);
 padding:4px 8px;border-radius:4px;white-space:nowrap}
 #scrim{display:none}

@@ -83,15 +83,26 @@ def _in(value: float, tolerance: float, unit: str, pool: list[float]) -> bool:
     return any(abs(form - value) <= tolerance for v in pool for form in _forms(v, unit))
 
 
+def _bullets(path: str, value: str | list[str]) -> list[tuple[str, str]]:
+    """A text field as (path, text) pairs: one pair per bullet, or one pair for a text from before the bullets."""
+    if isinstance(value, str):
+        return [(path, value)]
+    return [(f"{path}[{i}]", v) for i, v in enumerate(value)]
+
+
 def _texts(name: str, data: dict) -> list[tuple[str, str]]:
     """The free-text fields of an agent file: (field path, text)."""
     if name == INPUTS_FILE:
-        out = [("method_reason", data.get("method_reason", "")), ("variant_view", data.get("variant_view", ""))]
+        out = _bullets("method_reason", data.get("method_reason", "")) + _bullets(
+            "variant_view", data.get("variant_view", "")
+        )
         out += [(f"catalysts[{i}].event", c.get("event", "")) for i, c in enumerate(data.get("catalysts", []))]
         out += [(f"kill_criteria[{i}]", k) for i, k in enumerate(data.get("kill_criteria", []))]
         return out
-    out = [("summary", data.get("summary", ""))]
-    return out + [(f"points[{i}].claim", p.get("claim", "")) for i, p in enumerate(data.get("points", []))]
+    out = _bullets("summary", data.get("summary", ""))
+    for i, p in enumerate(data.get("points", [])):
+        out += [(f"points[{i}].claim", p.get("claim", "")), *_bullets(f"points[{i}].evidence", p.get("evidence", []))]
+    return out
 
 
 def _claims(data: dict) -> list[str]:

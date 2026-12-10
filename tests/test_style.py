@@ -1,0 +1,99 @@
+"""The bullet format of the agent text and the ASD-STE100 checks of lsea validate (plan decision 22)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from lsea.cli import main
+from lsea.contract import MAX_WORDS, AnalystInputs, BearCase, BearPoint, sentences, style_problems
+
+FIXTURES = Path(__file__).parent / "fixtures"
+MA_INPUTS = json.loads((FIXTURES / "ma_inputs.json").read_text())
+WORDS_21 = " ".join(["word"] * 20) + " end."
+
+
+def bear_case(**changes) -> BearCase:
+    points = [{"claim": f"Risk {i} can cut the value.", "severity": "low"} for i in range(3)]
+    data = {
+        "ticker": "MA",
+        "as_of": "2026-12-10",
+        "verdict": "thesis_holds",
+        "summary": ["It holds."],
+        "points": points,
+    }
+    return BearCase.model_validate(data | changes)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Sales rose. Costs fell.", ["Sales rose.", "Costs fell."]),
+        ("It rose 1.5% in Q3. 2027 is next.", ["It rose 1.5% in Q3.", "2027 is next."]),
+        ("U.S. stocks rose. ($5 billion) came in!", ["U.S. stocks rose.", "($5 billion) came in!"]),
+        ("  One sentence without a stop  ", ["One sentence without a stop"]),
+        ("", []),
+    ],
+)
+def test_a_text_splits_into_sentences_at_a_stop_before_a_capital_a_digit_or_a_bracket(text, expected):
+    assert sentences(text) == expected
+
+
+def test_an_old_analyst_file_with_one_text_per_field_loads_as_one_bullet_per_sentence():
+    old = AnalystInputs.model_validate(MA_INPUTS | {"method_reason": "First. Second.", "variant_view": "One view."})
+    assert (old.method_reason, old.variant_view) == (["First.", "Second."], ["One view."])
+
+
+def test_an_old_red_team_claim_splits_into_a_claim_and_its_evidence():
+    point = BearPoint.model_validate({"claim": "Growth slows. Sales fell 5%. Costs rose.", "severity": "high"})
+    assert (point.claim, point.evidence) == ("Growth slows.", ["Sales fell 5%.", "Costs rose."])
+    new = BearPoint.model_validate({"claim": "Growth slows.", "evidence": ["Sales fell 5%."], "severity": "low"})
+    assert new.evidence == ["Sales fell 5%."]
+    assert BearPoint.model_validate({"claim": "Only one sentence.", "severity": "low"}).evidence == []
+
+
+def test_the_fixture_and_a_short_red_team_file_meet_the_style_rules():
+    assert style_problems(AnalystInputs.model_validate(MA_INPUTS)) == []
+    assert style_problems(bear_case()) == []
+
+
+def test_the_style_check_finds_each_rule_break_with_its_field():
+    bad = AnalystInputs.model_validate(
+        MA_INPUTS
+        | {
+            "method_reason": ["One.", "Two. Three. Four."],
+            "variant_view": ["View."] * 7,
+            "catalysts": [{"event": WORDS_21, "expected": "2027-Q1"}],
+            "kill_criteria": ["Sales fall on secular headwinds."],
+        }
+    )
+    assert style_problems(bad) == [
+        "variant_view: 7 bullets (limit 6). Keep the most important ones.",
+        f'catalysts[0].event: 21 words (limit {MAX_WORDS}): "{WORDS_21[:67]}..." Split it.',
+        "method_reason[1]: 3 sentences (limit 2). Move the others to a new bullet.",
+        "kill_criteria[0]: the idiom \"headwind\". Write the cause and its effect, for example 'higher rates cut sales'.",
+        "kill_criteria[0]: the idiom \"secular\". Write 'long-term'.",
+    ]
+
+
+def test_a_red_team_claim_has_one_sentence_and_its_evidence_at_most_5_bullets():
+    point = {"claim": "Growth slows.", "evidence": ["Fact."] * 6, "severity": "high"}
+    two = {"claim": "Growth slows. Sales fell.", "evidence": [], "severity": "low"}
+    problems = style_problems(bear_case(points=[point, two, two], summary=["Abc."] * 5))
+    assert problems[:3] == [
+        "summary: 5 bullets (limit 4). Keep the most important ones.",
+        "points[0].evidence: 6 bullets (limit 5). Keep the most important ones.",
+        "points[1].claim: 2 sentences (limit 1). Move the others to the evidence.",
+    ]
+
+
+def test_cli_validate_prints_each_style_problem_and_fails(tmp_path, capsys):
+    path = tmp_path / "inputs.json"
+    path.write_text(json.dumps(MA_INPUTS | {"variant_view": [WORDS_21]}))
+    assert main(["validate", "inputs", str(path)]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("STYLE variant_view[0]: 21 words (limit 20)")
+    assert out[-1] == "1 style problems (ASD-STE100, rules §8). Fix them, then run this command again."
+    path.write_text(json.dumps(MA_INPUTS))
+    assert main(["validate", "inputs", str(path)]) == 0
+    assert capsys.readouterr().out == f"OK: {path} is a valid AnalystInputs\n"

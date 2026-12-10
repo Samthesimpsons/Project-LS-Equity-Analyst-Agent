@@ -3,9 +3,9 @@
 import re
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from lsea.valuation import Growth, Method
 
@@ -17,6 +17,22 @@ class Strict(BaseModel):
     """A model that rejects unknown fields, so a typo in agent output fails validation."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'$])")
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences of a text. A sentence ends at . ! or ?, then a space and a capital, a digit, or a bracket."""
+    return [s for s in SENTENCE_END.split(text.strip()) if s]
+
+
+def _as_bullets(value: Any) -> Any:
+    """An agent file from before the bullet format has one text. Its sentences become the bullets."""
+    return sentences(value) if isinstance(value, str) else value
+
+
+type Bullets = Annotated[list[Annotated[str, Field(min_length=3)]], BeforeValidator(_as_bullets), Field(min_length=1)]
 
 
 class Kind(StrEnum):
@@ -155,13 +171,13 @@ class AnalystInputs(Strict):
     as_of: date
     business_type: BusinessType
     primary_method: Method | None
-    method_reason: str = Field(min_length=10)
+    method_reason: Bullets
     discount_rate: float | None = Field(default=None, gt=0.01, lt=0.2)  # the sensitivity grid goes 1 point lower
     bear: Growth | None = None
     base: Growth | None = None
     bull: Growth | None = None
     moat: Moat
-    variant_view: str = Field(min_length=10)
+    variant_view: Bullets
     catalysts: list[Catalyst]
     kill_criteria: list[str] = Field(min_length=1)
     sources: list[Source] = Field(min_length=1)
@@ -262,11 +278,24 @@ class Verdict(StrEnum):
 
 
 class BearPoint(Strict):
-    """One argument against the thesis. A fact from outside the engine files needs a source."""
+    """One argument against the thesis: a claim of one sentence and its evidence as bullets.
+
+    A fact from outside the engine files needs a source.
+    """
 
     claim: str = Field(min_length=10)
+    evidence: list[Annotated[str, Field(min_length=3)]] = []
     severity: Severity
     sources: list[Source] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_an_old_claim(cls, data: Any) -> Any:
+        """A point from before the evidence list has one long claim: its first sentence is the claim."""
+        if isinstance(data, dict) and "evidence" not in data and isinstance(claim := data.get("claim"), str):
+            first, *rest = sentences(claim) or [claim]
+            data = data | {"claim": first, "evidence": rest}
+        return data
 
 
 class BearCase(Strict):
@@ -275,5 +304,61 @@ class BearCase(Strict):
     ticker: str
     as_of: date
     verdict: Verdict
-    summary: str = Field(min_length=10)
+    summary: Bullets
     points: list[BearPoint] = Field(min_length=3)
+
+
+MAX_WORDS = 20  # ASD-STE100 sets 20 words for instructions and 25 for descriptions. The user uses 20 for all text.
+MAX_SENTENCES = 2  # in one bullet
+BULLETS = {"method_reason": 8, "variant_view": 6, "summary": 4, "evidence": 5}
+IDIOMS = {
+    "headwind": "the cause and its effect, for example 'higher rates cut sales'",
+    "tailwind": "the cause and its effect, for example 'lower rates increase sales'",
+    "runway": "the time or the room to grow, with a number",
+    "flywheel": "each step of the cycle",
+    "priced in": "'the price includes'",
+    "baked in": "'the price includes'",
+    "secular": "'long-term'",
+    "game changer": "the change and its size",
+    "low-hanging fruit": "'easy gains'",
+    "best-in-class": "the competitors that it is better than",
+    "move the needle": "the size of the effect",
+}
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= 70 else text[:67] + "..."
+
+
+def style_problems(model: AnalystInputs | BearCase) -> list[str]:
+    """The ASD-STE100 rules that code can check, for lsea validate (plan decision 22).
+
+    A sentence has at most MAX_WORDS words, a bullet at most MAX_SENTENCES sentences, and a red-team claim one
+    sentence. A list has at most its BULLETS count, and no text uses an idiom in IDIOMS. The agents read the other
+    rules in rules.md. load_run does not call this, so the files of older runs still load.
+    """
+    if isinstance(model, AnalystInputs):
+        lists = {"method_reason": model.method_reason, "variant_view": model.variant_view}
+        lists["kill_criteria"] = model.kill_criteria
+        texts = [(f"catalysts[{i}].event", c.event) for i, c in enumerate(model.catalysts)]
+    else:
+        lists = {"summary": model.summary} | {f"points[{i}].evidence": p.evidence for i, p in enumerate(model.points)}
+        texts = [(f"points[{i}].claim", p.claim) for i, p in enumerate(model.points)]
+    problems = []
+    for path, items in lists.items():
+        if len(items) > (limit := BULLETS.get(path.rsplit(".", 1)[-1], len(items))):
+            problems.append(f"{path}: {len(items)} bullets (limit {limit}). Keep the most important ones.")
+        texts += [(f"{path}[{i}]", text) for i, text in enumerate(items)]
+    for path, text in texts:
+        found = sentences(text)
+        claim = path.endswith(".claim")
+        if len(found) > (limit := 1 if claim else MAX_SENTENCES):
+            where = "the evidence" if claim else "a new bullet"
+            problems.append(f"{path}: {len(found)} sentences (limit {limit}). Move the others to {where}.")
+        for s in found:
+            if (n := len(s.split())) > MAX_WORDS:
+                problems.append(f'{path}: {n} words (limit {MAX_WORDS}): "{_short(s)}" Split it.')
+        for idiom, plain in IDIOMS.items():
+            if re.search(rf"\b{re.escape(idiom)}s?\b", text, re.IGNORECASE):
+                problems.append(f'{path}: the idiom "{idiom}". Write {plain}.')
+    return problems

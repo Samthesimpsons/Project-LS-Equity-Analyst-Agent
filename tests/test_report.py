@@ -166,9 +166,35 @@ def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
     run = make_run(tmp_path)
     path = run / "MA" / "analysis.json"
     analysis = StockAnalysis.model_validate_json(path.read_text())
-    path.write_text(analysis.model_copy(update={"notes": ["The mean P/E <expanded>."]}).model_dump_json())
+    path.write_text(
+        analysis.model_copy(update={"notes": ["The mean P/E <expanded>. It is 1.4 times."]}).model_dump_json()
+    )
     snap, cards = load_run(run)
-    assert "<p><b>Engine note:</b> The mean P/E &lt;expanded&gt;.</p>" in render(run, snap, cards)
+    expected = "<h4>Engine notes</h4><ul><li>The mean P/E &lt;expanded&gt;.</li><li>It is 1.4 times.</li></ul>"
+    assert expected in render(run, snap, cards)
+
+
+def test_the_tabs_show_the_agent_text_as_bullets_and_a_red_team_point_as_a_claim_with_its_evidence(tmp_path):
+    """An old file has one text per field. Its sentences become the bullets."""
+    run = make_run(tmp_path)
+    old = bear()
+    old["summary"] = "The price implies strong growth. Regulation is the main risk."
+    old["points"][0]["claim"] = (
+        "The growth leaves little room for error. The price implies 15% a year. Net 12% is history."
+    )
+    (run / "MA" / "bear.json").write_text(json.dumps(old))
+    card = render(run, *load_run(run)).split('<section class="card" id="MA">')[1]
+    assert "<h4>Method reason</h4><ul><li>Test fixture.</li><li>Free cash flow grows each year" in card
+    assert "<h3>Thesis</h3><ul><li>Test fixture.</li><li>The scenarios copy the 3 cases in the video.</li></ul>" in card
+    assert (
+        "<h3>Red team: thesis at risk</h3><ul><li>The price implies strong growth.</li>"
+        "<li>Regulation is the main risk.</li></ul>"
+    ) in card
+    assert (
+        "<b>The growth leaves little room for error.</b>"
+        "<ul><li>The price implies 15% a year.</li><li>Net 12% is history.</li></ul></li>"
+    ) in card
+    assert "<b>Regulation can cut interchange fees.</b></li>" in card  # one sentence: no evidence list
 
 
 def test_the_site_header_has_a_menu_of_the_review_dates_and_the_report_has_none(tmp_path):
