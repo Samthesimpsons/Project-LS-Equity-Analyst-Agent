@@ -505,7 +505,6 @@ def _value_exit(close: float, bull: float | None) -> ValueExit | None:
 
 def _thesis_exit(history: FinancialHistory | None, inputs: AnalystInputs) -> list[Trigger]:
     """The thesis-exit triggers. Code evaluates two. The bear analyst and the report check moat_downgrade.
-    No code checks value_trap.
 
     Banks and financial firms use net income, because their OCF holds loan, deposit, and float flows.
     """
@@ -530,13 +529,6 @@ def _thesis_exit(history: FinancialHistory | None, inputs: AnalystInputs) -> lis
             rule="the moat rank falls",
             values={},
             note=f"needs judgment; the moat in this analysis is {moat}",
-        ),
-        Trigger(
-            name="value_trap",
-            status=TriggerStatus.UNKNOWN,
-            rule="the value falls on each run, a value trap",
-            values={},
-            note="needs the values of earlier runs (journal)",
         ),
     ]
 

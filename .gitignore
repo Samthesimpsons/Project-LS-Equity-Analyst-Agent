@@ -1,5 +1,5 @@
 # Private portfolio data must never be committed. Repository visibility can change; git history keeps data.
-# Run output: holdings snapshots, per-stock analyses, reports, journal.
+# Run output: holdings snapshots, per-stock analyses, reports, and the site.
 runs/
 # Local settings and identity (for example SEC_USER_AGENT).
 .env

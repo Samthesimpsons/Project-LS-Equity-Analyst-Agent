@@ -118,7 +118,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 
 - Add zones: support zones with a top at or below base value × (1 − margin of safety). At most 3 tranches of 1/3 each. In a clear downtrend, wait for a demand sign first.
 - Value exit: sell the position at or above the bull value, when the price is way above the IV. Do not sell only because the price reaches the base value (`part-1-notes.md:233`).
-- Thesis exit: revenue and OCF fall 2 years in a row (revenue and net income for `bank` and `financial`), Debt/EBITDA above 3 (the debt includes finance leases), a moat downgrade, or a value that falls on each review.
+- Thesis exit: revenue and OCF fall 2 years in a row (revenue and net income for `bank` and `financial`), Debt/EBITDA above 3 (the debt includes finance leases), or a moat downgrade.
 - The `moat_downgrade` trigger has status `agent_check`. The bear analyst decides it and says so in a point. The baseline is the moat in `inputs.json`: the trigger is met when the evidence supports a lower moat than the analyst gives. With moat `none`, it cannot fire.
 - The report also compares the moat with the last run. A lower moat than in the last run fires the trigger, and the action becomes EXIT.
 - Review triggers: −20% from cost, or −15% against SPY. A review trigger forces a new deep dive. It is not a sell signal.

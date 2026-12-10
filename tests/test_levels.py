@@ -366,7 +366,7 @@ def test_a_cyclical_gets_investment_mode_with_a_30_percent_margin_of_safety_for_
     assert result.value.margin_of_safety == 0.30 and result.value.mos_price == pytest.approx(70.0)
     assert any("30% for any moat" in n for n in result.notes)
     names = {t.name for t in result.thesis_exit}
-    assert names == {"revenue_and_ocf_fall", "debt_to_ebitda", "moat_downgrade", "value_trap"}
+    assert names == {"revenue_and_ocf_fall", "debt_to_ebitda", "moat_downgrade"}
     wide = plan(series(*SUPPORT), analysis=analysis(base=100.0, bull=130.0, moat="wide"))
     assert wide.value.margin_of_safety == 0.15
 
@@ -374,7 +374,7 @@ def test_a_cyclical_gets_investment_mode_with_a_30_percent_margin_of_safety_for_
 def test_trade_mode_keeps_the_thesis_exit_triggers_and_a_stop_break_means_review():
     result = plan(series(*SUPPORT), analysis=analysis(base=None, outside=True))
     names = {t.name for t in result.thesis_exit}
-    assert names == {"revenue_and_ocf_fall", "debt_to_ebitda", "moat_downgrade", "value_trap"}
+    assert names == {"revenue_and_ocf_fall", "debt_to_ebitda", "moat_downgrade"}
     assert "not a sell signal" in result.trade.note and "stop-managed" in result.no_add_reason
 
 
@@ -451,7 +451,6 @@ def test_thesis_exit_triggers_from_the_financial_history():
         "revenue_and_ocf_fall": TriggerStatus.TRIGGERED,
         "debt_to_ebitda": TriggerStatus.TRIGGERED,
         "moat_downgrade": TriggerStatus.AGENT_CHECK,
-        "value_trap": TriggerStatus.UNKNOWN,
     }
     steady = FALLING | {Concept.OCF: {2023: 50, 2024: 40, 2025: 45}, Concept.TOTAL_DEBT: {2025: 300}}
     assert exits(steady)["revenue_and_ocf_fall"] is TriggerStatus.CLEAR

@@ -1,6 +1,5 @@
 """Tests for lsea.report and the lsea report command. The run uses the MA fixtures and made-up positions."""
 
-import csv
 import html
 import itertools
 import json
@@ -17,7 +16,7 @@ from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import MOS_WIDE, REVIEW_DRAWDOWN, LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import Status, assess
-from lsea.report import Card, action, load_run, money, render, ruler_marks, runs_root, write_journal
+from lsea.report import Card, action, load_run, money, render, ruler_marks, runs_root
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
@@ -385,25 +384,10 @@ def test_trade_mode_action_shows_the_stop_and_whether_a_new_entry_is_valid(tmp_p
     assert action(card) == ("STOP-MANAGED", text)
 
 
-def test_the_journal_of_a_run_has_one_row_per_stock(tmp_path):
-    run = make_run(tmp_path)
-    _, cards = load_run(run)
-    journal = write_journal(run, cards)
-    assert journal == tmp_path / "journal" / "2026-11-29.csv"
-    rows = list(csv.DictReader(journal.open()))
-    assert [(r["run"], r["ticker"]) for r in rows] == [
-        ("2026-11-29", "MA"),
-        ("2026-11-29", "YYY"),
-        ("2026-11-29", "ZZZ"),
-    ]
-    ma = cards[0]
-    assert rows[0]["base"] == f"{ma.analysis.base:.4f}" and rows[0]["value_exit"] == f"{ma.analysis.bull:.4f}"
-
-
 def test_cli_report_writes_the_same_file_twice(tmp_path, capsys):
     run = make_run(tmp_path)
     assert main(["report", str(run)]) == 0
-    files = (tmp_path / "report/2026-11-29.html", tmp_path / "journal/2026-11-29.csv")
+    files = (tmp_path / "report/2026-11-29.html",)
     first = [f.read_text() for f in files]
     assert main(["report", str(run)]) == 0
     assert [f.read_text() for f in files] == first

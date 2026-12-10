@@ -1,4 +1,4 @@
-"""Serve a live preview of the report on 127.0.0.1. It never writes a report or the journal."""
+"""Serve a live preview of the report on 127.0.0.1. It never writes a report."""
 
 import argparse
 import html

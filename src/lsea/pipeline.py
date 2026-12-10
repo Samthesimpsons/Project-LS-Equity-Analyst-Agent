@@ -16,7 +16,6 @@ from lsea.report import (
     render_index,
     report_path,
     runs_root,
-    write_journal,
 )
 
 BENCHMARK = "SPY"
@@ -49,7 +48,7 @@ def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, 
 
 
 def write_report(run: Path, previous: Path | None) -> list[Card]:
-    """Write the report and the journal of a run. Return the cards.
+    """Write the report of a run. Return the cards.
 
     previous: the last run folder. The stop check and the moat-downgrade exit compare with it.
     """
@@ -58,7 +57,6 @@ def write_report(run: Path, previous: Path | None) -> list[Card]:
     path = report_path(run)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render(run, snap, cards))
-    write_journal(run, cards)
     return cards
 
 

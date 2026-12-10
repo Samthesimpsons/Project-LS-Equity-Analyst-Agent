@@ -55,7 +55,7 @@ flowchart LR
         levels --> bear["bear-analyst<br/>red-team verdict"]
         bear --> prov["provenance<br/>each number has a source"]
     end
-    inputs --> stock --> report["report · journal"]
+    inputs --> stock --> report["report"]
 
     classDef engine fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef agent fill:#fef3c7,stroke:#d97706,color:#78350f
@@ -79,9 +79,8 @@ flowchart LR
 runs/                              each review writes <date>
 ├── report/<date>.html             the report: one offline HTML file
 ├── site/                          one page per review with a date menu, and index.html (lsea site)
-├── data/<date>/                   holdings.json (IBKR snapshot) and one folder per stock
-│   └── <TICKER>/                  fundamentals, quality, analysis, levels (engine); inputs (analyst); bear (red team)
-└── journal/<date>.csv             one row per stock, for a later test of the levels
+└── data/<date>/                   holdings.json (IBKR snapshot) and one folder per stock
+    └── <TICKER>/                  fundamentals, quality, analysis, levels (engine); inputs (analyst); bear (red team)
 ```
 
 The report has one tile per stock with a value ruler, and a detail view with the tabs Value, Exit, Add, Thesis, Red team, and Data. The stop check and the moat-downgrade exit read the last review, so keep at least the newest data folder.
@@ -119,8 +118,7 @@ flowchart TD
 ## Limits
 
 - **The values depend on the assumptions.** The analyst chooses the growth, the discount rate, and the moat. The report shows the bear, base, and bull values, the sensitivity, and the growth that the price implies.
-- **The levels are heuristics.** No backtest against random levels supports the add zones or the stops. The journal keeps one row per stock for a later test.
-- **The value-trap trigger has no check.** Its status is always "unknown".
+- **The levels are heuristics.** No backtest against random levels supports the add zones or the stops.
 - **Only the latest values are TTM.** The 10-year multiples and margins, the quality gates, and the thesis-exit triggers use fiscal years. When the latest 10-Q does not give a value, the engine uses the fiscal-year value and adds a flag.
 - **SEC companyfacts has gaps.** Each gap gives a flag or a refusal, not a guessed value:
   - A company that reports EPS and shares per share class only (for example BRK-B or ARES) gets no analysis.

@@ -1,6 +1,5 @@
-"""HTML report and journal for one run folder."""
+"""HTML report for one run folder."""
 
-import csv
 import html
 from collections import Counter
 from dataclasses import dataclass, field
@@ -52,25 +51,6 @@ FILES = {
     "levels": LevelPlan,
     "bear": BearCase,
 }
-JOURNAL_FIELDS = [
-    "run",
-    "ticker",
-    "role",
-    "as_of",
-    "price",
-    "bear",
-    "base",
-    "bull",
-    "price_to_iv",
-    "value_exit",
-    "mos_price",
-    "add_zones",
-    "mode",
-    "trade_stop",
-    "action",
-    "verdict",
-    "unmatched",
-]
 
 
 @dataclass
@@ -113,10 +93,6 @@ def artifact(run: Path, kind: str, suffix: str) -> Path:
 
 def report_path(run: Path) -> Path:
     return artifact(run, "report", ".html")
-
-
-def journal_path(run: Path) -> Path:
-    return artifact(run, "journal", ".csv")
 
 
 def load_run(run: Path, previous: list[Card] | None = None) -> tuple[HoldingsSnapshot | None, list[Card]]:
@@ -1123,48 +1099,3 @@ def summary_text(cards: list[Card]) -> str:
         lines.append(f"{c.ticker:<7}{label:<14}{money(lv.close) if lv else '—':>10}  {iv:<28}{exit_:>12}  {zones}")
         lines.append(f"{'':<7}{reason}")
     return "\n".join(lines)
-
-
-def journal_rows(run: Path, cards: list[Card]) -> list[dict[str, str]]:
-    """One journal row per stock: the levels and the action of this run."""
-    rows = []
-    for c in cards:
-        a, lv = c.analysis, c.levels
-        label, _ = action(c)
-
-        def num(v: float | None) -> str:
-            return "" if v is None else f"{v:.4f}"
-
-        rows.append(
-            {
-                "run": run.name,
-                "ticker": c.ticker,
-                "role": c.role,
-                "as_of": str(lv.as_of) if lv else "",
-                "price": num(lv.close if lv else None),
-                "bear": num(a.bear if a else None),
-                "base": num(a.base if a else None),
-                "bull": num(a.bull if a else None),
-                "price_to_iv": num(a.price_to_value if a else None),
-                "value_exit": num(lv.value_exit.price if lv and lv.value_exit else None),
-                "mos_price": num(lv.value.mos_price if lv and lv.value else None),
-                "add_zones": ";".join(f"{z.zone.bottom:.2f}-{z.zone.top:.2f}" for z in lv.add_zones) if lv else "",
-                "mode": lv.mode.value if lv else "",
-                "trade_stop": num(lv.trade.stop if lv and lv.trade else None),
-                "action": label,
-                "verdict": c.bear.verdict.value if c.bear else "",
-                "unmatched": str(len(c.unmatched)),
-            }
-        )
-    return rows
-
-
-def write_journal(run: Path, cards: list[Card]) -> Path:
-    """Write the journal of a run: one row per stock, in ticker order. Return its path."""
-    path = journal_path(run)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=JOURNAL_FIELDS)
-        w.writeheader()
-        w.writerows(sorted(journal_rows(run, cards), key=lambda r: r["ticker"]))
-    return path

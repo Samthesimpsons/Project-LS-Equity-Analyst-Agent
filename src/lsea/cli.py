@@ -23,7 +23,7 @@ from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
 from lsea.pipeline import SITE, level_plan, quality_report, write_report, write_site
 from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
-from lsea.report import journal_path, report_path, summary_text
+from lsea.report import report_path, summary_text
 from lsea.valuation import ValuationInputError
 
 
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("validate", help="Validate an agent file: analyst inputs or a bear case.")
     v.add_argument("kind", choices=["inputs", "bear"])
     v.add_argument("path", type=Path)
-    rp = sub.add_parser("report", help="Write the report of a run folder to runs/report/ and update the journal.")
+    rp = sub.add_parser("report", help="Write the report of a run folder to runs/report/.")
     rp.add_argument("run", type=Path, help="A run folder, for example runs/data/2026-11-29.")
     rp.add_argument(
         "--previous", type=Path, help="The last run folder, for the stop check and the moat-downgrade exit."
@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
         elif args.command == "report":
             cards = write_report(args.run, args.previous)
-            print(f"OK: {report_path(args.run)}: {len(cards)} stock cards; journal {journal_path(args.run)}")
+            print(f"OK: {report_path(args.run)}: {len(cards)} stock cards")
             print(summary_text(cards))
         elif args.command == "site":
             dates = write_site(args.runs)
