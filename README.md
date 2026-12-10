@@ -6,31 +6,38 @@ The workflow never trades. It is decision support, not advice.
 
 ## Setup
 
-You need **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and Claude Code.
 
-```sh
-uv sync                    # create .venv/ if necessary, then install all dependencies and dev tools (poe, ruff, ty, lefthook)
-uv run poe setup           # install the lefthook git hooks (the private-data check before each commit, poe check before each push) and the browser of the report UI tests
-source .venv/bin/activate
-```
+1. Install the dependencies, the git hooks, and the browser for the UI tests:
 
-Then:
+   ```sh
+   uv sync
+   uv run poe setup
+   ```
 
-1. Put your SEC contact in `.env`: `SEC_USER_AGENT=Your Name you@example.com`. SEC EDGAR requires it, and the engine stops without it.
-2. Sign in to IBKR when Claude Code asks. `.mcp.json` requests only the `mcp.read` scope. The sign-in has no refresh token. When it expires, run `/mcp` and sign in to `ibkr` again.
+2. Add your SEC contact to `.env`. SEC EDGAR requires it.
 
-The pre-commit hook blocks `runs/`, `.env`, holdings files, and IBKR account IDs. The pre-push hook runs `poe check` (lint, format check, type check, and tests) before each push from `main`. It fails below 100% line and branch coverage. The tests include the report UI in a headless browser.
+   ```
+   SEC_USER_AGENT=Your Name you@example.com
+   ```
+
+3. Sign in to IBKR when Claude Code asks. The access is read-only. When the sign-in expires, run `/mcp` and sign in to `ibkr` again.
+
+The git hooks run on each commit and push:
+
+- Before a commit, a check blocks `runs/`, `.env`, holdings files, and IBKR account IDs.
+- Before a push from `main`, `poe check` runs the lint, format, type, and test checks. It fails below 100% line and branch coverage.
 
 ### Commands
 
-Each pipeline step is an `lsea` command. The skills run them. You can also run each step by hand:
+Each pipeline step is an `lsea` command. The skills run the steps. You can also run a step yourself:
 
 ```sh
 uv run lsea --help            # all steps
-uv run lsea report --help     # the arguments of one step
+uv run lsea report --help     # the options of one step
 ```
 
-The development tasks (`setup`, `check`, `format`, `dev-html`, `publish`) are [poe](https://poethepoet.natn.io) tasks: `uv run poe --help`.
+`uv run poe --help` lists the development tasks: `setup`, `check`, `format`, `dev-html`, and `publish`.
 
 ## How it works
 
@@ -114,12 +121,3 @@ flowchart TD
 - The IV is the base value. An add zone is a support zone below base value × (1 − margin of safety). The margin is 15% for a wide moat, and 30% for other moats and for each cyclical stock.
 - Thesis-exit triggers: revenue and operating cash flow fall 2 years in a row (net income for banks and insurers), Debt/EBITDA is above 3, or the moat is lower than in the last run.
 - Review triggers add a note, not a sell signal: −20% from cost, −15% against SPY, or a close below the last trade stop.
-
-## Limits and safety
-
-The report shows both:
-
-- The **!** button opens *Method and assumptions*. Its last 3 sections list the limits.
-- The **shield** button opens *Safety guardrails*: the read-only IBKR access, private data, and the private site.
-
-The text is in `METHOD` and `SAFETY` in `src/lsea/report.py`.
