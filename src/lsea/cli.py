@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("analyze", help="Compute a StockAnalysis from fundamentals and analyst inputs.")
     a.add_argument("--fundamentals", type=Path, required=True)
     a.add_argument("--inputs", type=Path, required=True)
-    a.add_argument("--discount-rate", type=float, help="Use this rate instead of the analyst rate, e.g. 0.06.")
+    a.add_argument("--discount-rate", type=float, help="Use this rate in place of the analyst rate, for example 0.06.")
     c = sub.add_parser("check-snapshot", help="Validate a holdings snapshot against the broker totals.")
     c.add_argument("path", type=Path)
     us = sub.add_parser("us-stocks", help="List the US stocks of a holdings snapshot with their cost (JSON).")

@@ -39,6 +39,7 @@ from lsea.levels import (
 )
 from lsea.provenance import Finding, check
 from lsea.quality import DEBT_TO_EBITDA_MAX, QualityReport, Status
+from lsea.valuation import MEAN_YEARS
 
 TITLE = "Stock review"
 REFUSED = "refused.txt"
@@ -738,14 +739,21 @@ METHOD: Panel = [
     (
         "Intrinsic value (IV)",
         [
-            "The IV is an estimate of what one share of the business is worth.",
+            "The IV is an estimate of what one share of the business is worth. The IV is the base value.",
             (
-                "An AI analyst writes 3 growth cases: bear (bad), base (expected), and bull (good). "
-                "The code calculates the value of each case. The IV is the base case."
+                (
+                    "An AI analyst chooses the method. The code calculates 3 values: bear (bad), base (expected), "
+                    "and bull (good)."
+                ),
+                [
+                    "DCF-20, DFCF-20, and DNI-20: the analyst writes 3 growth cases, and the code discounts them.",
+                    f"Mean P/E, P/S, or P/B: the lowest, mean, and highest multiple of the last {MEAN_YEARS} years.",
+                ],
             ),
+            ("The discount rate is the yearly return that you ask for. Only DCF-20, DFCF-20, and DNI-20 use it."),
             (
-                "The discount rate is the yearly return that you ask for. It is 8% by default, 7% for strong and "
-                "steady companies, and 9–10% for weak or cyclical companies. You can set another rate."
+                "The rate is 8% by default, 7% for strong and steady companies, and 9–10% for weak or cyclical companies. "
+                "You can set another rate."
             ),
         ],
     ),
@@ -767,9 +775,12 @@ METHOD: Panel = [
             (
                 "The story breaks. Then sell at any price. Each of these facts breaks it:",
                 [
-                    f"The sales and the cash flow fall for {FALL_YEARS} years in a row.",
+                    (
+                        f"The sales and the cash flow fall for {FALL_YEARS} years in a row. "
+                        "Banks and financial companies use the profit."
+                    ),
                     f"The debt is more than {DEBT_TO_EBITDA_MAX:g} years of operating profit (EBITDA).",
-                    "The analyst lowers the moat.",
+                    "The moat is lower than in the last review.",
                     "The red team finds the thesis broken.",
                 ],
             ),
@@ -828,7 +839,7 @@ METHOD: Panel = [
     (
         "Limits: the stocks",
         [
-            "Only companies that file a 10-K get an analysis. ADRs and other foreign filers do not.",
+            "Foreign companies that file a 20-F, for example most ADRs, get no analysis.",
             "A new listing without a 10-K gets no IV. It gets a stop and a target.",
             "The debt checks fit industrial companies. The SEC data of banks and insurers has no operating income.",
         ],

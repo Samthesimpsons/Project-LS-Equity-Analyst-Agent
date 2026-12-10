@@ -12,7 +12,7 @@ Short names in the code text:
 
 ## `lsea.data.edgar`
 
-- The `TAGS` order: the P3 live check of 10 test tickers.
+- The `TAGS` order: the live check of 9 tickers in `tests/test_data_live.py`.
 
 ## `lsea.data.fundamentals`
 
