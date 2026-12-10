@@ -433,6 +433,47 @@ def test_book_value_and_pb_history_leave_out_preferred_stock():
     assert fund.pb_history == pytest.approx([c / 2.0 for c in closes])
 
 
+def test_book_value_per_share_uses_the_year_end_share_count_on_the_split_basis():
+    """JPM: the diluted average count of a company that buys back shares makes book value per share 3% too low."""
+    outstanding = years(2014, 2019, 125e6) | years(2020, 2025, 250e6)
+    fund = to_fundamentals(history(SPLIT_COMPANY | {Concept.SHARES_OUTSTANDING: outstanding}), prices())
+    closes = [10.0 * (fy - 2000) for fy in range(2016, 2025)] + [255.0]
+    assert (fund.book_per_share, fund.shares) == (2.0, 200)  # 500 / 250; the valuation keeps the diluted shares
+    assert fund.pb_history == pytest.approx([c / 2.0 for c in closes])
+    assert not any("book value per share uses" in f for f in fund.flags)
+    some = {fy: v for fy, v in outstanding.items() if fy != 2018}
+    fund = to_fundamentals(history(SPLIT_COMPANY | {Concept.SHARES_OUTSTANDING: some}), prices())
+    assert "book value per share uses diluted shares for FY2018: no year-end count" in fund.flags
+
+
+def test_the_year_end_share_count_and_the_generic_investments_parse_from_their_tags():
+    shares = [fact(2696.2e6, "2025-12-31", "2026-02-13", days=None)]
+    doc = {
+        "cik": 1,
+        "facts": {
+            "us-gaap": {
+                "CommonStockSharesOutstanding": {"units": {"shares": shares}},
+                "Investments": {"units": {"USD": [fact(332e6, "2025-12-31", "2026-02-11", days=None)]}},
+            }
+        },
+    }
+    history = parse_companyfacts(doc, "TEST", "https://data.sec.gov/test", date(2026, 11, 29))
+    assert values(history, Concept.SHARES_OUTSTANDING) == {2025: (2696.2e6, "us-gaap:CommonStockSharesOutstanding")}
+    assert values(history, Concept.GENERIC_INVESTMENTS) == {2025: (332e6, "us-gaap:Investments")}
+
+
+def test_the_cash_flag_names_the_generic_investments_but_cash_leaves_them_out():
+    """MA files 332 of short-term investments as Investments. Altria files its AB InBev stake with the same tag."""
+    facts = json.loads(json.dumps(MA_FACTS))
+    facts["facts"]["us-gaap"]["Investments"] = {"units": {"USD": [fact(332e6, "2025-12-31", "2026-02-11", days=None)]}}
+    fund = to_fundamentals(parse_companyfacts(facts, "MA", "https://data.sec.gov/test", date(2026, 11, 29)), prices())
+    assert fund.cash == 10566.0
+    assert any(
+        f.endswith("can be missing. The generic Investments tag holds 332, which can be short-term or long-term")
+        for f in fund.flags
+    )
+
+
 def test_optional_concepts_are_not_flagged_as_missing():
     flags = " ".join(to_fundamentals(history(SPLIT_COMPANY), prices()).flags)
     assert not any(c in flags for c in ("finance_leases", "long_term_investments", "preferred_stock"))

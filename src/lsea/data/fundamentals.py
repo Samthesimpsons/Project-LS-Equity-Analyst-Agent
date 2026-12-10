@@ -38,7 +38,8 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     Values come from the latest fiscal year, not TTM. A gap gives a flag, not a guessed value. CapEx is positive spend.
     Per-share values and share counts use the split basis of the closes.
     Multiples use the last close up to each year end. Debt includes finance leases.
-    Cash includes noncurrent marketable debt securities. Book value excludes preferred stock.
+    Cash includes noncurrent marketable debt securities. Book value excludes preferred stock. Book value per share
+    uses the common shares at the year end, else the diluted shares.
     Only 10-K filers that report in the price currency get Fundamentals (plan decision 9).
     """
     by_year = {concept: {f.fy: f for f in facts} for concept, facts in history.series.items()}
@@ -94,8 +95,17 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         amount, count = millions(concept, fy), shares(fy)
         return amount / count if amount is not None and count else None
 
+    diluted_book: set[int] = set()
+
+    def book_shares(fy: int) -> float | None:
+        """Common shares at the year end in millions, on the current basis, else the diluted shares."""
+        if (f := get(Concept.SHARES_OUTSTANDING, fy)) and f.value > 0:
+            return f.value * split_factor(f.filed) / MILLION
+        diluted_book.add(fy)
+        return shares(fy)
+
     def book_per_share(fy: int) -> float | None:
-        equity, count = millions(Concept.EQUITY, fy), shares(fy)
+        equity, count = millions(Concept.EQUITY, fy), book_shares(fy)
         if equity is None or not count:
             return None
         return (equity - (millions(Concept.PREFERRED_STOCK, fy) or 0.0)) / count
@@ -137,7 +147,10 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
 
     debt, cash = balance(Concept.TOTAL_DEBT), balance(Concept.CASH)
     if (f := get(Concept.CASH, latest)) and f.tag in CASH_ONLY:
-        flags.append(f"cash_and_sti uses {f.tag} only; short-term investments can be missing")
+        flag = f"cash_and_sti uses {f.tag} only; short-term investments can be missing"
+        if investments := millions(Concept.GENERIC_INVESTMENTS, latest):
+            flag += f". The generic Investments tag holds {investments:,.0f}, which can be short-term or long-term"
+        flags.append(flag)
     if leases := millions(Concept.FINANCE_LEASES, latest):
         debt += leases
         flags.append(f"debt includes finance lease liabilities of {leases:,.0f}")
@@ -152,6 +165,9 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     pe = history_of("pe_history", lambda fy: multiple(eps(fy), fy))
     ps = history_of("ps_history", lambda fy: multiple(per_share(Concept.REVENUE, fy), fy))
     pb = history_of("pb_history", lambda fy: multiple(book_per_share(fy), fy))
+    book = book_per_share(latest)
+    if diluted_book:
+        flags.append(f"book value per share uses diluted shares for {_years(sorted(diluted_book))}: no year-end count")
     margins = history_of("margin_history", margin)
     if eps(latest) is not None:
         flags.append("eps_without_nri is GAAP diluted EPS: it includes non-recurring items")
@@ -199,7 +215,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         eps_without_nri=eps(latest),
         eps_growth=eps_growth,
         sales_per_share=per_share(Concept.REVENUE, latest),
-        book_per_share=book_per_share(latest),
+        book_per_share=book,
         pe_history=pe,
         ps_history=ps,
         pb_history=pb,

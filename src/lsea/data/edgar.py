@@ -34,6 +34,8 @@ class Concept(StrEnum):
     """A financial concept. TOTAL_DEBT: long-term debt with current maturities, plus short-term debt, no leases.
 
     LONG_TERM_INVESTMENTS: noncurrent marketable debt securities, not equity stakes. PREFERRED_STOCK: carrying value.
+    SHARES_OUTSTANDING: common shares at the period end, for book value per share. GENERIC_INVESTMENTS: the generic
+    Investments tag, short-term or long-term, for a flag only.
     Most companies have no OPTIONAL concepts: a missing value counts as 0, with no flag.
     """
 
@@ -56,9 +58,19 @@ class Concept(StrEnum):
     FINANCE_LEASES = "finance_leases"
     LONG_TERM_INVESTMENTS = "long_term_investments"
     PREFERRED_STOCK = "preferred_stock"
+    SHARES_OUTSTANDING = "shares_outstanding"
+    GENERIC_INVESTMENTS = "investments"
 
 
-OPTIONAL = frozenset({Concept.FINANCE_LEASES, Concept.LONG_TERM_INVESTMENTS, Concept.PREFERRED_STOCK})
+OPTIONAL = frozenset(
+    {
+        Concept.FINANCE_LEASES,
+        Concept.LONG_TERM_INVESTMENTS,
+        Concept.PREFERRED_STOCK,
+        Concept.SHARES_OUTSTANDING,
+        Concept.GENERIC_INVESTMENTS,
+    }
+)
 
 
 TAGS: dict[str, dict[Concept, list[str]]] = {
@@ -140,6 +152,8 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
             "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
             "PreferredStockValue",
         ],
+        Concept.SHARES_OUTSTANDING: ["CommonStockSharesOutstanding"],
+        Concept.GENERIC_INVESTMENTS: ["Investments"],
     },
     "ifrs-full": {
         Concept.REVENUE: ["Revenue", "RevenueFromContractsWithCustomers"],
@@ -341,7 +355,11 @@ def parse_companyfacts(data: dict, ticker: str, url: str, accessed: date) -> Fin
     currency = _currency(tags)
     if currency is None:
         raise DataError(f"{ticker}: companyfacts has no currency unit in its {taxonomy} facts")
-    unit_of = {Concept.EPS_DILUTED: f"{currency}/shares", Concept.DILUTED_SHARES: "shares"}
+    unit_of = {
+        Concept.EPS_DILUTED: f"{currency}/shares",
+        Concept.DILUTED_SHARES: "shares",
+        Concept.SHARES_OUTSTANDING: "shares",
+    }
 
     series = {}
     for concept, candidates in TAGS[taxonomy].items():
