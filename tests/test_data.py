@@ -859,6 +859,7 @@ NEW_LISTING_FACTS = {
                 "units": {"USD": [ten_q(900e6, "2025-12-31"), ten_q(5000e6, "2026-09-30")]}
             },
             "LongTermDebt": {"units": {"USD": [ten_q(2000e6, "2026-09-30")]}},
+            "FinanceLeaseLiability": {"units": {"USD": [ten_q(350e6, "2025-12-31"), ten_q(300e6, "2026-09-30")]}},
             "WeightedAverageNumberOfDilutedSharesOutstanding": {
                 "units": {"shares": [ten_q(400e6, "2026-09-30", days=272), ten_q(500e6, "2026-09-30", days=91)]}
             },
@@ -878,7 +879,32 @@ def test_a_company_without_10k_facts_is_a_new_filer_with_the_values_of_its_lates
         Concept.CASH: (5000e6, date(2026, 9, 30), "10-Q"),
         Concept.TOTAL_DEBT: (2000e6, date(2026, 9, 30), "10-Q"),
         Concept.DILUTED_SHARES: (500e6, date(2026, 9, 30), "10-Q"),  # the quarter, not the 9 months
+        Concept.FINANCE_LEASES: (300e6, date(2026, 9, 30), "10-Q"),
     }
+
+
+def test_finance_leases_of_a_later_period_end_do_not_set_the_10q_period_end(sec):
+    tags = NEW_LISTING_FACTS["facts"]["us-gaap"] | {
+        "FinanceLeaseLiability": {"units": {"USD": [ten_q(300e6, "2026-12-31")]}}
+    }
+    sec.docs[FACTS_URL.format(cik=MA_CIK)] = NEW_LISTING_FACTS | {"facts": {"us-gaap": tags}}
+    filer = load_history("MA")
+    assert isinstance(filer, NewFiler)
+    assert {c: f.end for c, f in filer.quarter.items()} == {
+        Concept.CASH: date(2026, 9, 30),
+        Concept.TOTAL_DEBT: date(2026, 9, 30),
+        Concept.DILUTED_SHARES: date(2026, 9, 30),
+    }
+    fund = new_listing_fundamentals(filer, listing_prices())
+    assert fund.debt == 2000.0 and not any("lease" in f for f in fund.flags)
+
+
+def test_an_ifrs_new_filer_has_no_finance_lease_tag_and_gives_its_other_10q_values(sec):
+    ifrs = {"Borrowings": {"units": {"EUR": [ten_q(700e6, "2026-09-30")]}}}
+    sec.docs[FACTS_URL.format(cik=MA_CIK)] = {"cik": MA_CIK, "entityName": "IFRS Corp", "facts": {"ifrs-full": ifrs}}
+    filer = load_history("MA")
+    assert isinstance(filer, NewFiler)
+    assert {c: f.value for c, f in filer.quarter.items()} == {Concept.TOTAL_DEBT: 700e6}
 
 
 def test_a_company_with_only_fee_facts_is_a_new_filer_without_10q_values(sec):
@@ -942,17 +968,15 @@ def test_a_new_listing_is_outside_the_method_with_the_values_of_its_latest_10q()
     """A 2:1 split after the 10-Q doubles its share count, as for the closes."""
     p = listing_prices(splits=[(date(2026, 11, 2), 2.0)])
     fund = new_listing_fundamentals(filer(), p)
-    assert (fund.price, fund.as_of, fund.shares, fund.debt, fund.cash) == (100.0, LISTING_DAY, 1000.0, 2000.0, 5000.0)
+    assert (fund.price, fund.as_of, fund.shares, fund.debt, fund.cash) == (100.0, LISTING_DAY, 1000.0, 2300.0, 5000.0)
     assert (fund.fcf, fund.eps_without_nri, fund.pe_history, fund.margin_history) == (None, None, [], [])
     assert fund.flags == [
         (
             f"new listing: SEC companyfacts has no 10-K facts yet, and the first close is {p.closes[0][0]}. No method "
             "fits without 10-K history, so the stock is outside_method until the first 10-K."
         ),
-        (
-            "shares, debt, and cash come from the 10-Q for the quarter that ends 2026-09-30: debt without finance "
-            "leases, cash without long-term securities"
-        ),
+        "shares, debt, and cash come from the 10-Q for the quarter that ends 2026-09-30: cash without long-term securities",
+        "debt includes finance lease liabilities of 300",  # as for a 10-K: debt 2,000 + leases 300
     ]
     claims = [s.claim for s in fund.sources]
     assert claims[0] == "SEC EDGAR companyfacts for New Listing Corp (CIK 1141391)"

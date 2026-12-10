@@ -223,7 +223,8 @@ class FinancialHistory(Strict):
 class NewFiler(Strict):
     """A company without 10-K or 20-F facts in SEC companyfacts: a new listing, a spin-off, or a holding-company change.
 
-    quarter: cash, total debt, and diluted shares of the latest 10-Q, for one period end. A share count covers a quarter.
+    quarter: cash, total debt, diluted shares, and finance leases of the latest 10-Q, for one period end.
+    A share count covers a quarter.
     A quarter Fact has the fy of its period end. Without 10-Q facts, quarter is empty and currency is None.
     """
 
@@ -236,7 +237,7 @@ class NewFiler(Strict):
     quarter: dict[Concept, Fact]
 
 
-QUARTER_CONCEPTS = (Concept.CASH, Concept.TOTAL_DEBT, Concept.DILUTED_SHARES)
+QUARTER_CONCEPTS = (Concept.CASH, Concept.TOTAL_DEBT, Concept.DILUTED_SHARES, Concept.FINANCE_LEASES)
 
 
 def ticker_rows(refresh: bool = False) -> list[dict]:
@@ -392,22 +393,24 @@ def _latest_quarter(data: dict, taxonomy: str, tags: dict, currency: str) -> dic
     """The QUARTER_CONCEPTS at the latest period end of their 10-Q values. A concept without a value there is left out.
 
     For each concept, the first candidate in TAGS with values for all its tags gives the value.
+    An OPTIONAL concept (finance leases) does not set the period end. IFRS has no finance lease tag.
     """
     units = {Concept.DILUTED_SHARES: "shares"}
     ends = {
         c: {
             t: _quarter(tags.get(t, {}).get("units", {}).get(units.get(c, currency), []))
-            for candidate in TAGS[taxonomy][c]
+            for candidate in TAGS[taxonomy].get(c, [])
             for t in candidate.split("+")
         }
         for c in QUARTER_CONCEPTS
     }
-    latest = max((end for by_tag in ends.values() for values in by_tag.values() for end in values), default=None)
+    required = [by_tag for c, by_tag in ends.items() if c not in OPTIONAL]
+    latest = max((end for by_tag in required for values in by_tag.values() for end in values), default=None)
     if latest is None:
         return {}
     out = {}
     for concept, by_tag in ends.items():
-        for candidate in TAGS[taxonomy][concept]:
+        for candidate in TAGS[taxonomy].get(concept, []):
             parts = candidate.split("+")
             if all(latest in by_tag[t] for t in parts):
                 out[concept] = _fact(data, taxonomy, parts, [by_tag[t][latest] for t in parts], latest.year)

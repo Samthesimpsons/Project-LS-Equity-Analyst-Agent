@@ -214,7 +214,7 @@ def new_listing_fundamentals(filer: NewFiler, prices: PriceHistory) -> Fundament
 
     No method fits without 10-K history, so the stock is outside_method: a stop and a target (plan decision 18).
     The stop needs ATR_DAYS daily bars. shares, debt, and cash come from the latest 10-Q, on the split basis of the
-    closes: debt without finance leases, cash without long-term securities. They are None without a 10-Q value.
+    closes: debt with finance leases (as for a 10-K), cash without long-term securities. None without a 10-Q value.
     A longer price history means a holding-company change: its annual history is under the old CIK.
     """
     first, (as_of, price) = prices.closes[0][0], prices.closes[-1]
@@ -252,12 +252,16 @@ def new_listing_fundamentals(filer: NewFiler, prices: PriceHistory) -> Fundament
     if q:
         end = next(iter(q.values())).end
         flags.append(
-            f"shares, debt, and cash come from the 10-Q for the quarter that ends {end}: debt without finance "
-            "leases, cash without long-term securities"
+            f"shares, debt, and cash come from the 10-Q for the quarter that ends {end}: "
+            "cash without long-term securities"
         )
-        flags += [f"{c} has no value in that 10-Q" for c in QUARTER_CONCEPTS if c not in q]
+        flags += [f"{c} has no value in that 10-Q" for c in QUARTER_CONCEPTS if c not in q and c not in OPTIONAL]
     else:
         flags.append("no 10-Q value for shares, debt, or cash yet: they are unknown")
+    debt = millions(Concept.TOTAL_DEBT)
+    if debt is not None and (leases := millions(Concept.FINANCE_LEASES)):
+        debt += leases
+        flags.append(f"debt includes finance lease liabilities of {leases:,.0f}")
     filings = {f.url: f for f in q.values()}
     sources = [
         Source(
@@ -279,7 +283,7 @@ def new_listing_fundamentals(filer: NewFiler, prices: PriceHistory) -> Fundament
         price=price,
         currency=prices.currency,
         shares=shares,
-        debt=millions(Concept.TOTAL_DEBT),
+        debt=debt,
         cash=millions(Concept.CASH),
         sources=sources,
         flags=flags,
