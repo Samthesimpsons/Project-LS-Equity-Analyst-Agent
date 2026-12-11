@@ -199,6 +199,22 @@ def test_the_expectation_of_a_dfcf_stock_is_the_implied_growth_of_the_method():
     assert x.growth_after_sbc is None and x.notes == ["SBC is missing, so there is no growth after SBC."]
 
 
+@pytest.mark.parametrize(
+    ("price", "ratio"), [(None, "above 1"), (700.0, "below 1"), (800.0, "below 1"), ("bear", None), (500.0, None)]
+)
+def test_the_upside_downside_ratio_is_the_gain_to_bull_per_loss_to_bear(price, ratio):
+    """MA: bear 559.91, bull 719.28, price 573.85. Above the bull value, the ratio is below 0. At the bear value or below it, no ratio."""
+    first = analyze(Fundamentals.model_validate(MA_FUND), inputs())
+    if price == "bear":
+        price = first.bear
+    a = analyze(Fundamentals.model_validate(MA_FUND | ({"price": price} if price else {})), inputs())
+    if ratio is None:
+        assert a.upside_downside is None
+    else:
+        assert a.upside_downside == pytest.approx((a.bull - a.price) / (a.price - a.bear))
+        assert (a.upside_downside < 1) == (ratio == "below 1")
+
+
 def test_sbc_as_a_cost_needs_more_growth_and_gives_a_lower_value():
     with_sbc = analyze(Fundamentals.model_validate(MA_FUND | {"sbc": 700}), inputs())
     smaller_fcf = analyze(Fundamentals.model_validate(MA_FUND | {"fcf": 15763 - 700}), inputs())

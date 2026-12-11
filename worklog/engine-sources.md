@@ -26,6 +26,7 @@ Short names in the code text:
 ## `lsea.analysis`
 
 - `[inferred]`: `MULTIPLE_EXPANSION`, `PEG_GROWTH_CAP` (the bull-growth cap of `.claude/skills/stock-deep-dive/references/rules.md` §3), and the bear and bull of `_relative_range`.
+- `[inferred]`: `EXPECTATION_RATE` (the default rate of rules §4), `EXPECTATION_STAGE3` (the base stage 3 of rules §3), `SBC_FLOWS`, the expectation for every stock, and `upside_downside`.
 
 ## `lsea.quality`
 

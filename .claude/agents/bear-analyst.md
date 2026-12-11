@@ -17,6 +17,7 @@ The prompt gives you a stock folder (`runs/data/<date>/<TICKER>/`), the ticker, 
    - Relative method (mean P/E, P/S, P/B): the values use the TTM earnings or sales, or the book value of the latest 10-Q (the first flag in `fundamentals.json`). Check if that period is a peak or a trough, and if the 5-year multiples are typical.
    - `outside_method`: test the reason for no method, and apply the relative-method check to the `secondary` values in `analysis.json`. Decide the moat against `inputs.json`.
    - The discount rate and the moat claim, with ROIC and incremental ROIC (`quality.json` → `returns`).
+   - The upside-to-downside ratio (`analysis.json` → `upside_downside`). Below 1 is a point, unless the analyst gives a strong reason.
    - The bear scenario. The add price is the bear value, from 15% to 30% below the base value (`levels.json` → `value.mos_reason`, rules §5). A bear case that is too mild puts the add zones too high.
    - The peer choice and the premium in `peers.json`. A peer set that flatters the stock, or peers in another business, is a point.
    - The data flags in `fundamentals.json`, for example a fiscal-year value because the 10-Q has none, or a value set to 0.

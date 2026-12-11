@@ -230,4 +230,7 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
         notes=notes,
         expectation=_expectation(fund, inputs),
         base_after_sbc=after_sbc,
+        upside_downside=(bull - fund.price) / (fund.price - bear)
+        if bear is not None and bull is not None and fund.price > bear
+        else None,
     )

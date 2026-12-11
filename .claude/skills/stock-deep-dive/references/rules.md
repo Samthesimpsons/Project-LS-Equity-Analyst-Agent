@@ -119,6 +119,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
   - Discounted method: also use `implied_growth` (the growth of the method flow) and the sensitivity grid.
   - Relative method: `implied_growth` and `sensitivity` are null. Use `price_to_value`, and compare the price with the bear, base, and bull values (the low, mean, and high multiple of the last 5 years).
   - A mean multiple only says that the stock is worth its own past multiple. The expectation is the absolute check: give it in the first bullet.
+  - `upside_downside` `[inferred]`: (bull − price) ÷ (price − bear), the gain to the bull value per 1 of loss to the bear value. Below 1, the loss to the bear value is larger than the gain to the bull value. Then give the reason to hold or add.
   - `outside_method`: there is no value. Use the mean-multiple values in `analysis.json` → `secondary` as context only, and name the event that can bring the stock back into a method.
   - Name the main concern of the market today. If the price fell a lot in the last year, find the root cause and when it began (`worklog/fifth-person-ai-prompts-notes.md`).
   - Give the type of the cause: company-specific, competitive, industry, macro, or valuation only (the multiple fell, the business did not). Say if it is temporary, cyclical, or structural.

@@ -295,6 +295,8 @@ class StockAnalysis(Strict):
     price_to_value = price / base value. implied_growth: the growth for years 1-10 that the price implies, for a
     discounted method. expectation: the implied growth on FCF for every stock. None in a file from before the field.
     base_after_sbc: the base value of DFCF-20 or DCF-20 with SBC taken off the flow.
+    upside_downside = (bull - price) / (price - bear): the gain to the bull value per 1 of loss to the bear value.
+    It is None when the bear or bull value is missing, or when the price is at or below the bear value.
     """
 
     ticker: str
@@ -311,6 +313,7 @@ class StockAnalysis(Strict):
     notes: list[str] = []
     expectation: Expectation | None = None
     base_after_sbc: float | None = None
+    upside_downside: float | None = None
 
 
 class Severity(StrEnum):

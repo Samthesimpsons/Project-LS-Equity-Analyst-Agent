@@ -614,6 +614,18 @@ def _trade_text(lv: LevelPlan) -> str:
     return text
 
 
+def _upside_downside(a: StockAnalysis) -> str:
+    """(bull - price) ÷ (price - bear), with the moves in % from the price to the bull and bear values."""
+    if a.bear is None or a.bull is None:
+        return "—"
+    if a.price <= a.bear:
+        return "The price is at or below the bear value: no downside to it"
+    moves = f"bull {pct(a.bull / a.price - 1, sign=True)}, bear {pct(a.bear / a.price - 1, sign=True)}"
+    if a.upside_downside is None:  # a file from before the field
+        return moves
+    return f"<b>{a.upside_downside:.2f}</b> : 1 ({moves})"
+
+
 def _value(a: StockAnalysis, inp: AnalystInputs, q: QualityReport | None) -> str:
     method = inp.primary_method.value if inp.primary_method else "none (outside the method)"
     rate = pct(inp.discount_rate) if inp.discount_rate is not None else "not used"
@@ -624,6 +636,7 @@ def _value(a: StockAnalysis, inp: AnalystInputs, q: QualityReport | None) -> str
         ["Moat", e(inp.moat.value)],
         ["IV range (bear / base / bull)", f"{money(a.bear)} / <b>{money(a.base)}</b> / {money(a.bull)}"],
         ["Price ÷ IV", money(a.price_to_value)],
+        ["Upside ÷ downside", _upside_downside(a)],
     ]
     if a.base_after_sbc is not None:
         rows.append(["Base value with SBC as a cost", money(a.base_after_sbc)])
@@ -852,6 +865,7 @@ METHOD: Panel = [
                 "Price expects: the FCF growth for years 1–10 that makes the DFCF-20 value equal the price. "
                 "Each stock gets it."
             ),
+            "Upside ÷ downside: (bull − price) ÷ (price − bear). Below 1, the fall to the bear value is larger.",
             (
                 "It uses the analyst rate, else 8%. Banks and financial companies use net income. "
                 "Two more values treat SBC as a cost, or use the 5-year mean CapEx."

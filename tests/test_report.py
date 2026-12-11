@@ -214,6 +214,24 @@ def test_a_dcf_20_value_tab_shows_the_ocf_growth_and_the_value_after_sbc(tmp_pat
     assert "<td>Base value with SBC as a cost</td><td>512.50</td>" in pane
 
 
+def test_the_value_tab_shows_the_upside_downside_ratio_and_the_moves_to_bull_and_bear(tmp_path):
+    run = make_run(tmp_path)
+    a = StockAnalysis.model_validate_json((run / "MA" / "analysis.json").read_text())
+    moves = f"bull {a.bull / a.price - 1:+.1%}, bear {a.bear / a.price - 1:+.1%}"
+    assert f"<td>Upside ÷ downside</td><td><b>{a.upside_downside:.2f}</b> : 1 ({moves})</td>" in value_pane(run)
+    path = run / "MA" / "analysis.json"
+    for update, text in [
+        ({"upside_downside": None}, f"<td>B{moves[1:]}</td>"),  # the cell starts with a capital
+        (
+            {"upside_downside": None, "price": a.bear},
+            "<td>The price is at or below the bear value: no downside to it</td>",
+        ),
+        ({"upside_downside": None, "bear": None}, "<td>Upside ÷ downside</td><td>—</td>"),
+    ]:
+        path.write_text(a.model_copy(update=update).model_dump_json())
+        assert text in value_pane(run)
+
+
 def test_an_old_analysis_file_shows_the_implied_growth_of_the_method(tmp_path):
     run = make_run(tmp_path)
     path = run / "MA" / "analysis.json"
