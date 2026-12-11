@@ -96,6 +96,8 @@ runs/                              one set of files per review date
 ```
 
 - The report has one tile per stock with a value ruler. A click on a tile opens the tabs Value, Peers, Exit, Add, Thesis, Red team, and Data.
+- The Value tab gives the IV range, upside ÷ downside, and the growth that the price implies. The Data tab gives ROIC and incremental ROIC.
+- A panel above the tiles gives the Fed quadrant of Defiant Gatekeeper, from FRED data. It is information only: no action uses it.
 - The stop check and the moat-downgrade exit compare with the last review. Keep the newest data folder and its report.
 - When the data of a stock fails, its folder has `refused.txt` with the reason.
 - `uv run poe publish` writes `runs/site/` and uploads only that folder to the private Vercel project `lsea-reports`. Only a login with your Vercel account opens it.
