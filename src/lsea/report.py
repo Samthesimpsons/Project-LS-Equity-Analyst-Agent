@@ -1005,7 +1005,7 @@ METHOD: Panel = [
                 "Only the latest values cover the last 12 months. "
                 "The 10-year history, the quality checks, and the sell rules use fiscal years."
             ),
-            "The reported EPS includes one-time gains and costs.",
+            "The EPS leaves out gains on investments. Other one-time gains and costs stay in it.",
         ],
     ),
     (

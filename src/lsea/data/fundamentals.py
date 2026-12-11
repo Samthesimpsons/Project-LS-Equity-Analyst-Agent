@@ -15,6 +15,7 @@ NEW_LISTING_DAYS = 730
 MILLION = 1e6
 EPS_GROWTH_YEARS = 5
 STALE_DAYS = 490
+GAINS_TAX = 0.21  # [inferred] the US federal rate: EPS without NRI leaves out investment gains after this tax
 CASH_ONLY = frozenset(
     {
         "us-gaap:CashAndCashEquivalentsAtCarryingValue",
@@ -92,9 +93,23 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
             return income.value / eps.value * split_factor(eps.filed) / MILLION
         return None
 
+    gain_years: set[int] = set()
+
+    def gains_after_tax(fy: int) -> float:
+        """The investment gains of a year after tax, in millions. Missing gives 0."""
+        f = get(Concept.INVESTMENT_GAINS, fy)
+        return f.value / MILLION * (1 - GAINS_TAX) if f else 0.0
+
     def eps(fy: int) -> float | None:
+        """Diluted EPS without the investment gains after tax, on the current basis."""
         f = get(Concept.EPS_DILUTED, fy)
-        return f.value / split_factor(f.filed) if f else None
+        if not f:
+            return None
+        value = f.value / split_factor(f.filed)
+        if (gains := gains_after_tax(fy)) and (count := shares(fy)):
+            gain_years.add(fy)
+            value -= gains / count
+        return value
 
     def millions(concept: Concept, fy: int) -> float | None:
         f = get(concept, fy)
@@ -146,8 +161,14 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         return (equity - (millions(Concept.PREFERRED_STOCK, fy) or 0.0)) / count
 
     def margin(fy: int) -> float | None:
+        """Net income without the investment gains after tax, over revenue."""
         income, revenue = millions(Concept.NET_INCOME, fy), millions(Concept.REVENUE, fy)
-        return income / revenue if income is not None and revenue else None
+        if income is None or not revenue:
+            return None
+        if gains := gains_after_tax(fy):
+            gain_years.add(fy)
+            income -= gains
+        return income / revenue
 
     dates = [day for day, _ in prices.closes]
 
@@ -223,7 +244,14 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         flags.append(f"book value per share uses diluted shares for {_years(sorted(diluted_book))}: no year-end count")
     margins = history_of("margin_history", margin)
     if latest_eps is not None:
-        flags.append("eps_without_nri is GAAP diluted EPS: it includes non-recurring items")
+        if gains := recent(Concept.INVESTMENT_GAINS):
+            latest_eps -= gains * (1 - GAINS_TAX) / count
+            flags.append(
+                f"eps_without_nri is diluted EPS less investment gains of {gains:,.0f} after a {GAINS_TAX:.0%} tax. "
+                "Other NRI stay"
+            )
+        else:
+            flags.append("eps_without_nri is GAAP diluted EPS: it includes non-recurring items")
     eps_start, eps_end = eps(latest - EPS_GROWTH_YEARS), eps(latest)
     eps_growth = None
     if eps_start and eps_end and eps_start > 0 and eps_end > 0:
@@ -232,6 +260,11 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         flags.append(
             f"eps_growth has no value: diluted EPS of FY{latest - EPS_GROWTH_YEARS} or FY{latest} "
             "is missing or not positive"
+        )
+    if gain_years:
+        flags.append(
+            "pe_history, eps_growth, and margin_history leave out investment gains after tax for "
+            + _years(sorted(gain_years))
         )
     if derived_shares:
         flags.append(f"diluted shares = net income / diluted EPS for {_years(sorted(derived_shares))}")

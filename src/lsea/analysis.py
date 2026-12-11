@@ -1,5 +1,6 @@
 """Join company data and analyst judgment into one StockAnalysis. This module computes every value."""
 
+import statistics
 from collections.abc import Sequence
 
 from lsea.contract import (
@@ -144,6 +145,17 @@ def _expansion(fund: Fundamentals, method: Method) -> str:
     )
 
 
+def _peak_margin(fund: Fundamentals) -> str:
+    """A note when the latest net margin is above the median. Mean P/E applies the mean multiple to the latest EPS."""
+    margins = fund.margin_history
+    if not margins or margins[-1] <= (median := statistics.median(margins)):
+        return ""
+    return (
+        f"The latest net margin of {margins[-1]:.1%} is above the {len(margins)}-year median of {median:.1%}. "
+        "The value assumes that this margin lasts."
+    )
+
+
 def _normalized(fund: Fundamentals) -> tuple[ValueRange, str]:
     """The normalized P/E range and a note that names its inputs."""
     rng = normalized_pe(fund.margin_history, fund.pe_history, _require(fund.sales_per_share, "sales_per_share"))
@@ -209,6 +221,8 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
     elif method in RELATIVE:
         bear, base, bull = _relative_range(fund, method)
         if note := _expansion(fund, method):
+            notes.append(note)
+        if method is Method.MEAN_PE and (note := _peak_margin(fund)):
             notes.append(note)
     elif method is Method.NORMALIZED_PE:
         rng, note = _normalized(fund)

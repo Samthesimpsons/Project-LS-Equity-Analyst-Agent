@@ -273,6 +273,23 @@ def test_leases_long_term_securities_and_preferred_stock_parse_from_their_tags()
     assert values(history, Concept.PREFERRED_STOCK)[2026][0] == 20045
 
 
+def test_investment_gains_parse_from_the_first_tag_with_a_value():
+    """GOOG reports EquitySecuritiesFvNiGainLoss. MSFT and NVDA report GainLossOnInvestments."""
+    history = parse(
+        {
+            "EquitySecuritiesFvNiGainLoss": [
+                fact(24080, "2025-12-31", "2026-02-05"),
+                fact(-50, "2024-12-31", "2025-02-05"),
+            ],
+            "GainLossOnInvestments": [fact(8918, "2025-12-31", "2026-02-05")],
+        }
+    )
+    assert values(history, Concept.INVESTMENT_GAINS) == {
+        2024: (-50, "us-gaap:EquitySecuritiesFvNiGainLoss"),
+        2025: (8918, "us-gaap:GainLossOnInvestments"),
+    }
+
+
 def test_the_fiscal_year_is_the_year_of_the_period_end():
     """A 52/53-week year that ends in early January belongs to the year before."""
     history = parse(
@@ -1301,6 +1318,50 @@ def test_a_fiscal_year_that_ends_before_the_first_close_has_no_multiple():
     fund = to_fundamentals(history(SPLIT_COMPANY), listed)
     assert fund.pe_history == pytest.approx([220.0, 230.0, 240.0, 255.0])
     assert "pe_history has no value for FY2016-FY2021" in fund.flags
+
+
+GAINS = {2024: 40e6, 2025: 40e6}  # before tax; after the 21% tax, 40 x 0.79 / 200 shares = 0.158 a share
+
+
+def test_eps_without_nri_and_the_pe_history_leave_out_the_investment_gains_after_tax():
+    fund = to_fundamentals(history(SPLIT_COMPANY | {Concept.INVESTMENT_GAINS: GAINS}), prices())
+    plain = to_fundamentals(history(SPLIT_COMPANY), prices())
+    assert fund.eps_without_nri == pytest.approx(1.0 - 0.158)
+    assert fund.pe_history[:-2] == plain.pe_history[:-2]
+    assert fund.pe_history[-2:] == pytest.approx([240.0 / 0.842, 255.0 / 0.842])
+    assert fund.eps_growth == pytest.approx(0.842 ** (1 / 5) - 1)  # FY2020 EPS 1.0 has no gains
+    # Net income 200 less the gains of 40 after tax, over revenue 1000.
+    assert fund.margin_history[-3:] == pytest.approx([0.2, (200 - 31.6) / 1000, (200 - 31.6) / 1000])
+    assert "eps_without_nri is diluted EPS less investment gains of 40 after a 21% tax. Other NRI stay" in fund.flags
+    assert (
+        "pe_history, eps_growth, and margin_history leave out investment gains after tax for FY2024-FY2025"
+    ) in fund.flags
+    assert not any("GAAP diluted EPS" in flag for flag in fund.flags)
+    assert "eps_without_nri is GAAP diluted EPS: it includes non-recurring items" in plain.flags
+
+
+def test_an_investment_loss_raises_eps_without_nri():
+    fund = to_fundamentals(history(SPLIT_COMPANY | {Concept.INVESTMENT_GAINS: {2025: -40e6}}), prices())
+    assert fund.eps_without_nri == pytest.approx(1.158)
+
+
+def test_a_year_without_a_share_count_keeps_its_gaap_eps():
+    """FY2016 has EPS and gains, but no diluted shares and no net income to derive them."""
+    company = SPLIT_COMPANY | {
+        Concept.INVESTMENT_GAINS: {2016: 40e6},
+        Concept.DILUTED_SHARES: years(2017, 2019, 100e6) | years(2020, 2025, 200e6),
+        Concept.NET_INCOME: years(2017, 2025, 200e6),
+    }
+    fund = to_fundamentals(history(company), prices())
+    assert fund.pe_history[0] == to_fundamentals(history(SPLIT_COMPANY), prices()).pe_history[0]
+    assert not any("leave out investment gains" in flag for flag in fund.flags)
+
+
+def test_the_latest_investment_gains_are_ttm_after_a_10q():
+    ttm = TTM | {Concept.INVESTMENT_GAINS: interim(30e6, 10e6)}
+    company = history(SPLIT_COMPANY | {Concept.INVESTMENT_GAINS: GAINS}).model_copy(update={"interim": ttm})
+    fund = to_fundamentals(company, prices())
+    assert fund.eps_without_nri == pytest.approx(1.15 - (40 + 30 - 10) * 0.79 / 190)
 
 
 def test_without_diluted_eps_there_is_no_gaap_eps_flag():

@@ -242,6 +242,31 @@ def test_a_mean_pe_stock_gets_the_fcf_expectation_at_the_default_rate():
     assert result.expectation.growth_after_sbc is not None
 
 
+@pytest.mark.parametrize(
+    ("margins", "note"),
+    [
+        ([0.20] * 9 + [0.30], "The latest net margin of 30.0% is above the 10-year median of 20.0%."),
+        ([0.20, 0.25, 0.30], "The latest net margin of 30.0% is above the 3-year median of 25.0%."),
+        ([0.30] * 9 + [0.20], None),
+        ([], None),
+    ],
+)
+def test_mean_pe_notes_a_latest_net_margin_above_the_median(margins, note):
+    """Mean P/E applies the mean multiple to the latest EPS. A margin above the median can be a peak."""
+    earnings = inputs(
+        business_type="consistent_earnings",
+        primary_method="Mean P/E without NRI",
+        discount_rate=None,
+        bear=None,
+        base=None,
+        bull=None,
+    )
+    pe = {"eps_without_nri": 15.0, "pe_history": [30.0, 35.0, 40.0], "margin_history": margins}
+    notes = analyze(Fundamentals.model_validate(MA_FUND | pe), earnings).notes
+    peak = [n for n in notes if "net margin" in n]
+    assert peak == ([] if note is None else [f"{note} The value assumes that this margin lasts."])
+
+
 def test_the_mean_capex_expectation_uses_ocf_less_the_mean_capex_of_5_years():
     """A CapEx build-out lowers the FCF. With the 5-year mean CapEx, the price needs less growth."""
     build_out = {"fcf": 1000.0, "ocf": 9000.0, "capex_history": [9000.0, 1000.0, 2000.0, 3000.0, 4000.0, 8000.0]}
