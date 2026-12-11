@@ -99,13 +99,15 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 ## 5. Moat and margin of safety
 
 - `wide`: lasting advantages (network effects, switching costs, scale, brand, IP), plus High profitability and High predictability in `quality.json`. ROIC (`quality.json` → `returns.roic`) must be above the discount rate.
-- The ranks are a minimum test, not proof. `wide` also needs evidence that the advantage lasts without rising spend to defend it. When the evidence is mixed, choose `narrow`.
+- The ranks are a minimum test, not proof. `wide` also needs evidence that the advantage lasts without rising spend to defend it.
+- Choose the moat that the evidence supports. Do not choose a lower moat to be safe. The bear scenario and the margin of safety already cover the risk.
 - `bank` and `financial`: the predictability rank uses OCF, which means little for these types. Use High profitability and a lasting advantage (scale, deposit base, brand) instead.
 - Give the moat evidence in `method_reason`.
 - `returns.incremental_roic` is the return on the capital that the company added in the last 5 years. A lasting moat also earns a high return on new capital. A value below the discount rate means that the new capital earns less than it costs.
 - `narrow`: some advantage, but weaker or less certain.
 - `none`: no clear advantage.
-- The margin of safety follows the moat: 15% for `wide`, 30% for the rest. Thus an overstated moat gives add zones that are too high.
+- The margin of safety is the gap from the base value down to the bear value, kept from 15% to 30% `[inferred]`. Inside that range, the add zones are at or below the bear value. Moat `none` and a cyclical company get 30%. `levels.json` → `value.mos_reason` gives the reason.
+- Thus a bear scenario that is too mild gives add zones that are too high. Follow the bear rule of §3.
 
 ## 6. Thesis text
 

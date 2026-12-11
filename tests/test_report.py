@@ -14,7 +14,7 @@ from lsea.cli import main
 from lsea.contract import AnalystInputs, BusinessType, Fundamentals, StockAnalysis
 from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
-from lsea.levels import MOS_WIDE, REVIEW_DRAWDOWN, LevelPlan, Mode, TriggerStatus, plan_levels
+from lsea.levels import MOS_MAX, MOS_MIN, REVIEW_DRAWDOWN, LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import QualityReport, Status, assess
 from lsea.report import Card, action, cap, load_run, money, render, ruler_marks, runs_root
 from lsea.valuation import Method
@@ -160,6 +160,20 @@ def test_the_report_shows_the_engine_iv_exit_and_add_levels(tmp_path):
     assert ma.levels.add_zones, "the synthetic swing lows give add zones below the MoS price"
     zone = ma.levels.add_zones[0].zone
     assert f"{zone.bottom:,.2f}–{zone.top:,.2f}" in page
+
+
+def test_the_add_tab_gives_the_reason_for_the_margin_and_an_old_levels_file_gives_the_moat(tmp_path):
+    run = make_run(tmp_path)
+    page = render(run, *load_run(run))
+    assert (
+        "(1 − 15.0%). The bear value 559.91 is 7.8% below the base value, so the margin of safety is the minimum"
+        in page
+    )
+    path = run / "MA" / "levels.json"
+    lv = LevelPlan.model_validate_json(path.read_text())
+    old = lv.model_copy(update={"value": lv.value.model_copy(update={"bear": None, "mos_reason": ""})})
+    path.write_text(old.model_dump_json())
+    assert "(1 − 15.0%). Moat wide.</p>" in render(run, *load_run(run))
 
 
 def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
@@ -658,7 +672,7 @@ def test_the_method_section_is_a_popover_of_the_header_button_and_uses_the_engin
     assert '<button id="method-btn" class="icon-btn" type="button" popovertarget="method" ' in page
     method = page[page.index('<div id="method" class="panel" popover') : page.index('<div id="safety"')]
     assert '<h2 id="method-h">Method and assumptions</h2>' in method and 'popovertargetaction="hide"' in method
-    assert f"{MOS_WIDE:.0%} below it for a wide moat (a strong, lasting edge)" in method
+    assert f"at or below the bear value, and {MOS_MIN:.0%} to {MOS_MAX:.0%} below the IV." in method
     assert f"The price is {REVIEW_DRAWDOWN:.0%} below your cost" in method
     assert "behind the S&amp;P 500 (SPY) over 12 months.</li>" in method and "since you bought" not in method
     assert [h for h in re.findall(r"<h3>([^<]+)</h3>", method) if h.startswith("Limits")] == [

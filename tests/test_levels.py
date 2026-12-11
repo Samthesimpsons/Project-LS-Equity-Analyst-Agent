@@ -16,10 +16,13 @@ from lsea.data import cache
 from lsea.data.edgar import Concept, Fact, FinancialHistory
 from lsea.data.prices import Bar
 from lsea.levels import (
+    NO_BEAR_MOS,
+    NO_MOAT_MOS,
     LevelPlan,
     Mode,
     Strength,
     TriggerStatus,
+    margin_of_safety,
     plan_levels,
     support_zones,
     trend_context,
@@ -71,7 +74,9 @@ def analysis(
     outside: bool = False,
     cyclical: bool = False,
     business: str | None = None,
+    bear_gap: float | None = 0.10,
 ):
+    """A StockAnalysis at price 95. bear_gap: the bear value is that share below the base, or None for no bear."""
     data = MA_INPUTS | {"ticker": "TEST", "moat": moat}
     if business == "bank":
         data |= {
@@ -107,7 +112,7 @@ def analysis(
         as_of=date(2026, 11, 27),
         price=95.0,
         inputs=AnalystInputs.model_validate(data),
-        bear=None,
+        bear=base * (1 - bear_gap) if base is not None and bear_gap is not None else None,
         base=base,
         bull=bull,
         price_to_value=None,
@@ -270,23 +275,25 @@ def test_a_close_below_all_smas_above_the_last_pivot_low_is_not_a_breakdown():
     assert trend.clear_downtrend is False
 
 
-def test_add_zones_at_the_margin_of_safety_boundary_for_a_wide_moat():
+@pytest.mark.parametrize("moat", ["wide", "narrow"])
+def test_add_zones_at_the_boundary_of_the_minimum_margin_of_safety(moat):
+    """The bear value is 10% below the base, so the margin is the minimum of 15%, for a wide or a narrow moat."""
     b = series(*TWO_ZONES)
-    result = plan(b, analysis=analysis(base=100.0))
-    assert result.value.mos_price == 85.0
+    result = plan(b, analysis=analysis(base=100.0, moat=moat))
+    assert result.value.mos_price == 85.0 and result.value.bear == 90.0
     assert [z.zone.top for z in result.add_zones] == [85.0, 70.0]
     assert all(z.tranche == pytest.approx(1 / 3) and not z.needs_demand_sign for z in result.add_zones)
     assert result.add_zones[0].from_close == pytest.approx(85.0 / 95.0 - 1)
-    assert [z.zone.top for z in plan(b, analysis=analysis(base=99.99)).add_zones] == [70.0]
+    assert [z.zone.top for z in plan(b, analysis=analysis(base=99.99, moat=moat)).add_zones] == [70.0]
 
 
-@pytest.mark.parametrize("moat", ["narrow", "none"])
-def test_add_zones_at_the_margin_of_safety_boundary_for_other_moats(moat):
+@pytest.mark.parametrize(("moat", "bear_gap"), [("none", 0.10), ("wide", 0.40), ("wide", None)])
+def test_add_zones_at_the_boundary_of_the_maximum_margin_of_safety(moat, bear_gap):
     b = series(*TWO_ZONES)
-    result = plan(b, analysis=analysis(base=100.0, moat=moat))
-    assert result.value.mos_price == 70.0
+    result = plan(b, analysis=analysis(base=100.0, moat=moat, bear_gap=bear_gap))
+    assert result.value.mos_price == pytest.approx(70.0)
     assert [z.zone.top for z in result.add_zones] == [70.0]
-    result = plan(b, analysis=analysis(base=99.99, moat=moat))
+    result = plan(b, analysis=analysis(base=99.99, moat=moat, bear_gap=bear_gap))
     assert result.add_zones == []
     assert result.no_add_reason == "price 95.00 and all 2 intact zones above the margin-of-safety price 69.99"
 
@@ -363,11 +370,50 @@ def test_a_cyclical_gets_investment_mode_with_a_30_percent_margin_of_safety_for_
     result = plan(series(*SUPPORT), analysis=analysis(base=100.0, bull=130.0, cyclical=True, moat="wide"))
     assert result.mode is Mode.INVESTMENT and result.trade is None and result.value_exit is not None
     assert result.value.margin_of_safety == 0.30 and result.value.mos_price == pytest.approx(70.0)
-    assert any("30% for any moat" in n for n in result.notes)
+    assert "30% for any moat" in result.value.mos_reason
     names = {t.name for t in result.thesis_exit}
     assert names == {"revenue_and_ocf_fall", "debt_to_ebitda", "moat_downgrade"}
     wide = plan(series(*SUPPORT), analysis=analysis(base=100.0, bull=130.0, moat="wide"))
     assert wide.value.margin_of_safety == 0.15
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "margin", "reason"),
+    [
+        (
+            {"bear_gap": 0.22},
+            0.22,
+            "the bear value 78.00 is 22.0% below the base value, so the margin-of-safety price is the bear value",
+        ),
+        (
+            {"bear_gap": 0.05},
+            0.15,
+            "the bear value 95.00 is 5.0% below the base value, so the margin of safety is the minimum of 15%",
+        ),
+        (
+            {"bear_gap": -0.05},
+            0.15,
+            "the bear value 105.00 is -5.0% below the base value, so the margin of safety is the minimum of 15%",
+        ),
+        (
+            {"bear_gap": 0.45},
+            0.30,
+            "the bear value 55.00 is 45.0% below the base value, so the margin of safety is the maximum of 30%",
+        ),
+        ({"bear_gap": 0.22, "moat": "none"}, 0.30, NO_MOAT_MOS),
+        ({"bear_gap": None}, 0.30, NO_BEAR_MOS),
+    ],
+)
+def test_the_margin_of_safety_is_the_gap_to_the_bear_value_from_15_to_30_percent(kwargs, margin, reason):
+    a = analysis(base=100.0, **kwargs)
+    assert margin_of_safety(a, 100.0) == (pytest.approx(margin), reason)
+    value = plan(series(*SUPPORT), analysis=a).value
+    assert (value.margin_of_safety, value.mos_reason) == (pytest.approx(margin), reason)
+    assert value.mos_price == pytest.approx(100.0 * (1 - margin))
+
+
+def test_a_base_value_at_or_below_0_gets_the_maximum_margin():
+    assert margin_of_safety(analysis(base=100.0), 0.0) == (0.30, NO_BEAR_MOS)
 
 
 def test_trade_mode_keeps_the_thesis_exit_triggers_and_a_stop_break_means_review():

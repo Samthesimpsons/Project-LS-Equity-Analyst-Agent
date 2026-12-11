@@ -70,5 +70,6 @@ def test_ma_value_levels_from_the_fixture_inputs(capsys, tmp_path):
     result = LevelPlan.model_validate_json(run(capsys, "levels", "MA", "--analysis", str(analysis)))
     show(result)
     assert result.mode is Mode.INVESTMENT and result.value.moat == "wide"
-    assert result.value.mos_price == pytest.approx(result.value.base * 0.85)
+    assert 0.15 <= result.value.margin_of_safety <= 0.30
+    assert result.value.mos_price == pytest.approx(result.value.base * (1 - result.value.margin_of_safety))
     assert bool(result.add_zones) != bool(result.no_add_reason)

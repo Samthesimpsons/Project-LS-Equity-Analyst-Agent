@@ -27,8 +27,8 @@ from lsea.levels import (
     HEURISTIC,
     MAX_ADD_ZONES,
     MAX_RISK_ATR,
-    MOS_OTHER,
-    MOS_WIDE,
+    MOS_MAX,
+    MOS_MIN,
     REVIEW_DRAWDOWN,
     REVIEW_RELATIVE,
     TARGET_R,
@@ -730,9 +730,11 @@ def _add(lv: LevelPlan) -> str:
     out = ["<h3>Where to add</h3>"]
     if lv.value:
         v = lv.value
+        # a file from before the range-based margin has no reason: its margin followed the moat
+        reason = v.mos_reason or f"moat {v.moat.value}{', cyclical' if CYCLICAL_MOS in lv.notes else ''}"
         out.append(
-            f"<p>Margin-of-safety price {money(v.mos_price)}: IV {money(v.base)} × (1 − {pct(v.margin_of_safety)}), "
-            f"moat {e(v.moat.value)}{', cyclical' if CYCLICAL_MOS in lv.notes else ''}.</p>"
+            f"<p>Margin-of-safety price {money(v.mos_price)}: IV {money(v.base)} × (1 − {pct(v.margin_of_safety)}). "
+            f"{e(cap(reason))}.</p>"
         )
     if lv.add_zones:
         rows = [
@@ -860,9 +862,10 @@ METHOD: Panel = [
         "When to add (ADD)",
         [
             (
-                f"Only well below the IV: {MOS_WIDE:.0%} below it for a wide moat (a strong, lasting edge), "
-                f"{MOS_OTHER:.0%} for other companies. This buffer is the margin of safety."
+                f"Only well below the IV: at or below the bear value, and {MOS_MIN:.0%} to {MOS_MAX:.0%} below the IV. "
+                "This buffer is the margin of safety."
             ),
+            f"Companies with no moat (no lasting edge) and cyclical companies always get {MOS_MAX:.0%}.",
             "Only in a support zone: a price range where buyers stopped a fall before.",
             f"In up to {MAX_ADD_ZONES} equal parts, one for each zone.",
         ],
@@ -891,7 +894,7 @@ METHOD: Panel = [
         [
             (
                 "Cyclical companies: their profits rise and fall with the economy. The value uses the typical profit "
-                f"margin of 10 years, or the book value. The margin of safety is {MOS_OTHER:.0%}."
+                f"margin of 10 years, or the book value. The margin of safety is {MOS_MAX:.0%}."
             ),
             (
                 "Companies that the method cannot value (STOP-MANAGED): no IV. A stop price limits the loss, "

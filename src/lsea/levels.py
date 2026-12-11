@@ -38,9 +38,11 @@ YEAR_DAYS = 252
 HALF_YEAR_DAYS = 126
 SMA_DAYS = (50, 150, 200)
 
-MOS_WIDE = 0.15
-MOS_OTHER = 0.30
+MOS_MIN = 0.15  # the lowest margin: the old margin of a wide moat
+MOS_MAX = 0.30  # the highest margin: the old margin of the other moats
 CYCLICAL_MOS = "cyclical: the margin of safety is 30% for any moat, because the cycle can cut the earnings"
+NO_MOAT_MOS = "no moat: the margin of safety is 30%"
+NO_BEAR_MOS = "no bear value: the margin of safety is 30%"
 TRANCHE = 1 / 3
 MAX_ADD_ZONES = 3
 FALL_YEARS = 2
@@ -136,13 +138,18 @@ class Trend(Strict):
 
 
 class ValueLevels(Strict):
-    """The values from the StockAnalysis. mos_price = base x (1 - margin_of_safety)."""
+    """The values from the StockAnalysis. mos_price = base x (1 - margin_of_safety). mos_reason: why that margin.
+
+    bear and mos_reason are None and "" in a file from before the range-based margin.
+    """
 
     base: float
     bull: float | None
     moat: Moat
     margin_of_safety: float
     mos_price: float
+    bear: float | None = None
+    mos_reason: str = ""
 
 
 class AddZone(Strict):
@@ -410,7 +417,7 @@ def plan_levels(
     """The levels of one stock or ETF at as_of. The Mode follows from analysis and its business type.
 
     It uses only the bars on or before as_of. The levels are long-only and give no short signal.
-    A cyclical company gets MOS_OTHER for any moat. history: company facts known at as_of.
+    The margin of safety comes from margin_of_safety(). history: company facts known at as_of.
     cost: the cost basis per share (Position.average_price). It adds the review triggers.
     """
     if analysis is not None and analysis.ticker != ticker:
@@ -438,16 +445,15 @@ def plan_levels(
         if analysis.base is None:
             raise ValueError(f"the analysis of {ticker} has no base value")
         mode = Mode.INVESTMENT
-        cyclical = analysis.inputs.business_type is BusinessType.CYCLICAL
-        mos = MOS_WIDE if analysis.inputs.moat is Moat.WIDE and not cyclical else MOS_OTHER
-        if cyclical:
-            notes.append(CYCLICAL_MOS)
+        mos, mos_reason = margin_of_safety(analysis, analysis.base)
         value = ValueLevels(
             base=analysis.base,
             bull=analysis.bull,
             moat=analysis.inputs.moat,
             margin_of_safety=mos,
             mos_price=analysis.base * (1 - mos),
+            bear=analysis.bear,
+            mos_reason=mos_reason,
         )
         add_zones, reason = _add_zones(close, zones, value, trend.clear_downtrend)
         value_exit = _value_exit(close, analysis.bull)
@@ -471,6 +477,27 @@ def plan_levels(
         trade=trade,
         notes=notes,
     )
+
+
+def margin_of_safety(analysis: StockAnalysis, base: float) -> tuple[float, str]:
+    """The gap from the base value down to the bear value, kept from MOS_MIN to MOS_MAX, and the reason.
+
+    Inside that range, the margin-of-safety price is the bear value. MOS_MAX for a cyclical company,
+    for moat none, and for a missing bear value or a base value at or below 0.
+    """
+    if analysis.inputs.business_type is BusinessType.CYCLICAL:
+        return MOS_MAX, CYCLICAL_MOS
+    if analysis.inputs.moat is Moat.NONE:
+        return MOS_MAX, NO_MOAT_MOS
+    if analysis.bear is None or base <= 0:
+        return MOS_MAX, NO_BEAR_MOS
+    gap = 1 - analysis.bear / base
+    mos = min(max(gap, MOS_MIN), MOS_MAX)
+    where = f"the bear value {analysis.bear:.2f} is {gap:.1%} below the base value"
+    if mos == gap:
+        return mos, f"{where}, so the margin-of-safety price is the bear value"
+    limit = "minimum" if mos == MOS_MIN else "maximum"
+    return mos, f"{where}, so the margin of safety is the {limit} of {mos:.0%}"
 
 
 def _add_zones(

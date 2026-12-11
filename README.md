@@ -127,7 +127,7 @@ flowchart TD
 
 - The IV is the base value.
 - An add zone is an intact support zone below base value × (1 − margin of safety). The report shows up to 3 add zones.
-- The margin of safety is 15% for a wide moat. It is 30% for other moats and for each cyclical company.
+- The margin of safety is the gap from the base value down to the bear value, kept from 15% to 30%. It is 30% for a company with no moat and for each cyclical company.
 - Thesis-exit triggers:
   - Revenue and operating cash flow fall 2 years in a row. Banks and other financial companies use net income in place of cash flow.
   - Debt/EBITDA is above 3. The debt includes finance leases.

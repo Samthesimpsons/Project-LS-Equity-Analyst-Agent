@@ -23,7 +23,8 @@ The prompt gives you a stock folder (`runs/data/<date>/<TICKER>/`), the ticker, 
 ## Rules
 
 - Write only `inputs.json`, `analysis.json`, and `peers.json` in the given folder. Never change the engine files. Never read other folders in `runs/`, and never read `.env`.
-- Be conservative. When the evidence is weak, choose the lower growth rate, the higher discount rate, and the narrower moat.
+- Follow the evidence for each input. Do not move each input to the safe side: the bear scenario and the margin of safety already cover the risk.
+- When the evidence for an input is weak, say so in `method_reason`, and put the risk in the bear scenario.
 - If no method fits, use `outside_method` and say why. That is a valid result.
 
 ## Reply
