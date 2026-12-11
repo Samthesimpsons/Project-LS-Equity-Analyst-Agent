@@ -44,10 +44,12 @@ uv run lsea report --help     # the options of one step
 ```
 /portfolio-review [TICKERS OR COMPANY NAMES] [--rate PERCENT] [--only TICKER,TICKER]
 /stock-deep-dive TICKER [--cost PRICE] [--rate PERCENT]
+/workflow-review [RUN DATE] [--previous RUN DATE]
 ```
 
 - `/portfolio-review` analyzes your US stock holdings and the stocks that you name, for example `/portfolio-review INTU, Coca-Cola`. Without names, it asks you.
 - `/stock-deep-dive` analyzes one stock. It shows the result in the chat and writes no report.
+- `/workflow-review` is a manager review of a finished run. It checks the analyst and red-team work against the rules and the last run. It writes `worklog/reviews/<date>.md` and keeps the change backlog in `worklog/reviews/backlog.md`.
 - `--only` limits the review to the holdings that you list.
 - `--rate` sets the discount rate. Without it, the analyst uses 8%: 7% for a strong, steady company, and 9–10% for a weak or cyclical one.
 
