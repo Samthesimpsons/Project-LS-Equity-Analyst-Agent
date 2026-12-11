@@ -21,7 +21,8 @@ from lsea.contract import (
 from lsea.data.cache import DataError
 from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
-from lsea.pipeline import SITE, level_plan, quality_report, write_report, write_site
+from lsea.peers import MAX_PEERS
+from lsea.pipeline import SITE, level_plan, peer_table, quality_report, write_report, write_site
 from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
 from lsea.report import report_path, summary_text
 from lsea.valuation import ValuationInputError
@@ -51,6 +52,10 @@ def main(argv: list[str] | None = None) -> int:
     lv.add_argument("--cost", type=float, help="Cost basis per share. Adds the review triggers.")
     lv.add_argument("--analysis", type=Path, help="StockAnalysis JSON (lsea analyze). Adds the value levels.")
     lv.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
+    pe = sub.add_parser("peers", help="Compare a stock with its peers: EV/EBITDA, P/E, growth, margin, ROIC (JSON).")
+    pe.add_argument("ticker")
+    pe.add_argument("peers", nargs="+", help=f"1 to {MAX_PEERS} peer tickers, for example ORCL CRM.")
+    pe.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
     v = sub.add_parser("validate", help="Validate an agent file: analyst inputs or a bear case.")
     v.add_argument("kind", choices=["inputs", "bear"])
     v.add_argument("path", type=Path)
@@ -83,6 +88,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "levels":
             analysis = StockAnalysis.model_validate_json(args.analysis.read_text()) if args.analysis else None
             print(level_plan(args.ticker, analysis, args.cost, refresh=args.refresh).model_dump_json(indent=2))
+        elif args.command == "peers":
+            ticker, peers = args.ticker.upper(), [p.upper() for p in args.peers]
+            if len(peers) > MAX_PEERS or len(set(peers)) < len(peers) or ticker in peers:
+                raise ValueError(f"give 1 to {MAX_PEERS} different peers, and not the stock itself")
+            print(peer_table(ticker, peers, refresh=args.refresh).model_dump_json(indent=2))
         elif args.command == "validate":
             model = AnalystInputs if args.kind == "inputs" else BearCase
             agent_file = model.model_validate_json(args.path.read_text(), context={AGENT_FILE: True})

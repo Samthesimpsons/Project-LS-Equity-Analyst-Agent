@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-ENGINE_FILES = ("fundamentals.json", "quality.json", "analysis.json", "levels.json")
+ENGINE_FILES = ("fundamentals.json", "quality.json", "analysis.json", "levels.json", "peers.json")
 INPUTS_FILE = "inputs.json"
 BEAR_FILE = "bear.json"
 

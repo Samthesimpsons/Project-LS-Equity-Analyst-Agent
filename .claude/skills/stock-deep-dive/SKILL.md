@@ -29,7 +29,7 @@ The portfolio is long-only. The `lsea` engine computes every number. The agents 
    - add: the margin-of-safety price and each add zone with its tranche, or the reason for no add;
    - stop-managed instead (`outside_method`): the stop and the target;
    - review triggers that fire; trend (52-week high distance, clear downtrend);
-   - analyst method and moat; bear verdict and its top point;
+   - analyst method and moat; EV/EBITDA and P/E against the peer median (`peers.json`); bear verdict and its top point;
    - data flags that limit the result.
 
    Copy each number from the JSON files in `F`. Do not calculate new numbers.

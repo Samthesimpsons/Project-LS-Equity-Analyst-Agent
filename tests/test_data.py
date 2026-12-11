@@ -359,6 +359,8 @@ SPLIT_COMPANY = {
     Concept.TOTAL_DEBT: {2025: 400e6},
     Concept.CASH: {2025: 100e6},
     Concept.SBC: {2025: 50e6},
+    Concept.OPERATING_INCOME: {2025: 300e6},
+    Concept.D_AND_A: {2025: 70e6},
 }
 
 
@@ -432,6 +434,7 @@ def test_book_value_and_pb_history_leave_out_preferred_stock():
     closes = [10.0 * (fy - 2000) for fy in range(2016, 2025)] + [255.0]
     assert fund.book_per_share == 2.0
     assert "book value leaves out preferred stock of 100" in fund.flags
+    assert fund.preferred_stock == 100
     assert fund.pb_history == pytest.approx([c / 2.0 for c in closes])
 
 
@@ -581,6 +584,8 @@ TTM = {
     Concept.OCF: interim(800e6, 700e6),
     Concept.CAPEX: interim(-250e6, -200e6),
     Concept.SBC: interim(45e6, 40e6),
+    Concept.OPERATING_INCOME: interim(270e6, 225e6),
+    Concept.D_AND_A: interim(60e6, 50e6),
     Concept.DILUTED_SHARES: interim(190e6),
     Concept.TOTAL_DEBT: interim(450e6),
     Concept.CASH: interim(120e6),
@@ -594,6 +599,7 @@ def test_a_10q_after_the_year_gives_ttm_flows_and_its_balance_sheet():
     # FY2025 + year to date - prior span: revenue 1000 + 900 - 750, CapEx 300 + 250 - 200, EPS 1.0 + 0.9 - 0.75.
     assert (fund.shares, fund.debt, fund.cash) == (190, 450, 120)
     assert (fund.ocf, fund.fcf, fund.net_income, fund.sbc) == (1100, 1100 - 350, 230, 50 + 45 - 40)
+    assert (fund.revenue, fund.operating_income, fund.d_and_a, fund.preferred_stock) == (1150, 345, 80, None)
     assert fund.eps_without_nri == pytest.approx(1.15)
     assert (fund.sales_per_share, fund.book_per_share) == pytest.approx((1150 / 190, 600 / 190))
     assert fund.flags[0].startswith("TTM values to 2026-09-30: FY2025, plus the year to date of the 10-Q")

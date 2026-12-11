@@ -38,6 +38,11 @@ Short names in the code text:
 - Sources: the report (`ATR_DAYS` :177, `MINOR_PIVOT` and `MAJOR_PIVOT` :178-179, `LOOKBACK` :181, `MERGE_ATR` and `PAD_ATR` :182-183, `MIN_TOUCHES` and `SIGNIFICANT_TOUCHES` :184, `BREAK_ATR` :189, `STOP_ATR`, `STOP_PRICE`, and `MAX_RISK_ATR` :193). Khoo in the report: `TARGET_R` :42 and `SMA_DAYS` :18.
 - `[inferred]`: `DECAY_DAYS`, `BREAK_CLOSES`, `MAX_WIDTH_ATR`, `VOLATILITY_STOP_ATR`, `YEAR_DAYS`, `HALF_YEAR_DAYS`, `MOS_WIDE`, `MOS_OTHER`, `TRANCHE`, `MAX_ADD_ZONES`, `FALL_YEARS`, `REVIEW_DRAWDOWN`, `REVIEW_RELATIVE`, `INCOME_FALL_RULE`, Wilder smoothing, and `_downtrend`.
 
+## `lsea.peers`
+
+- Sources: `worklog/stock-analysis-notes.md` (EV :89-96, the peer count `MAX_PEERS` :70, `MIN_R2` :72, `FAST_GROWTH` :137-138).
+- `[inferred]`: `MIN_POINTS`, the peer medians, and trailing values in place of the forward values of the notes.
+
 ## `lsea.provenance`
 
 - `[inferred]`: `SMALL_COUNT`.

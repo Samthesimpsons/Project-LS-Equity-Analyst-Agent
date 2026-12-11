@@ -4,9 +4,12 @@ import re
 from pathlib import Path
 
 from lsea.contract import StockAnalysis
+from lsea.data.cache import DataError
 from lsea.data.edgar import FinancialHistory, NewFiler, load_history, load_industry
+from lsea.data.fundamentals import load_fundamentals
 from lsea.data.prices import load_prices
 from lsea.levels import LevelPlan, plan_levels
+from lsea.peers import PeerRow, PeerTable, compare, peer_row
 from lsea.quality import QualityReport, assess, assess_new_filer
 from lsea.report import (
     DATA,
@@ -30,6 +33,17 @@ def quality_report(ticker: str, refresh: bool = False) -> QualityReport:
         return assess_new_filer(history, industry)
     splits = load_prices(history.ticker, refresh=refresh).splits
     return assess(history, industry, splits)
+
+
+def peer_table(ticker: str, peers: list[str], refresh: bool = False) -> PeerTable:
+    """The peer table of a stock. A peer that the engine cannot load gets a row with the error. The stock must load."""
+    rows = [peer_row(load_fundamentals(ticker, refresh), quality_report(ticker, refresh))]
+    for peer in peers:
+        try:
+            rows.append(peer_row(load_fundamentals(peer, refresh), quality_report(peer, refresh)))
+        except DataError as e:
+            rows.append(PeerRow(ticker=peer, error=str(e)))
+    return compare(rows)
 
 
 def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, refresh: bool = False) -> LevelPlan:

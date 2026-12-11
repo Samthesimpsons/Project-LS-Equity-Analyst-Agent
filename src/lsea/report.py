@@ -38,6 +38,7 @@ from lsea.levels import (
     Mode,
     TriggerStatus,
 )
+from lsea.peers import METRICS, PeerRow, PeerTable
 from lsea.provenance import Finding, check
 from lsea.quality import DEBT_TO_EBITDA_MAX, QualityReport, RankName, Status
 from lsea.valuation import MEAN_YEARS, Method
@@ -53,6 +54,7 @@ FILES = {
     "levels": LevelPlan,
     "bear": BearCase,
 }
+OPTIONAL_FILES = {"peers": PeerTable}  # a run from before the peer table has none
 
 
 @dataclass
@@ -72,6 +74,7 @@ class Card:
     analysis: StockAnalysis | None = None
     levels: LevelPlan | None = None
     bear: BearCase | None = None
+    peers: PeerTable | None = None
     findings: list[Finding] = field(default_factory=list)
     problem: str = ""
     previous: "Card | None" = None
@@ -130,10 +133,11 @@ def _load(folder: Path, ticker: str, role: str, cost: float | None) -> Card:
         card.problem = "Not analyzed: no stock folder in this run."
         return card
     missing = []
-    for name, model in FILES.items():
+    for name, model in (FILES | OPTIONAL_FILES).items():
         path = folder / f"{name}.json"
         if not path.exists():
-            missing.append(path.name)
+            if name in FILES:
+                missing.append(path.name)
             continue
         try:
             setattr(card, name, model.model_validate_json(path.read_text()))
@@ -273,7 +277,15 @@ def table(head: list[str], rows: list[list[str]], cls: str = "") -> str:
 ACTION_ORDER = ["EXIT", "ADD", "STOP-MANAGED", "HOLD", "WAIT", "NOT ANALYZED"]
 ICONS = {"EXIT": "▼", "ADD": "▲", "STOP-MANAGED": "◆", "HOLD": "●", "WAIT": "○", "NOT ANALYZED": "✕"}
 ROLE_NAMES = {"holding": "Holding", "added": "Watchlist", "stock": "Stock"}
-TABS = {"value": "Value", "exit": "Exit", "add": "Add", "thesis": "Thesis", "red": "Red team", "data": "Data"}
+TABS = {
+    "value": "Value",
+    "peers": "Peers",
+    "exit": "Exit",
+    "add": "Add",
+    "thesis": "Thesis",
+    "red": "Red team",
+    "data": "Data",
+}
 
 
 def slug(label: str) -> str:
@@ -550,6 +562,8 @@ def _card(c: Card, label: str, reason: str) -> str:
     panes = []
     if a and inp:
         panes.append(("value", _value(a, inp, c.quality)))
+    if c.peers:
+        panes.append(("peers", _peers(c.peers)))
     if lv:
         panes += [("exit", _exit(lv, inp)), ("add", _add(lv))]
     if inp:
@@ -653,6 +667,32 @@ def _expectation_rows(a: StockAnalysis, q: QualityReport | None) -> list[list[st
             [f"{label} growth a year, history", f'{pct(past.value)} <span class="muted">({e(past.note)})</span>']
         )
     return rows
+
+
+def _peers(t: PeerTable) -> str:
+    def row(r: PeerRow, head: str) -> list[str]:
+        return [
+            head,
+            money(r.ev_to_ebitda),
+            money(r.pe),
+            pct(r.eps_growth),
+            pct(r.revenue_growth),
+            pct(r.operating_margin),
+            pct(r.roic),
+            pct(r.fcf_yield),
+        ]
+
+    rows = [row(t.rows[0], f"<b>{e(t.ticker)}</b>")]
+    rows += [row(r, f'{e(r.ticker)} <span class="muted">{e(r.name)}</span>') for r in t.rows[1:] if not r.error]
+    median = [t.medians.get(m) for m in METRICS]
+    rows.append(["<b>Peer median</b>", money(median[0]), money(median[1]), *(pct(v) for v in median[2:])])
+    head = ["Company", "EV/EBITDA", "P/E", "EPS growth, 5 years", "Revenue growth", "Op. margin", "ROIC", "FCF yield"]
+    premiums = (
+        f"<p>Against the peer median: EV/EBITDA {pct(t.premiums.get('ev_to_ebitda'), sign=True)}, "
+        f"P/E {pct(t.premiums.get('pe'), sign=True)}.</p>"
+    )
+    notes = bullets([s for n in t.notes for s in sentences(n)], "small")
+    return f"<h3>Peers</h3>{table(head, rows)}{premiums}<h4>Notes</h4>{notes}"
 
 
 def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:
@@ -877,6 +917,16 @@ METHOD: Panel = [
                 "It tests if new CapEx earns a return."
             ),
             "Banks and financial companies get no ROIC, because debt is part of their business.",
+        ],
+    ),
+    (
+        "Peers",
+        [
+            "The AI analyst picks 4 to 8 US peers. The code compares EV/EBITDA, P/E, growth, margin, ROIC, and FCF yield.",
+            "The method follows the notes of Defiant Gatekeeper: EV/EBITDA, and a line of P/E against growth.",
+            "The line counts only at an R² of 0.8 or more. Below that, growth does not explain the P/E.",
+            "All values are trailing. Free data has no forecasts.",
+            "EBITDA uses GAAP operating income, so a write-down or a gain on a sale changes it.",
         ],
     ),
     (

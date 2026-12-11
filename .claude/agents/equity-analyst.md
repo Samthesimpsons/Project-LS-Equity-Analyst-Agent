@@ -13,6 +13,7 @@ The prompt gives you a stock folder (`runs/data/<date>/<TICKER>/`), the ticker, 
 1. Read `.claude/skills/stock-deep-dive/references/rules.md`. Follow it in every step.
 2. Read `fundamentals.json` and `quality.json`. Note each data flag, gate, rank, return on capital, earnings-quality flag, and the business-type suggestion with its reasons.
 3. Research the business. Find the latest annual report, the latest quarterly results and outlook, the 8-Ks filed after the latest 10-Q (for example, stock or debt issues), the competitive position, and the main risks. Learn how the company makes money: its segments, its customers, the share of recurring revenue, how much capital it needs, and the operating metrics that drive revenue and profit. Prefer primary sources: the company investor relations site and SEC filings. For each fact that you use, keep the URL and today's date.
+   Then choose 4 to 8 peers, run `uv run lsea peers <TICKER> <PEER> ... > <folder>/peers.json`, and read it (rules §2, Peers).
 4. Decide the business type and the method (rules §2), the three growth scenarios and the discount rate (rules §3–4), and the moat (rules §5). Decide them before you run `lsea analyze` (rules §3, no tuning). If the prompt gives a discount rate, use it for a discounted method, and write "discount rate set by the user" in `method_reason`.
 5. Write `<folder>/inputs.json` as an `AnalystInputs` object. Fields: `ticker`, `as_of` (today), `business_type`, `primary_method`, `method_reason` (a list of bullets, rules §8), `discount_rate` (null for a non-discounted method), `bear`, `base`, `bull` (each `{"stage1", "stage2", "stage3"}`, or null for a non-discounted method), `moat`, `variant_view` (a list of bullets), `catalysts` (`[{"event", "expected"}]`), `kill_criteria`, `share_issues` (rules §6; `[]` when you find none), `sources` (`[{"claim", "url", "accessed"}]`). See `tests/fixtures/ma_inputs.json` for the format.
 6. Run `uv run lsea validate inputs <folder>/inputs.json`. It also checks the writing style (rules §8). Fix the file until the command prints OK.
@@ -21,7 +22,7 @@ The prompt gives you a stock folder (`runs/data/<date>/<TICKER>/`), the ticker, 
 
 ## Rules
 
-- Write only `inputs.json` and `analysis.json` in the given folder. Never change the engine files. Never read other folders in `runs/`, and never read `.env`.
+- Write only `inputs.json`, `analysis.json`, and `peers.json` in the given folder. Never change the engine files. Never read other folders in `runs/`, and never read `.env`.
 - Be conservative. When the evidence is weak, choose the lower growth rate, the higher discount rate, and the narrower moat.
 - If no method fits, use `outside_method` and say why. That is a valid result.
 

@@ -61,7 +61,7 @@ flowchart LR
     subgraph stock [Per stock, in parallel]
         direction TB
         data["fundamentals · quality<br/>SEC EDGAR · Yahoo Finance"] --> analyst["equity-analyst<br/>method · growth · moat · thesis"]
-        analyst --> levels["analyze · levels<br/>IV range · add zones · exits"]
+        analyst --> levels["peers · analyze · levels<br/>IV range · add zones · exits"]
         levels --> bear["bear-analyst<br/>red-team verdict"]
         bear --> prov["provenance<br/>each number has a source"]
     end
@@ -92,10 +92,10 @@ runs/                              one set of files per review date
 ├── report/<date>.html             the report: one offline HTML file
 ├── site/                          one page per review with a date menu, and index.html (lsea site)
 └── data/<date>/                   holdings.json (IBKR snapshot) and one folder per stock
-    └── <TICKER>/                  engine: fundamentals, quality, analysis, levels. Agents: inputs, bear
+    └── <TICKER>/                  engine: fundamentals, quality, peers, analysis, levels. Agents: inputs, bear
 ```
 
-- The report has one tile per stock with a value ruler. A click on a tile opens the tabs Value, Exit, Add, Thesis, Red team, and Data.
+- The report has one tile per stock with a value ruler. A click on a tile opens the tabs Value, Peers, Exit, Add, Thesis, Red team, and Data.
 - The stop check and the moat-downgrade exit compare with the last review. Keep the newest data folder and its report.
 - When the data of a stock fails, its folder has `refused.txt` with the reason.
 - `uv run poe publish` writes `runs/site/` and uploads only that folder to the private Vercel project `lsea-reports`. Only a login with your Vercel account opens it.

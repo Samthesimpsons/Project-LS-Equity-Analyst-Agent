@@ -12,6 +12,7 @@ from lsea.data.edgar import NewFiler, parse_companyfacts
 from lsea.data.fundamentals import new_listing_fundamentals
 from lsea.data.prices import Bar, PriceHistory
 from lsea.levels import plan_levels
+from lsea.peers import PeerRow, compare, peer_row
 from lsea.quality import assess, assess_new_filer
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
@@ -27,7 +28,7 @@ class Mock:
     """One mock stock. points: the turning points of the price path. The last point is the close.
 
     cost: set for a holding, None for an added stock. inputs, fund: changes to the Mastercard files.
-    refused: the error of `lsea fundamentals`. The stock is then not analyzed.
+    refused: the error of `lsea fundamentals`. The stock is then not analyzed. peers: write peers.json with PEERS.
     listed: a new listing without 10-K or 10-Q facts. Its files come from the new-listing code, not from Mastercard.
     """
 
@@ -40,6 +41,7 @@ class Mock:
     verdict: str = "thesis_at_risk"
     refused: str = ""
     listed: bool = False
+    peers: bool = False
 
 
 OUTSIDE = {
@@ -59,6 +61,28 @@ CYCLE = {
     "pe_history": [18, 30, 22, 35, -1, 25, 20, 28, 24, 26],
     "sales_per_share": 60.0,
 }
+PEER_COLUMNS = (
+    "ticker",
+    "name",
+    "ev_to_ebitda",
+    "pe",
+    "eps_growth",
+    "revenue_growth",
+    "operating_margin",
+    "roic",
+    "fcf_yield",
+)
+PEERS = [
+    PeerRow.model_validate(dict(zip(PEER_COLUMNS, row, strict=True)))
+    for row in [
+        ("VISA", "Mock Visa Peer", 24.1, 29.5, 0.13, 0.11, 0.67, 0.31, 0.033),
+        ("AMEX", "Mock Card Peer", 14.2, 19.8, 0.09, 0.08, 0.21, 0.19, 0.061),
+        ("PYPL", "Mock Wallet Peer", 9.6, 14.1, 0.05, 0.07, 0.17, 0.22, 0.072),
+        ("FISV", "Mock Processor Peer", 11.3, 16.9, 0.07, 0.06, 0.29, 0.12, 0.058),
+    ]
+] + [PeerRow(ticker="ADYN", error="ADYN: FY2025 forms ['20-F']. Version 1 analyzes only 10-K filers.")]
+HOLD_SIZE = {"revenue": 32000.0, "operating_income": 19000.0, "d_and_a": 1000.0}
+HOLD_EPS = {"pe": 31.2, "eps_growth": 0.15}  # the fixture has no EPS: the peer row gets made-up values
 
 CURRENT = [
     Mock(
@@ -66,6 +90,8 @@ CURRENT = [
         "Mock Hold Corp",
         cost=500.0,
         inputs={"variant_view": "Payment volume grows 23.4% a year, a number with no source."},
+        fund=HOLD_SIZE,
+        peers=True,
     ),
     Mock("VEXT", "Mock Value Exit Inc.", [p * 1.3 for p in BASE], cost=420.0),
     Mock("BRKN", "Mock Broken Thesis Co.", cost=560.0, verdict="thesis_broken"),
@@ -191,6 +217,9 @@ def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
         (folder / "analysis.json").write_text(analysis.model_dump_json())
         (folder / "levels.json").write_text(levels.model_dump_json())
         (folder / "bear.json").write_text(json.dumps(bear))
+        if m.peers:
+            stock = peer_row(f, q).model_copy(update=HOLD_EPS)
+            (folder / "peers.json").write_text(compare([stock, *PEERS]).model_dump_json())
     snap = {
         "as_of": f"{day.isoformat()}T09:00:00+08:00",
         "base_currency": "USD",

@@ -230,7 +230,8 @@ class Fundamentals(Strict):
     shares, debt, cash: None when no filing gives them (a new listing without a 10-Q).
     eps_growth: the yearly growth of diluted EPS over the last 5 fiscal years. It is history, not a forecast.
     margin_history: net income / revenue for each of the last 10 fiscal years. flags: data-quality notes.
-    sbc: the stock-based compensation of the same period as fcf. None in a file from before the field.
+    sbc: the stock-based compensation of the same period as fcf. revenue, operating_income, d_and_a: the same period.
+    preferred_stock: the latest carrying value. These are None in a file from before the field.
     """
 
     ticker: str
@@ -244,6 +245,10 @@ class Fundamentals(Strict):
     ocf: float | None = None
     net_income: float | None = None
     sbc: float | None = None
+    revenue: float | None = None
+    operating_income: float | None = None
+    d_and_a: float | None = None
+    preferred_stock: float | None = None
     capex_history: list[float] = []
     eps_without_nri: float | None = None
     eps_growth: float | None = None

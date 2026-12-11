@@ -336,7 +336,7 @@ def test_without_javascript_each_card_and_pane_shows_and_the_controls_hide(brows
         expect(card).to_be_visible()
         expect(card.locator(".tabs")).to_be_hidden()
         expect(card.locator(".nav")).to_be_hidden()
-    expect(page.locator("#HOLD .pane")).to_have_count(6)
+    expect(page.locator("#HOLD .pane")).to_have_count(7)  # value, peers, exit, add, thesis, red team, data
     for pane in page.locator("#HOLD .pane").all():
         expect(pane).to_be_visible()
     page.context.close()
