@@ -49,7 +49,7 @@ uv run lsea report --help     # the options of one step
 
 - `/portfolio-review` analyzes your US stock holdings and the stocks that you name, for example `/portfolio-review INTU, Coca-Cola`. Without names, it asks you.
 - `/stock-deep-dive` analyzes one stock. It shows the result in the chat and writes no report.
-- `/workflow-review` is a manager review of a finished run. It checks the analyst and red-team work against the rules and the last run. It writes `worklog/reviews/<date>.md` and keeps the change backlog in `worklog/reviews/backlog.md`.
+- `/workflow-review` is a manager review of a finished run. It checks the analyst and red-team work against the rules and the last run. It writes `runs/reviews/<date>.md` and keeps the change backlog in `runs/reviews/backlog.md`.
 - `--only` limits the review to the holdings that you list.
 - `--rate` sets the discount rate. Without it, the analyst uses 8%: 7% for a strong, steady company, and 9–10% for a weak or cyclical one.
 
@@ -93,6 +93,7 @@ flowchart LR
 runs/                              one set of files per review date
 ├── report/<date>.html             the report: one offline HTML file
 ├── site/                          one page per review with a date menu, and index.html (lsea site)
+├── reviews/                       /workflow-review: one review per run date, and backlog.md
 └── data/<date>/                   holdings.json (IBKR snapshot), regime.json (Fed quadrant), one folder per stock
     └── <TICKER>/                  engine: fundamentals, quality, peers, analysis, levels. Agents: inputs, bear
 ```
