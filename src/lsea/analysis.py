@@ -4,8 +4,10 @@ from collections.abc import Sequence
 
 from lsea.contract import (
     DISCOUNTED_METHODS,
+    INCOME_TYPES,
     AnalystInputs,
     BusinessType,
+    Expectation,
     Fundamentals,
     MethodValue,
     StockAnalysis,
@@ -34,6 +36,9 @@ MODELS = {Method.DCF_20: dcf20, Method.DFCF_20: dfcf20, Method.DNI_20: dni20}
 MULTIPLE_NAMES = {"pe_history": "P/E", "ps_history": "P/S", "pb_history": "P/B"}
 MULTIPLE_EXPANSION = 1.3
 PEG_GROWTH_CAP = 0.25
+EXPECTATION_RATE = 0.08  # the default discount rate of rules §4
+EXPECTATION_STAGE3 = 0.04  # the stage-3 growth of the base scenario, rules §3
+SBC_FLOWS = frozenset({Method.DFCF_20, Method.DCF_20})  # cash flows that add back SBC
 RELATIVE = {
     Method.MEAN_PE: (mean_pe, "pe_history", "eps_without_nri"),
     Method.MEAN_PS: (mean_ps, "ps_history", "sales_per_share"),
@@ -53,6 +58,60 @@ def _flow(fund: Fundamentals, method: Method, business: BusinessType) -> float:
         return normalized_fcf(_require(fund.ocf, "ocf"), fund.capex_history)
     name = {Method.DFCF_20: "fcf", Method.DCF_20: "ocf", Method.DNI_20: "net_income"}[method]
     return _require(getattr(fund, name), name)
+
+
+def _balance(fund: Fundamentals) -> Balance:
+    return Balance(
+        debt=_require(fund.debt, "debt"), cash=_require(fund.cash, "cash"), shares=_require(fund.shares, "shares")
+    )
+
+
+def _implied(
+    fund: Fundamentals, flow: float | None, name: str, rate: float, stage3: float, notes: list[str]
+) -> float | None:
+    """The growth for years 1-10 that the price implies for one flow, or None with a note."""
+    if flow is None or flow <= 0:
+        notes.append(f"The {name} is missing or not positive, so the price implies no growth rate.")
+        return None
+    try:
+        growth = reverse_dcf(fund.price, flow, rate, stage3, _balance(fund))
+    except ValuationInputError as e:
+        notes.append(f"No implied growth: {e}.")
+        return None
+    if growth is None:
+        notes.append(f"No growth from -50% to 100% a year gives the price with the {name}.")
+    return growth
+
+
+def _expectation(fund: Fundamentals, inputs: AnalystInputs) -> Expectation:
+    """The implied growth on FCF for every stock. A bank or a financial firm uses net income, which deducts SBC."""
+    income = inputs.business_type in INCOME_TYPES
+    flow = fund.net_income if income else fund.fcf
+    rate = inputs.discount_rate or EXPECTATION_RATE
+    stage3 = inputs.base.stage3 if inputs.base else EXPECTATION_STAGE3
+    notes: list[str] = []
+    growth = _implied(fund, flow, "net income" if income else "FCF", rate, stage3, notes)
+    after = mean_capex = None
+    if not income and flow is not None and flow > 0:
+        if fund.sbc is None:
+            notes.append("SBC is missing, so there is no growth after SBC.")
+        else:
+            after = _implied(fund, flow - fund.sbc, "FCF after SBC", rate, stage3, notes)
+    if not income and fund.ocf is not None and fund.capex_history:
+        mean_capex = _implied(
+            fund, normalized_fcf(fund.ocf, fund.capex_history), "FCF with the 5-year mean CapEx", rate, stage3, notes
+        )
+    return Expectation(
+        flow_name="net_income" if income else "fcf",
+        flow=flow,
+        sbc=fund.sbc,
+        rate=rate,
+        stage3=stage3,
+        growth=growth,
+        growth_after_sbc=after,
+        growth_mean_capex=mean_capex,
+        notes=notes,
+    )
 
 
 def _relative_range(fund: Fundamentals, method: Method) -> tuple[float, float, float]:
@@ -131,20 +190,22 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
     if fund.ticker != inputs.ticker:
         raise ValueError(f"fundamentals are for {fund.ticker}, inputs are for {inputs.ticker}")
     method = inputs.primary_method
-    bear = base = bull = implied = sensitivity = None
+    bear = base = bull = implied = sensitivity = after_sbc = None
     notes: list[str] = []
 
     if method in DISCOUNTED_METHODS:
-        model, flow = MODELS[method], _flow(fund, method, inputs.business_type)
-        balance = Balance(
-            debt=_require(fund.debt, "debt"), cash=_require(fund.cash, "cash"), shares=_require(fund.shares, "shares")
-        )
+        model, flow, balance = MODELS[method], _flow(fund, method, inputs.business_type), _balance(fund)
         r, low, mid, high = inputs.discount_rate, inputs.bear, inputs.base, inputs.bull
         assert r is not None and low is not None and mid is not None and high is not None
         rng = value_range(model, flow, r, balance, bear=low, base=mid, bull=high)
         bear, base, bull = rng.bear.value, rng.base.value, rng.bull.value
         sensitivity = sensitivity_grid(model, flow, mid, r, balance)
         implied = reverse_dcf(fund.price, flow, r, mid.stage3, balance)
+        if method in SBC_FLOWS and fund.sbc is not None:
+            if flow > fund.sbc:
+                after_sbc = model(flow - fund.sbc, mid, r, balance).value
+            else:
+                notes.append(f"SBC of {fund.sbc:,.0f} is at least the flow of {flow:,.0f}: no value after SBC.")
     elif method in RELATIVE:
         bear, base, bull = _relative_range(fund, method)
         if note := _expansion(fund, method):
@@ -167,4 +228,6 @@ def analyze(fund: Fundamentals, inputs: AnalystInputs) -> StockAnalysis:
         sensitivity=sensitivity,
         secondary=_secondary(fund, method),
         notes=notes,
+        expectation=_expectation(fund, inputs),
+        base_after_sbc=after_sbc,
     )

@@ -86,6 +86,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 - 9–10% for lower quality, high debt, or cyclical cash flows.
 - Methods that do not discount (mean P/E, mean P/S, mean P/B, normalized P/E) and `outside_method` take `"discount_rate": null`. The validator enforces this. Do not name a rate for them in the text.
 - For a discounted method, give the reason for the rate in `method_reason`.
+- `analysis.json` → `base_after_sbc`: the DFCF-20 or DCF-20 base value with SBC as a cost. These flows add back SBC, but SBC dilutes the owner. Name a large gap in `method_reason`.
 - `analysis.json` → `sensitivity`: `values[i][j]` is the value at `discount_rates[i]` (the rate −1 to +1 point, in 0.5-point steps) and `growth_shifts[j]` (−3 to +3 points, added to `stage1` and `stage2`).
 
 ## 5. Moat and margin of safety
@@ -101,8 +102,13 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 ## 6. Thesis text
 
 - `variant_view`: what the price implies, and why you think the market is wrong (or right).
-  - Discounted method: use `analysis.json` → `implied_growth` (the growth for years 1–10 that the price implies) and compare it with history.
+  - Every stock: start with `analysis.json` → `expectation`. `growth` is the FCF growth for years 1–10 that the price implies. A bank or a financial firm uses net income. The rate is the analyst rate, else 8%.
+  - Compare `expectation.growth` with the 10-year OCF growth in `quality.json` → `ranks.growth`. A price that needs more growth than history needs a reason.
+  - `expectation.growth_after_sbc` treats SBC as a cost to the owner. If it is much higher than `growth`, say so.
+  - `expectation.growth_mean_capex` uses OCF less the mean CapEx of 5 years. In a CapEx build-out, the FCF is low, so `growth` is high. Then say which number you trust, and why. The return on the new CapEx decides it.
+  - Discounted method: also use `implied_growth` (the growth of the method flow) and the sensitivity grid.
   - Relative method: `implied_growth` and `sensitivity` are null. Use `price_to_value`, and compare the price with the bear, base, and bull values (the low, mean, and high multiple of the last 5 years).
+  - A mean multiple only says that the stock is worth its own past multiple. The expectation is the absolute check: give it in the first bullet.
   - `outside_method`: there is no value. Use the mean-multiple values in `analysis.json` → `secondary` as context only, and name the event that can bring the stock back into a method.
   - Name the main concern of the market today. If the price fell a lot in the last year, find the root cause and when it began (`worklog/fifth-person-ai-prompts-notes.md`).
   - Give the type of the cause: company-specific, competitive, industry, macro, or valuation only (the multiple fell, the business did not). Say if it is temporary, cyclical, or structural.

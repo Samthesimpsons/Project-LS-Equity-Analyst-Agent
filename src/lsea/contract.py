@@ -3,7 +3,7 @@
 import re
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationInfo, model_validator
 
@@ -147,6 +147,7 @@ PRIMARY_METHODS: dict[BusinessType, frozenset[Method]] = {
     BusinessType.OUTSIDE_METHOD: frozenset(),
 }
 DISCOUNTED_METHODS = frozenset({Method.DCF_20, Method.DFCF_20, Method.DNI_20})
+INCOME_TYPES = frozenset({BusinessType.BANK, BusinessType.FINANCIAL})  # net income replaces OCF and FCF
 
 
 class Moat(StrEnum):
@@ -229,6 +230,7 @@ class Fundamentals(Strict):
     shares, debt, cash: None when no filing gives them (a new listing without a 10-Q).
     eps_growth: the yearly growth of diluted EPS over the last 5 fiscal years. It is history, not a forecast.
     margin_history: net income / revenue for each of the last 10 fiscal years. flags: data-quality notes.
+    sbc: the stock-based compensation of the same period as fcf. None in a file from before the field.
     """
 
     ticker: str
@@ -241,6 +243,7 @@ class Fundamentals(Strict):
     fcf: float | None = None
     ocf: float | None = None
     net_income: float | None = None
+    sbc: float | None = None
     capex_history: list[float] = []
     eps_without_nri: float | None = None
     eps_growth: float | None = None
@@ -260,10 +263,33 @@ class MethodValue(Strict):
     note: str = ""
 
 
+class Expectation(Strict):
+    """The growth that the price implies, with one yardstick for every stock. Code computes it.
+
+    flow: the FCF, or the net income of a bank or a financial firm. rate: the analyst rate, else 8%.
+    growth: the yearly growth for years 1-10 at which the DFCF-20 value of the flow equals the price.
+    Years 11-20 grow at stage3. growth_after_sbc: the same with SBC taken off the FCF.
+    growth_mean_capex: the same with the FCF of OCF less the mean CapEx of 5 years, for a CapEx build-out.
+    A growth is None when its flow is missing or not positive, or when no growth gives the price. notes say why.
+    """
+
+    flow_name: Literal["fcf", "net_income"]
+    flow: float | None
+    sbc: float | None
+    rate: float
+    stage3: float
+    growth: float | None
+    growth_after_sbc: float | None
+    growth_mean_capex: float | None = None
+    notes: list[str] = []
+
+
 class StockAnalysis(Strict):
     """The engine result for one stock. Code computes every number.
 
-    price_to_value = price / base value. implied_growth: the growth for years 1-10 that the price implies.
+    price_to_value = price / base value. implied_growth: the growth for years 1-10 that the price implies, for a
+    discounted method. expectation: the implied growth on FCF for every stock. None in a file from before the field.
+    base_after_sbc: the base value of DFCF-20 or DCF-20 with SBC taken off the flow.
     """
 
     ticker: str
@@ -278,6 +304,8 @@ class StockAnalysis(Strict):
     sensitivity: dict[str, list[float] | list[list[float]]] | None
     secondary: list[MethodValue]
     notes: list[str] = []
+    expectation: Expectation | None = None
+    base_after_sbc: float | None = None
 
 
 class Severity(StrEnum):

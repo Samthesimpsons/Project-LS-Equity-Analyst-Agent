@@ -274,6 +274,7 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
         fcf=ocf - spend if ocf is not None and spend is not None else None,
         ocf=ocf,
         net_income=income,
+        sbc=recent(Concept.SBC),
         capex_history=capex_history,
         eps_without_nri=latest_eps,
         eps_growth=eps_growth,

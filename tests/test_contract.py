@@ -191,6 +191,90 @@ def test_analysis_rejects_a_ticker_mismatch():
         analyze(Fundamentals.model_validate(MA_FUND | {"ticker": "V"}), inputs())
 
 
+def test_the_expectation_of_a_dfcf_stock_is_the_implied_growth_of_the_method():
+    result = analyze(Fundamentals.model_validate(MA_FUND), inputs())
+    x = result.expectation
+    assert (x.flow_name, x.flow, x.rate, x.stage3) == ("fcf", 15763, 0.0579, 0.04)
+    assert x.growth == pytest.approx(result.implied_growth)
+    assert x.growth_after_sbc is None and x.notes == ["SBC is missing, so there is no growth after SBC."]
+
+
+def test_sbc_as_a_cost_needs_more_growth_and_gives_a_lower_value():
+    with_sbc = analyze(Fundamentals.model_validate(MA_FUND | {"sbc": 700}), inputs())
+    smaller_fcf = analyze(Fundamentals.model_validate(MA_FUND | {"fcf": 15763 - 700}), inputs())
+    assert with_sbc.base_after_sbc == pytest.approx(smaller_fcf.base)
+    assert with_sbc.expectation.growth_after_sbc == pytest.approx(smaller_fcf.implied_growth)
+    assert with_sbc.expectation.growth_after_sbc > with_sbc.expectation.growth
+
+
+def test_a_mean_pe_stock_gets_the_fcf_expectation_at_the_default_rate():
+    """A relative method has no implied growth of its own. The expectation uses 8% and 4% for years 11-20."""
+    earnings = inputs(
+        business_type="consistent_earnings",
+        primary_method="Mean P/E without NRI",
+        discount_rate=None,
+        bear=None,
+        base=None,
+        bull=None,
+    )
+    pe = {"sbc": 700, "eps_without_nri": 15.0, "pe_history": [30.0, 35.0, 40.0]}
+    result = analyze(Fundamentals.model_validate(MA_FUND | pe), earnings)
+    at_8 = analyze(Fundamentals.model_validate(MA_FUND), inputs(discount_rate=0.08))
+    assert result.implied_growth is None and result.base_after_sbc is None
+    assert (result.expectation.rate, result.expectation.stage3) == (0.08, 0.04)
+    assert result.expectation.growth == pytest.approx(at_8.implied_growth)
+    assert result.expectation.growth_after_sbc is not None
+
+
+def test_the_mean_capex_expectation_uses_ocf_less_the_mean_capex_of_5_years():
+    """A CapEx build-out lowers the FCF. With the 5-year mean CapEx, the price needs less growth."""
+    build_out = {"fcf": 1000.0, "ocf": 9000.0, "capex_history": [9000.0, 1000.0, 2000.0, 3000.0, 4000.0, 8000.0]}
+    x = analyze(Fundamentals.model_validate(MA_FUND | build_out), inputs()).expectation
+    mean_capex = analyze(Fundamentals.model_validate(MA_FUND | {"fcf": 9000.0 - 3600.0}), inputs()).expectation
+    assert x.growth_mean_capex == pytest.approx(mean_capex.growth)
+    assert x.growth_mean_capex < x.growth
+
+
+def test_a_bank_expectation_uses_net_income_and_no_sbc_step():
+    book = {"net_income": 12000, "sbc": 700, "book_per_share": 10.0, "pb_history": [1.0, 1.2]}
+    result = analyze(Fundamentals.model_validate(MA_FUND | book), inputs(**BANK))
+    x = result.expectation
+    assert (x.flow_name, x.flow, x.growth_after_sbc, x.notes) == ("net_income", 12000, None, [])
+    assert x.growth_mean_capex is None
+    assert x.growth is not None
+
+
+@pytest.mark.parametrize(
+    ("changes", "note"),
+    [
+        ({"fcf": -10.0, "sbc": 5.0}, "The FCF is missing or not positive"),
+        ({"fcf": None}, "The FCF is missing or not positive"),
+        ({"fcf": 600.0, "sbc": 700.0}, "The FCF after SBC is missing or not positive"),
+        ({"debt": None}, "No implied growth: debt is missing."),
+        ({"fcf": 1.0, "sbc": 0.0}, "No growth from -50% to 100% a year gives the price with the FCF."),
+    ],
+)
+def test_an_expectation_without_a_growth_says_why(changes, note):
+    outside = inputs(
+        business_type="outside_method", primary_method=None, discount_rate=None, bear=None, base=None, bull=None
+    )
+    x = analyze(Fundamentals.model_validate(MA_FUND | changes), outside).expectation
+    assert any(n.startswith(note) for n in x.notes)
+    assert x.growth is None or x.growth_after_sbc is None
+
+
+def test_sbc_above_the_flow_gives_no_value_after_sbc_and_a_note():
+    result = analyze(Fundamentals.model_validate(MA_FUND | {"sbc": 20000}), inputs())
+    assert result.base_after_sbc is None
+    assert "SBC of 20,000 is at least the flow of 15,763: no value after SBC." in result.notes
+
+
+def test_dni_20_has_no_value_after_sbc_because_net_income_deducts_it():
+    financial = inputs(business_type="financial", primary_method="DNI-20")
+    result = analyze(Fundamentals.model_validate(MA_FUND | {"net_income": 12000, "sbc": 700}), financial)
+    assert result.base_after_sbc is None and result.expectation.flow_name == "net_income"
+
+
 @pytest.mark.parametrize(
     "changes",
     [

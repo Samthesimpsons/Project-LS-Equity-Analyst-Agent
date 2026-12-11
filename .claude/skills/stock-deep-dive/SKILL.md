@@ -24,7 +24,7 @@ The portfolio is long-only. The `lsea` engine computes every number. The agents 
 6. **Red team.** Start the `bear-analyst` agent with this prompt: `Stock folder: F. Ticker: T. Today: <YYYY-MM-DD>.` Wait for it.
 7. **Provenance.** Run `uv run lsea provenance F`. It must exit with code 0. If it does not, show the UNMATCHED lines to the user. Do not change the agent text yourself.
 8. **Summary.** Show the user one table and a short thesis:
-   - price; intrinsic value range (bear, base, bull; the final IV is the base value); price ÷ IV; implied growth;
+   - price; intrinsic value range (bear, base, bull; the final IV is the base value); price ÷ IV; the FCF growth that the price implies (`expectation`), also with SBC as a cost;
    - exit: the value exit (sell at or above the bull value) and each thesis-exit trigger with its status;
    - add: the margin-of-safety price and each add zone with its tranche, or the reason for no add;
    - stop-managed instead (`outside_method`): the stop and the target;

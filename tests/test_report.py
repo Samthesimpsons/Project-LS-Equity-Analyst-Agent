@@ -11,12 +11,13 @@ import pytest
 
 from lsea.analysis import analyze
 from lsea.cli import main
-from lsea.contract import AnalystInputs, Fundamentals, StockAnalysis
+from lsea.contract import AnalystInputs, BusinessType, Fundamentals, StockAnalysis
 from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import MOS_WIDE, REVIEW_DRAWDOWN, LevelPlan, Mode, TriggerStatus, plan_levels
 from lsea.quality import Status, assess
 from lsea.report import Card, action, cap, load_run, money, render, ruler_marks, runs_root
+from lsea.valuation import Method
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MA_FUND = Fundamentals.model_validate_json((FIXTURES / "ma_fundamentals.json").read_text())
@@ -171,6 +172,53 @@ def test_the_card_shows_the_engine_notes_on_the_value(tmp_path):
     snap, cards = load_run(run)
     expected = "<h4>Engine notes</h4><ul><li>The mean P/E &lt;expanded&gt;.</li><li>It is 1.4 times.</li></ul>"
     assert expected in render(run, snap, cards)
+
+
+def value_pane(run: Path) -> str:
+    card = render(run, *load_run(run)).split('<section class="card" id="MA">')[1]
+    return card.split('data-pane="value">')[1].split("</div>")[0]
+
+
+def test_the_value_tab_shows_what_the_price_expects_next_to_the_history(tmp_path):
+    pane = value_pane(make_run(tmp_path))
+    assert "<td>Price expects FCF growth, years 1–10</td><td><b>13.3%</b> a year at a 5.8% rate" in pane
+    assert "<td>Same, with SBC as a cost</td><td>—</td>" in pane
+    assert "<td>Same, with the 5-year mean CapEx</td><td>—</td>" in pane
+    assert "SBC is missing, so there is no growth after SBC." in pane
+    assert "<td>OCF growth a year, history</td><td>" in pane and '<span class="muted">(yearly growth rate, FY' in pane
+    assert "Implied OCF growth" not in pane and "Base value with SBC" not in pane
+
+
+def test_a_dcf_20_value_tab_shows_the_ocf_growth_and_the_value_after_sbc(tmp_path):
+    run = make_run(tmp_path)
+    path = run / "MA" / "analysis.json"
+    a = StockAnalysis.model_validate_json(path.read_text())
+    ocf = a.inputs.model_copy(update={"business_type": BusinessType.CONSISTENT_OCF, "primary_method": Method.DCF_20})
+    path.write_text(a.model_copy(update={"inputs": ocf, "base_after_sbc": 512.5}).model_dump_json())
+    pane = value_pane(run)
+    assert "<td>Implied OCF growth (DCF-20)</td><td>13.3%</td>" in pane
+    assert "<td>Base value with SBC as a cost</td><td>512.50</td>" in pane
+
+
+def test_an_old_analysis_file_shows_the_implied_growth_of_the_method(tmp_path):
+    run = make_run(tmp_path)
+    path = run / "MA" / "analysis.json"
+    path.write_text(
+        StockAnalysis.model_validate_json(path.read_text()).model_copy(update={"expectation": None}).model_dump_json()
+    )
+    pane = value_pane(run)
+    assert "<td>Implied growth, years 1–10</td><td>13.3%</td>" in pane and "Price expects" not in pane
+
+
+def test_a_bank_value_tab_compares_the_net_income_expectation_with_net_income_growth(tmp_path):
+    run = make_run(tmp_path)
+    path = run / "MA" / "analysis.json"
+    a = StockAnalysis.model_validate_json(path.read_text())
+    x = a.expectation.model_copy(update={"flow_name": "net_income", "growth_after_sbc": None, "notes": []})
+    path.write_text(a.model_copy(update={"expectation": x}).model_dump_json())
+    pane = value_pane(run)
+    assert "Price expects net income growth" in pane and "Net income growth a year, history" in pane
+    assert "with SBC as a cost" not in pane
 
 
 def test_the_tabs_show_the_agent_text_as_bullets_and_a_red_team_point_as_a_claim_with_its_evidence(tmp_path):

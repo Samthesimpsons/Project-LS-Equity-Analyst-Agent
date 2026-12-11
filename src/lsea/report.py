@@ -39,8 +39,8 @@ from lsea.levels import (
     TriggerStatus,
 )
 from lsea.provenance import Finding, check
-from lsea.quality import DEBT_TO_EBITDA_MAX, QualityReport, Status
-from lsea.valuation import MEAN_YEARS
+from lsea.quality import DEBT_TO_EBITDA_MAX, QualityReport, RankName, Status
+from lsea.valuation import MEAN_YEARS, Method
 
 TITLE = "Stock review"
 REFUSED = "refused.txt"
@@ -548,7 +548,7 @@ def _card(c: Card, label: str, reason: str) -> str:
         out += [_ruler(c), _levels(c)]
     panes = []
     if a and inp:
-        panes.append(("value", _value(a, inp)))
+        panes.append(("value", _value(a, inp, c.quality)))
     if lv:
         panes += [("exit", _exit(lv, inp)), ("add", _add(lv))]
     if inp:
@@ -599,7 +599,7 @@ def _trade_text(lv: LevelPlan) -> str:
     return text
 
 
-def _value(a: StockAnalysis, inp: AnalystInputs) -> str:
+def _value(a: StockAnalysis, inp: AnalystInputs, q: QualityReport | None) -> str:
     method = inp.primary_method.value if inp.primary_method else "none (outside the method)"
     rate = pct(inp.discount_rate) if inp.discount_rate is not None else "not used"
     rows = [
@@ -609,8 +609,10 @@ def _value(a: StockAnalysis, inp: AnalystInputs) -> str:
         ["Moat", e(inp.moat.value)],
         ["IV range (bear / base / bull)", f"{money(a.bear)} / <b>{money(a.base)}</b> / {money(a.bull)}"],
         ["Price ÷ IV", money(a.price_to_value)],
-        ["Implied growth, years 1–10", pct(a.implied_growth)],
     ]
+    if a.base_after_sbc is not None:
+        rows.append(["Base value with SBC as a cost", money(a.base_after_sbc)])
+    rows += _expectation_rows(a, q)
     rows += [
         [
             e(f"Cross-check: {s.method.value}"),
@@ -623,6 +625,33 @@ def _value(a: StockAnalysis, inp: AnalystInputs) -> str:
         f"<h3>Intrinsic value</h3>{table(['Item', 'Value'], rows, 'kv')}{notes}"
         f"<h4>Method reason</h4>{bullets(inp.method_reason)}"
     )
+
+
+def _expectation_rows(a: StockAnalysis, q: QualityReport | None) -> list[list[str]]:
+    """What the price expects, next to the growth of the last 10 years."""
+    x = a.expectation
+    if x is None:  # an analysis.json file from before the expectation
+        return [["Implied growth, years 1–10", pct(a.implied_growth)]]
+    flow = "FCF" if x.flow_name == "fcf" else "net income"
+    rows = [
+        [
+            f"Price expects {flow} growth, years 1–10",
+            f"<b>{pct(x.growth)}</b> a year at a {pct(x.rate)} rate"
+            + (bullets([s for n in x.notes for s in sentences(n)], "small") if x.notes else ""),
+        ]
+    ]
+    if x.flow_name == "fcf":
+        rows.append(["Same, with SBC as a cost", pct(x.growth_after_sbc)])
+        rows.append(["Same, with the 5-year mean CapEx", pct(x.growth_mean_capex)])
+    if a.inputs.primary_method is Method.DCF_20:
+        rows.append(["Implied OCF growth (DCF-20)", pct(a.implied_growth)])
+    name = "net_income" if x.flow_name == "net_income" else "ocf"
+    if q and (past := q.ranks[RankName.GROWTH].measures.get(name)):  # a new listing has no measures
+        label = "Net income" if name == "net_income" else "OCF"
+        rows.append(
+            [f"{label} growth a year, history", f'{pct(past.value)} <span class="muted">({e(past.note)})</span>']
+        )
+    return rows
 
 
 def _exit(lv: LevelPlan, inp: AnalystInputs | None) -> str:
@@ -769,6 +798,14 @@ METHOD: Panel = [
             (
                 "The rate is 8% by default, 7% for strong and steady companies, and 9–10% for weak or cyclical companies. "
                 "You can set another rate."
+            ),
+            (
+                "Price expects: the FCF growth for years 1–10 that makes the DFCF-20 value equal the price. "
+                "Each stock gets it."
+            ),
+            (
+                "It uses the analyst rate, else 8%. Banks and financial companies use net income. "
+                "Two more values treat SBC as a cost, or use the 5-year mean CapEx."
             ),
         ],
     ),

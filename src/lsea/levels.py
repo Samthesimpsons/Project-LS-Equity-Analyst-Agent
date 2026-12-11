@@ -10,7 +10,7 @@ from typing import Self
 
 from pydantic import model_validator
 
-from lsea.contract import AnalystInputs, BusinessType, Moat, StockAnalysis, Strict
+from lsea.contract import INCOME_TYPES, AnalystInputs, BusinessType, Moat, StockAnalysis, Strict
 from lsea.data.edgar import Concept, FinancialHistory
 from lsea.data.prices import Bar
 from lsea.quality import DEBT_TO_EBITDA_MAX, GateName, Status, debt_gates
@@ -49,7 +49,6 @@ INCOME_FALL_RULE = (
     f"revenue and net income both fall in each of the last {FALL_YEARS} fiscal years. "
     "For banks and financial firms, net income replaces OCF."
 )
-INCOME_TYPES = frozenset({BusinessType.BANK, BusinessType.FINANCIAL})
 LEVERAGE_RULE = f"Debt/EBITDA above {DEBT_TO_EBITDA_MAX}: the debt gate fails"
 REVIEW_DRAWDOWN = 0.20
 REVIEW_RELATIVE = 0.15

@@ -358,6 +358,7 @@ SPLIT_COMPANY = {
     Concept.CAPEX: {2024: 200e6, 2025: -300e6},
     Concept.TOTAL_DEBT: {2025: 400e6},
     Concept.CASH: {2025: 100e6},
+    Concept.SBC: {2025: 50e6},
 }
 
 
@@ -579,6 +580,7 @@ TTM = {
     Concept.EPS_DILUTED: interim(0.9, 0.75),
     Concept.OCF: interim(800e6, 700e6),
     Concept.CAPEX: interim(-250e6, -200e6),
+    Concept.SBC: interim(45e6, 40e6),
     Concept.DILUTED_SHARES: interim(190e6),
     Concept.TOTAL_DEBT: interim(450e6),
     Concept.CASH: interim(120e6),
@@ -591,7 +593,7 @@ def test_a_10q_after_the_year_gives_ttm_flows_and_its_balance_sheet():
     fund = to_fundamentals(company, prices())
     # FY2025 + year to date - prior span: revenue 1000 + 900 - 750, CapEx 300 + 250 - 200, EPS 1.0 + 0.9 - 0.75.
     assert (fund.shares, fund.debt, fund.cash) == (190, 450, 120)
-    assert (fund.ocf, fund.fcf, fund.net_income) == (1100, 1100 - 350, 230)
+    assert (fund.ocf, fund.fcf, fund.net_income, fund.sbc) == (1100, 1100 - 350, 230, 50 + 45 - 40)
     assert fund.eps_without_nri == pytest.approx(1.15)
     assert (fund.sales_per_share, fund.book_per_share) == pytest.approx((1150 / 190, 600 / 190))
     assert fund.flags[0].startswith("TTM values to 2026-09-30: FY2025, plus the year to date of the 10-Q")
