@@ -1,6 +1,7 @@
 """Tests for lsea.quality: debt gates, ranks, earnings flags, and the business-type suggestion."""
 
 import json
+import statistics
 from datetime import date
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from lsea.quality import (
     Status,
     assess,
     assess_new_filer,
+    capital_returns,
     debt_gates,
     earnings_flags,
     quality_ranks,
@@ -467,6 +469,7 @@ def test_a_new_filer_has_unknown_gates_ranks_and_flags_and_is_outside_the_method
     assert report.suggestion.business_type is BusinessType.OUTSIDE_METHOD
     assert report.suggestion.reasons[0].startswith("No 10-K facts in SEC companyfacts yet")
     assert [s.url for s in report.sources] == ["https://data.sec.gov/test", OTHER.url]
+    assert report.returns == {}
 
 
 def test_an_ocf_loss_year_makes_a_company_cyclical():
@@ -597,6 +600,51 @@ def test_assess_joins_all_parts_with_sources_and_survives_json():
     assert any("FY2025 ends 2025-12-31" in n for n in report.notes)
     assert any("industrial companies" in n for n in report.notes)
     assert QualityReport.model_validate_json(report.model_dump_json()) == report
+
+
+def test_roic_is_the_10_year_median_of_nopat_over_the_invested_capital():
+    """Operating income is 25% of revenue, which grows 12% a year. Capital: debt 300 + equity 1000, no cash."""
+    roic = capital_returns(history())["roic"]
+    expected = statistics.median(0.25 * 1000 * 1.12**k * (1 - 0.21) / 1300 for k in range(10))
+    assert roic.value == pytest.approx(expected) and roic.level is Level.HIGH
+    assert roic.note == "median of 10 years, FY2016-FY2025; NOPAT = operating income x (1 - 21%)"
+
+
+def test_cash_and_finance_leases_change_the_invested_capital():
+    with_leases = capital_returns(history(finance_leases=flat(200), cash_and_sti=flat(500)))["roic"]
+    expected = statistics.median(0.25 * 1000 * 1.12**k * (1 - 0.21) / 1000 for k in range(10))
+    assert with_leases.value == pytest.approx(expected)
+
+
+def test_incremental_roic_is_the_nopat_gain_over_the_capital_added_in_5_years():
+    """Equity grows as fast as operating income, so the ratio is the NOPAT margin on the new equity."""
+    step = capital_returns(history(equity=grow(1000)))["incremental_roic"]
+    assert step.value == pytest.approx(0.25 * (1 - 0.21)) and step.level is Level.HIGH
+    assert step.note.startswith("FY2020-FY2025: NOPAT +")
+
+
+@pytest.mark.parametrize(
+    ("changes", "roic_known", "note"),
+    [
+        ({}, True, "The capital did not grow, so no ratio"),
+        ({"equity": {2020: None}}, True, "needs NOPAT and invested capital for FY2020 and FY2025"),
+        ({"cash_and_sti": flat(1300)}, False, "The capital did not grow, so no ratio"),
+    ],
+)
+def test_a_return_without_a_value_says_why(changes, roic_known, note):
+    returns = capital_returns(history(**changes))
+    step = returns["incremental_roic"]
+    assert (step.value, step.level) == (None, Level.UNKNOWN) and note in step.note
+    assert (returns["roic"].value is not None) is roic_known
+    if not roic_known:
+        assert returns["roic"].note == "0 years with NOPAT and a positive invested capital; a value needs 5"
+
+
+def test_a_bank_has_no_roic_and_a_new_filer_has_no_returns():
+    report = assess(history(), industry(6021, "National Commercial Banks"))
+    assert {m.level for m in report.returns.values()} == {Level.UNKNOWN}
+    assert all("Use ROE" in m.note for m in report.returns.values())
+    assert set(assess(history(), OTHER).returns) == {"roic", "incremental_roic"}
 
 
 def test_assess_without_industry_or_splits_keeps_those_parts_unknown():

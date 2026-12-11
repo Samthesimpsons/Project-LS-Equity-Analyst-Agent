@@ -43,7 +43,7 @@ Source: `worklog/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inpu
   - CapEx levels off or falls within the next fiscal year: use `temporary_capex`.
   - CapEx rises next year, and the company guides it to level off after that: use `temporary_capex` with a lower base growth, and add a kill criterion "CapEx rises again in the year after next".
   - CapEx rises for 2 years or more, or the company gives no sign that it will level off: `temporary_capex` does not fit. Use `quality.json` → `suggestion.fallback`, the next type in the order (usually `consistent_earnings` with mean P/E). Use `outside_method` only when the fallback is `outside_method`.
-  - With the fallback, add a kill criterion that tests the return on the new CapEx, for example "operating income falls for 2 years in a row while CapEx rises". Depreciation lags CapEx, so earnings can look better than the cash flows for some years.
+  - With the fallback, add a kill criterion that tests the return on the new CapEx, for example "operating income falls for 2 years in a row while CapEx rises", or "`quality.json` → `returns.incremental_roic` falls below the discount rate". Depreciation lags CapEx, so earnings can look better than the cash flows for some years.
   - Count the years from the first fiscal year after the latest 10-K. "Guidance comes on the next call" is no sign.
   - Compare guidance with the engine CapEx (purchases of property and equipment). If the guidance also includes finance leases, say so in `method_reason`.
   - Do not use `consistent_ocf` instead: DCF-20 ignores CapEx.
@@ -91,10 +91,11 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 
 ## 5. Moat and margin of safety
 
-- `wide`: lasting advantages (network effects, switching costs, scale, brand, IP), plus High profitability and High predictability in `quality.json`.
+- `wide`: lasting advantages (network effects, switching costs, scale, brand, IP), plus High profitability and High predictability in `quality.json`. ROIC (`quality.json` → `returns.roic`) must be above the discount rate.
 - The ranks are a minimum test, not proof. `wide` also needs evidence that the advantage lasts without rising spend to defend it. When the evidence is mixed, choose `narrow`.
 - `bank` and `financial`: the predictability rank uses OCF, which means little for these types. Use High profitability and a lasting advantage (scale, deposit base, brand) instead.
 - Give the moat evidence in `method_reason`.
+- `returns.incremental_roic` is the return on the capital that the company added in the last 5 years. A lasting moat also earns a high return on new capital. A value below the discount rate means that the new capital earns less than it costs.
 - `narrow`: some advantage, but weaker or less certain.
 - `none`: no clear advantage.
 - The margin of safety follows the moat: 15% for `wide`, 30% for the rest. Thus an overstated moat gives add zones that are too high.
@@ -105,7 +106,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
   - Every stock: start with `analysis.json` → `expectation`. `growth` is the FCF growth for years 1–10 that the price implies. A bank or a financial firm uses net income. The rate is the analyst rate, else 8%.
   - Compare `expectation.growth` with the 10-year OCF growth in `quality.json` → `ranks.growth`. A price that needs more growth than history needs a reason.
   - `expectation.growth_after_sbc` treats SBC as a cost to the owner. If it is much higher than `growth`, say so.
-  - `expectation.growth_mean_capex` uses OCF less the mean CapEx of 5 years. In a CapEx build-out, the FCF is low, so `growth` is high. Then say which number you trust, and why. The return on the new CapEx decides it.
+  - `expectation.growth_mean_capex` uses OCF less the mean CapEx of 5 years. In a CapEx build-out, the FCF is low, so `growth` is high. Then say which number you trust, and why. The return on the new CapEx decides it (§5, `returns.incremental_roic`).
   - Discounted method: also use `implied_growth` (the growth of the method flow) and the sensitivity grid.
   - Relative method: `implied_growth` and `sensitivity` are null. Use `price_to_value`, and compare the price with the bear, base, and bull values (the low, mean, and high multiple of the last 5 years).
   - A mean multiple only says that the stock is worth its own past multiple. The expectation is the absolute check: give it in the first bullet.

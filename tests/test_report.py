@@ -15,7 +15,7 @@ from lsea.contract import AnalystInputs, BusinessType, Fundamentals, StockAnalys
 from lsea.data.edgar import parse_companyfacts
 from lsea.data.prices import Bar
 from lsea.levels import MOS_WIDE, REVIEW_DRAWDOWN, LevelPlan, Mode, TriggerStatus, plan_levels
-from lsea.quality import Status, assess
+from lsea.quality import QualityReport, Status, assess
 from lsea.report import Card, action, cap, load_run, money, render, ruler_marks, runs_root
 from lsea.valuation import Method
 
@@ -219,6 +219,19 @@ def test_a_bank_value_tab_compares_the_net_income_expectation_with_net_income_gr
     pane = value_pane(run)
     assert "Price expects net income growth" in pane and "Net income growth a year, history" in pane
     assert "with SBC as a cost" not in pane
+
+
+def test_the_data_tab_shows_the_return_on_capital_and_an_old_file_has_none(tmp_path):
+    run = make_run(tmp_path)
+    page = render(run, *load_run(run))
+    assert "<h4>Return on capital</h4>" in page
+    assert "<td>ROIC</td>" in page and "<td>Incremental ROIC, 5 years</td>" in page
+    assert "NOPAT = operating income x (1 - 21%)" in page
+    path = run / "MA" / "quality.json"
+    path.write_text(
+        QualityReport.model_validate_json(path.read_text()).model_copy(update={"returns": {}}).model_dump_json()
+    )
+    assert "<h4>Return on capital</h4>" not in render(run, *load_run(run))
 
 
 def test_the_tabs_show_the_agent_text_as_bullets_and_a_red_team_point_as_a_claim_with_its_evidence(tmp_path):
@@ -447,9 +460,9 @@ def test_cli_report_writes_the_same_file_twice(tmp_path, capsys):
 
 
 def test_a_card_with_an_unmatched_number_shows_a_warning(tmp_path):
-    run = make_run(tmp_path, MA_INPUTS | {"variant_view": "Management guides 18% growth."})
+    run = make_run(tmp_path, MA_INPUTS | {"variant_view": "Management guides 37% growth."})
     _, cards = load_run(run)
-    assert [f.text for f in cards[0].unmatched] == ["18%"]
+    assert [f.text for f in cards[0].unmatched] == ["37%"]
     page = render(run, None, cards)
     assert "1 of" in page and "have no source" in page
     tile = page.split('<a href="#MA" class="tile"')[1].split("</a>")[0]

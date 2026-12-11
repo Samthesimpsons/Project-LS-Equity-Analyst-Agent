@@ -100,7 +100,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
 th,td{padding:6px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--hair)}
 tbody tr:last-child td{border-bottom:0}th{background:var(--page);color:var(--ink2);font-size:12px;font-weight:600}
 .scroll table{min-width:520px}.scroll table.kv{min-width:0}table.kv td:first-child{color:var(--ink2);width:40%}
-.st{font:12px var(--mono)}.st.triggered,.st.fail{color:var(--down);font-weight:600}.st.clear,.st.pass{color:var(--up)}
+.st{font:12px var(--mono)}.st.triggered,.st.fail{color:var(--down);font-weight:600}.st.clear,.st.pass,.st.high{color:var(--up)}.st.low{color:var(--down)}
 .sev{display:inline-flex;align-items:center;gap:6px;min-width:70px;font:600 11px var(--mono);text-transform:uppercase}
 .sev::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--neutral)}
 .sev.high::before{background:var(--critical)}.sev.medium::before{background:var(--serious)}

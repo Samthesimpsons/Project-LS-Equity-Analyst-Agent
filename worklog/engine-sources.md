@@ -29,8 +29,8 @@ Short names in the code text:
 
 ## `lsea.quality`
 
-- Sources: `worklog/stockoracle/stockoracle-notes.md` (`WINDOW` :149, gates :336-341, `STRONG_INTEREST_COVERAGE` :340, ROE High :270) and `worklog/cheap-or-expensive/part-2-notes.md` (business types :99-105, `CAPEX_YEARS` :101).
-- `[inferred]`: `MIN_YEARS`, the other `STRONG_*` and `*_LEVELS`, `*_UP_SHARE`, the flag levels, `CAPEX_JUMP`, `SWING_FALL`, `MAX_LOSS_YEARS`, `OCF_TO_NET_INCOME`, the `*_SIC` sets, and the interest coverage formula.
+- Sources: `worklog/stockoracle/stockoracle-notes.md` (`WINDOW` :149, gates :336-341, `STRONG_INTEREST_COVERAGE` :340, ROE High :270) and `worklog/cheap-or-expensive/part-2-notes.md` (business types :99-105, `CAPEX_YEARS` :101). ROIC as a quality measure: `worklog/cheap-or-expensive/part-1-notes.md:196` and `stockoracle-notes.md:150`.
+- `[inferred]`: `TAX_RATE`, `ROIC_LEVELS`, `INCREMENTAL_YEARS`, the ROIC and incremental ROIC formulas, `MIN_YEARS`, the other `STRONG_*` and `*_LEVELS`, `*_UP_SHARE`, the flag levels, `CAPEX_JUMP`, `SWING_FALL`, `MAX_LOSS_YEARS`, `OCF_TO_NET_INCOME`, the `*_SIC` sets, and the interest coverage formula.
 
 ## `lsea.levels`
 

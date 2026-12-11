@@ -147,6 +147,7 @@ def _load(folder: Path, ticker: str, role: str, cost: float | None) -> Card:
 
 
 MOAT_RANK = {"none": 0, "narrow": 1, "wide": 2}
+RETURN_NAMES = {"roic": "ROIC", "incremental_roic": "Incremental ROIC, 5 years"}
 
 
 def _moat_downgrade(card: Card) -> str:
@@ -733,6 +734,12 @@ def _quality(c: Card) -> str:
         failed = [n.value for n, g in q.gates.items() if g.status is Status.FAIL]
         if failed:
             out.append(f'<p class="warn">Failed gates: {e(", ".join(failed))}.</p>')
+        if q.returns:
+            rows = [
+                [RETURN_NAMES.get(n, e(n)), pct(m.value), _status(m.level.value), e(cap(m.note))]
+                for n, m in q.returns.items()
+            ]
+            out.append(f"<h4>Return on capital</h4>{table(['Measure', 'Value', 'Level', 'Note'], rows)}")
     if c.fundamentals:
         out.append("<h4>Data flags</h4>" + bullets(c.fundamentals.flags))
     return "".join(out)
@@ -858,6 +865,18 @@ METHOD: Panel = [
             f"The price is {REVIEW_DRAWDOWN:.0%} below your cost.",
             f"The stock is {REVIEW_RELATIVE:.0%} behind the S&P 500 (SPY) over 12 months.",
             "A STOP-MANAGED holding closes below the stop of your last review.",
+        ],
+    ),
+    (
+        "Return on capital",
+        [
+            "ROIC: the operating profit after a 21% tax, ÷ the debt plus the equity less the cash.",
+            "The report gives the median of 10 years. A lasting moat keeps ROIC above the discount rate.",
+            (
+                "Incremental ROIC: the gain in that profit over 5 years ÷ the capital that the company added. "
+                "It tests if new CapEx earns a return."
+            ),
+            "Banks and financial companies get no ROIC, because debt is part of their business.",
         ],
     ),
     (

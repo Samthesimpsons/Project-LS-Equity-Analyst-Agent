@@ -6,7 +6,9 @@ from collections.abc import Sequence
 from datetime import date
 from enum import StrEnum
 
-from lsea.contract import BusinessType, Source, Strict
+from pydantic import Field
+
+from lsea.contract import INCOME_TYPES, BusinessType, Source, Strict
 from lsea.data.edgar import Concept, FinancialHistory, Industry, NewFiler
 
 MILLION = 1e6
@@ -36,6 +38,10 @@ ACCRUALS_MAX = 0.10
 DILUTION_YEARS = 5
 DILUTION_MAX = 0.10
 FCF_CONVERSION_MIN = 0.80
+
+TAX_RATE = 0.21  # the US federal rate: NOPAT = operating income x (1 - TAX_RATE)
+ROIC_LEVELS = (0.15, 0.08)  # Medium starts at the default discount rate of rules §4
+INCREMENTAL_YEARS = 5
 
 CAPEX_JUMP = 1.5
 CAPEX_YEARS = 5
@@ -171,7 +177,8 @@ class Suggestion(Strict):
 class QualityReport(Strict):
     """The quality result for one company. Code computes every number.
 
-    fy: the latest fiscal year, None for a NewFiler.
+    fy: the latest fiscal year, None for a NewFiler. returns: "roic" and "incremental_roic" (capital_returns).
+    It is empty for a NewFiler and in a file from before the field.
     """
 
     ticker: str
@@ -183,6 +190,7 @@ class QualityReport(Strict):
     suggestion: Suggestion
     notes: list[str]
     sources: list[Source]
+    returns: dict[str, Measure] = Field(default_factory=dict)
 
 
 Table = dict[Concept, dict[int, float]]
@@ -231,6 +239,7 @@ def assess(
         suggestion=Suggestion(business_type=business_type, reasons=reasons, fallback=fallback),
         notes=notes,
         sources=_sources(facts, industry),
+        returns=capital_returns(history, financial=business_type in INCOME_TYPES),
     )
 
 
@@ -379,6 +388,55 @@ def quality_ranks(history: FinancialHistory) -> dict[RankName, Rank]:
         ),
         RankName.FINANCIAL_STRENGTH: _rank({name.value: _strength(name, gate) for name, gate in gates.items()}),
     }
+
+
+def capital_returns(history: FinancialHistory, financial: bool = False) -> dict[str, Measure]:
+    """ROIC and incremental ROIC from the fiscal years. A bank or a financial firm gets unknown values.
+
+    NOPAT = operating income x (1 - TAX_RATE). Invested capital = debt + finance leases + equity - cash at the year end.
+    A missing debt or cash value counts as 0. roic: the median of NOPAT / the mean capital of the year and the year
+    before, over the last WINDOW years. incremental_roic: the NOPAT gain over INCREMENTAL_YEARS years / the capital
+    added in those years. It shows the return on new capital, for example on a CapEx build-out.
+    """
+    if financial:
+        note = "ROIC has no meaning for a bank or a financial firm, because debt is part of its business. Use ROE."
+        return {name: Measure(value=None, level=Level.UNKNOWN, note=note) for name in ("roic", "incremental_roic")}
+    table = _table(history)
+    fy = _latest(table)
+    nopat = {y: v * (1 - TAX_RATE) for y, v in table.get(Concept.OPERATING_INCOME, {}).items()}
+    debt, leases, cash = (table.get(c, {}) for c in (Concept.TOTAL_DEBT, Concept.FINANCE_LEASES, Concept.CASH))
+    capital = {
+        y: debt.get(y, 0.0) + leases.get(y, 0.0) + e - cash.get(y, 0.0)
+        for y, e in table.get(Concept.EQUITY, {}).items()
+    }
+    return {"roic": _roic(nopat, capital, fy), "incremental_roic": _incremental_roic(nopat, capital, fy)}
+
+
+def _roic(nopat: dict[int, float], capital: dict[int, float], fy: int) -> Measure:
+    ratios = {}
+    for y, v in _window(nopat, fy).items():
+        ends = [capital[x] for x in (y - 1, y) if x in capital]
+        if ends and (mean := sum(ends) / len(ends)) > 0:
+            ratios[y] = v / mean
+    if len(ratios) < MIN_YEARS:
+        note = f"{len(ratios)} years with NOPAT and a positive invested capital; a value needs {MIN_YEARS}"
+        return Measure(value=None, level=Level.UNKNOWN, note=note)
+    value = statistics.median(ratios.values())
+    note = f"median of {len(ratios)} years, {_span(ratios)}; NOPAT = operating income x (1 - {TAX_RATE:.0%})"
+    return Measure(value=value, level=_level(value, ROIC_LEVELS), note=note)
+
+
+def _incremental_roic(nopat: dict[int, float], capital: dict[int, float], fy: int) -> Measure:
+    start = fy - INCREMENTAL_YEARS
+    if not all(y in nopat and y in capital for y in (start, fy)):
+        note = f"needs NOPAT and invested capital for FY{start} and FY{fy}"
+        return Measure(value=None, level=Level.UNKNOWN, note=note)
+    gained, added = nopat[fy] - nopat[start], capital[fy] - capital[start]
+    span = f"FY{start}-FY{fy}: NOPAT {gained:+,.0f}, invested capital {added:+,.0f}"
+    if added <= 0:
+        return Measure(value=None, level=Level.UNKNOWN, note=f"{span}. The capital did not grow, so no ratio")
+    value = gained / added
+    return Measure(value=value, level=_level(value, ROIC_LEVELS), note=span)
 
 
 _ORDER = (Level.LOW, Level.MEDIUM, Level.HIGH)
