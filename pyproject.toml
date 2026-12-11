@@ -33,9 +33,9 @@ packages = ["src/lsea"]
 testpaths = ["tests"]
 # The tests import the dev scripts (dev_html, mock_run) as modules.
 pythonpath = ["scripts"]
-# Tests marked live download from SEC EDGAR and Yahoo Finance. Run them with: uv run pytest -m live -s
+# Tests marked live download from SEC EDGAR, Yahoo Finance, and FRED. Run them with: uv run pytest -m live -s
 addopts = "-m 'not live'"
-markers = ["live: downloads from SEC EDGAR and Yahoo Finance"]
+markers = ["live: downloads from SEC EDGAR, Yahoo Finance, and FRED"]
 
 [tool.poe.tasks]
 dev-html = { cmd = "python scripts/dev_html.py", help = "Serve a live report preview on 127.0.0.1: mock data, or a real run with --run" }

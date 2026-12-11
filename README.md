@@ -83,7 +83,7 @@ flowchart LR
 - **Amber** steps are Claude agents. They write only judgment, with the rules in `.claude/skills/stock-deep-dive/references/rules.md`.
 - The analysts of all stocks run in parallel. Then the red-team agents of all stocks run in parallel.
 - A review of 5 to 7 stocks takes about 20 minutes.
-- Data: IBKR positions, SEC EDGAR filings and SIC codes, Yahoo Finance daily prices, FRED Fed data, and web searches by the agents.
+- Data: IBKR positions, SEC EDGAR filings and SIC codes, Yahoo Finance daily prices, and FRED Fed data. The agents also search the web.
 - The engine uses the last US close before the review. During US market hours, it does not use the open session.
 - Each report is a full review on one date. For new data, run the review again.
 
@@ -132,7 +132,7 @@ flowchart TD
 - The IV is the base value.
 - An add zone is an intact support zone below base value × (1 − margin of safety). The report shows up to 3 add zones.
 - In a 10-year test of 35 US stocks, support zones bounced no more often than random levels (`worklog/zone-test.md`, `scripts/zone_test.py`). The margin of safety is the reason to add. A zone only gives a price for each part.
-- The margin of safety is the gap from the base value down to the bear value, kept from 15% to 30%. It is 30% for a company with no moat and for each cyclical company.
+- The margin of safety is the gap from the base value down to the bear value. The engine limits it to the range 15% to 30%. It is 30% for a company with no moat and for each cyclical company.
 - Thesis-exit triggers:
   - Revenue and operating cash flow fall 2 years in a row. Banks and other financial companies use net income in place of cash flow.
   - Debt/EBITDA is above 3. The debt includes finance leases.

@@ -5,7 +5,7 @@ The equity-analyst and bear-analyst agents read this file before each stock. It 
 ## 1. Code computes, you judge
 
 - The `lsea` engine computes every number. You supply judgment: business type, method, growth scenarios, discount rate, moat, and the thesis text.
-- Each number in your text must come from an engine file in the stock folder (`fundamentals.json`, `quality.json`, `analysis.json`, `levels.json`, `peers.json`), or from a source that you cite in a `sources` entry. The source `claim` must contain the number.
+- Each number in your text must have a source: an engine file in the stock folder, or a `sources` entry. The engine files are `fundamentals.json`, `quality.json`, `analysis.json`, `levels.json`, and `peers.json`. The source `claim` must contain the number.
 - `uv run lsea provenance <folder>` finds each number that has neither. Fix each one: use the engine number, cite a source, or remove the number.
 - Do not compute ratios, growth rates, or values in your head and write them as facts.
 - Write dates as `YYYY-MM-DD` and quarters as `YYYY-Qn`. The check skips these forms. It checks the day number in "October 21".
@@ -33,12 +33,12 @@ Source: `worklog/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inpu
 - **Mean P/E needs 5 positive P/E values.** The engine refuses a loss year in the 5-year window. Then mean P/E does not fit.
 - **A mean multiple needs a stable history** (`part-2-notes.md:90`). `analysis.json` → `notes` (and the note of a secondary value) says when the mean multiple of the last 5 years is 1.3 times or more the mean of the 5 years before. Then the base value assumes that the higher multiple lasts. Say in `method_reason` why it lasts, or lower the moat and the confidence of the thesis. The bear analyst checks this point.
 - **Peers** (`worklog/stock-analysis-notes.md` §2–3, Defiant Gatekeeper): choose 4 to 8 US-listed companies with the same business and customers. Do not choose peers that make the stock look cheap or expensive. Run `uv run lsea peers <TICKER> <PEER> ... > <folder>/peers.json` before you decide the method.
-  - `peers.json` gives EV/EBITDA, P/E, EPS growth, revenue growth, operating margin, ROIC, and FCF yield, with the peer medians and the premium of the stock.
+  - `peers.json` gives EV/EBITDA, P/E, EPS growth, revenue growth, operating margin, ROIC, and FCF yield. It also gives the peer medians and the premium of the stock.
   - A foreign peer that files a 20-F gets a row with no data. Name a better US peer, or keep it out.
   - EBITDA and P/E use GAAP values. A write-down or a gain on a sale can make one multiple far from the median. Find the cause in the filings, and say it when you use the row.
   - The notes compare EV/EBITDA with the peers when revenue grows less than 10%. For a faster grower, the trailing multiple is too high. Say so.
   - `regression`: P/E against the 5-year EPS growth. Use it only when `trusted` is true (R² at least 0.8). Otherwise, growth does not explain the P/E in the group.
-  - In `variant_view`, give the premium or discount against the peers and its reason, for example a higher ROIC or faster growth.
+  - In `variant_view`, give the premium or discount against the peers. Give its reason, for example a higher ROIC or faster growth.
 - **PEG cross-check:** `analysis.json` → `secondary` has a PEG value from the historical EPS growth (`fundamentals.json` → `eps_growth`, capped at 25%). It is history, not a forecast. Use it as context only. A PEG value far below the primary value means the price needs more growth than the company had.
 - **Cyclical**: value the company on mid-cycle earnings, not on current earnings or sales.
   - `quality.json` → `suggestion` names the method from the loss years. With at most 2 loss years in 10, use normalized P/E. With more, use mean P/B.
@@ -50,7 +50,7 @@ Source: `worklog/cheap-or-expensive/part-2-notes.md:88-108`. `lsea validate inpu
   - CapEx levels off or falls within the next fiscal year: use `temporary_capex`.
   - CapEx rises next year, and the company guides it to level off after that: use `temporary_capex` with a lower base growth, and add a kill criterion "CapEx rises again in the year after next".
   - CapEx rises for 2 years or more, or the company gives no sign that it will level off: `temporary_capex` does not fit. Use `quality.json` → `suggestion.fallback`, the next type in the order (usually `consistent_earnings` with mean P/E). Use `outside_method` only when the fallback is `outside_method`.
-  - With the fallback, add a kill criterion that tests the return on the new CapEx, for example "operating income falls for 2 years in a row while CapEx rises", or "`quality.json` → `returns.incremental_roic` falls below the discount rate". Depreciation lags CapEx, so earnings can look better than the cash flows for some years.
+  - With the fallback, add a kill criterion that tests the return on the new CapEx. For example: "operating income falls for 2 years in a row while CapEx rises". Another example: "`quality.json` → `returns.incremental_roic` falls below the discount rate". Depreciation lags CapEx, so earnings can look better than the cash flows for some years.
   - Count the years from the first fiscal year after the latest 10-K. "Guidance comes on the next call" is no sign.
   - Compare guidance with the engine CapEx (purchases of property and equipment). If the guidance also includes finance leases, say so in `method_reason`.
   - Do not use `consistent_ocf` instead: DCF-20 ignores CapEx.
@@ -106,7 +106,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
 - `returns.incremental_roic` is the return on the capital that the company added in the last 5 years. A lasting moat also earns a high return on new capital. A value below the discount rate means that the new capital earns less than it costs.
 - `narrow`: some advantage, but weaker or less certain.
 - `none`: no clear advantage.
-- The margin of safety is the gap from the base value down to the bear value, kept from 15% to 30% `[inferred]`. Inside that range, the add zones are at or below the bear value. Moat `none` and a cyclical company get 30%. `levels.json` → `value.mos_reason` gives the reason.
+- The margin of safety is the gap from the base value down to the bear value. The engine limits it to the range 15% to 30% `[inferred]`. Inside that range, the add zones are at or below the bear value. Moat `none` and a cyclical company get 30%. `levels.json` → `value.mos_reason` gives the reason.
 - Thus a bear scenario that is too mild gives add zones that are too high. Follow the bear rule of §3.
 
 ## 6. Thesis text
@@ -119,7 +119,7 @@ The notes give no rule. StockOracle uses 5.79% for MA (`part-2-notes.md:161`), w
   - Discounted method: also use `implied_growth` (the growth of the method flow) and the sensitivity grid.
   - Relative method: `implied_growth` and `sensitivity` are null. Use `price_to_value`, and compare the price with the bear, base, and bull values (the low, mean, and high multiple of the last 5 years).
   - A mean multiple only says that the stock is worth its own past multiple. The expectation is the absolute check: give it in the first bullet.
-  - `upside_downside` `[inferred]`: (bull − price) ÷ (price − bear), the gain to the bull value per 1 of loss to the bear value. Below 1, the loss to the bear value is larger than the gain to the bull value. Then give the reason to hold or add.
+  - `upside_downside` `[inferred]` is (bull − price) ÷ (price − bear). It is the gain to the bull value per 1 of loss to the bear value. Below 1, the loss to the bear value is larger than the gain to the bull value. Then give the reason to hold or add.
   - `outside_method`: there is no value. Use the mean-multiple values in `analysis.json` → `secondary` as context only, and name the event that can bring the stock back into a method.
   - Name the main concern of the market today. If the price fell a lot in the last year, find the root cause and when it began (`worklog/fifth-person-ai-prompts-notes.md`).
   - Give the type of the cause: company-specific, competitive, industry, macro, or valuation only (the multiple fell, the business did not). Say if it is temporary, cyclical, or structural.
