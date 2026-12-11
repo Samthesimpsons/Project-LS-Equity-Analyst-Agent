@@ -44,6 +44,12 @@ Short names in the code text:
 - Sources: `worklog/stock-analysis-notes.md` (EV :89-96, the peer count `MAX_PEERS` :70, `MIN_R2` :72, `FAST_GROWTH` :137-138).
 - `[inferred]`: `MIN_POINTS`, the peer medians, and trailing values in place of the forward values of the notes.
 
+## `lsea.regime` and `lsea.data.fred`
+
+- Sources: `worklog/stock-analysis-notes.md` (the 4 quadrants :166-177, the stock types :189-197, the FRED series `DFF` and `WALCL` in Appendix B).
+- `[inferred]`: the rate direction from the last policy move (`MOVE`, `HOLD_DAYS`), the balance sheet direction over 13 weeks (`BALANCE_DAYS`, `FLAT_BALANCE`), more than one quadrant for a flat direction, and `FRED_YEARS`.
+- The notes call the rate "low or falling" and "high or rising". The code uses only the direction.
+
 ## `lsea.provenance`
 
 - `[inferred]`: `SMALL_COUNT`.

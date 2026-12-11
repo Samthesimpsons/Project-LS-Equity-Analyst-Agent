@@ -121,3 +121,4 @@ html:not(.js) .toolbar,html:not(.js) .nav,html:not(.js) .tabs{display:none}
 .card-head{padding:12px 14px;flex-wrap:wrap}.card-head .name{display:none}
 .card>.reason,.card>.warn,.card>.ruler,.card>.lv,.pane{margin-left:14px;margin-right:14px}.card>table.lv{width:calc(100% - 28px)}.tabs{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.regime{margin:0 0 28px}.regime summary{cursor:pointer;font-size:14px}.regime summary h2{display:inline;margin-right:6px}

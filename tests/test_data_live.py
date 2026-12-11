@@ -1,11 +1,13 @@
-"""Live tests of the data layer. They download from SEC EDGAR and Yahoo Finance."""
+"""Live tests of the data layer. They download from SEC EDGAR, Yahoo Finance, and FRED."""
 
 import time
+from datetime import date
 
 import pytest
 
 from lsea.data.cache import DataError
 from lsea.data.edgar import Concept, load_history
+from lsea.data.fred import load_series
 from lsea.data.fundamentals import to_fundamentals
 from lsea.data.prices import load_prices
 
@@ -35,3 +37,11 @@ def test_a_20f_adr_is_refused_with_a_clear_reason():
     assert set(history.series) >= CORE
     with pytest.raises(DataError, match="20-F"):
         to_fundamentals(history, load_prices("TSM", refresh=True))
+
+
+@pytest.mark.parametrize(("series", "low", "high"), [("DFF", 0.0, 20.0), ("WALCL", 1e6, 2e7)])
+def test_fred_series_load_with_recent_values(series, low, high):
+    s = load_series(series, refresh=True)
+    day, value = s.values[-1]
+    print(f"\n{series}: {len(s.values)} values, last {day} {value}")
+    assert (date.today() - day).days <= 14 and low < value < high

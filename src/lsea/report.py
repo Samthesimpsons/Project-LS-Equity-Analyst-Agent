@@ -41,6 +41,7 @@ from lsea.levels import (
 from lsea.peers import METRICS, PeerRow, PeerTable
 from lsea.provenance import Finding, check
 from lsea.quality import DEBT_TO_EBITDA_MAX, QualityReport, RankName, Status
+from lsea.regime import BALANCE_DAYS, QUADRANTS, Regime
 from lsea.valuation import MEAN_YEARS, Method
 
 TITLE = "Stock review"
@@ -432,6 +433,7 @@ def render(run: Path, snap: HoldingsSnapshot | None, cards: list[Card], runs: li
         _panel("safety", "Safety guardrails", "How the workflow keeps your account and your data safe.", SAFETY),
         _toolbar(rows, bool(added)),
         '<main class="wrap">',
+        _regime(run),
         _grid("Holdings", holdings, "US stocks that you own in your IBKR account.")
         if snap
         else _grid("Stocks", holdings, "Stocks that you analyzed with /stock-deep-dive."),
@@ -510,6 +512,41 @@ def _toolbar(rows: list[tuple[Card, str, str]], has_added: bool) -> str:
         '<select id="sort" aria-label="Sort"><option value="action">Sort: action</option>'
         '<option value="ticker">Sort: ticker</option></select>'
         "</div></div>"
+    )
+
+
+def _regime(run: Path) -> str:
+    """The Fed quadrant of regime.json in the run folder, or nothing without the file. No action uses it."""
+    path = run / "regime.json"
+    if not path.exists():
+        return ""
+    r = Regime.model_validate_json(path.read_text())
+    move = (
+        f"last move {r.last_move:+.2f} points on {r.last_move_date}"
+        if r.last_move is not None
+        else "no move in the data"
+    )
+    change = f"{r.balance_change:+.2%} in {BALANCE_DAYS // 7} weeks" if r.balance_change is not None else "no change"
+    rows = [
+        [f"<b>{q}</b>", e(x.liquidity), e(x.max_invested), e(x.archetype), e(x.focus)]
+        for q, x in QUADRANTS.items()
+        if q in r.quadrants
+    ]
+    head = ["Quadrant", "Liquidity", "Most to invest", "Preferred stock type", "Market focus"]
+    flat = (
+        '<p class="small">A flat direction fits more than one quadrant, so the panel shows each of them.</p>'
+        if len(r.quadrants) > 1
+        else ""
+    )
+    return (
+        '<aside class="regime"><details><summary>'
+        f"<h2>Fed regime</h2> <b>{' or '.join(r.quadrants)}</b>: policy rate {r.rate:.2f}% on {r.rate_date}, "
+        f"{r.rate_direction} ({move}). Fed balance sheet ${r.balance / 1e6:.2f} trillion, "
+        f"{r.balance_direction} ({change}).</summary>"
+        '<p class="small">Information only. No action in this report uses it. '
+        "The quadrants follow Defiant Gatekeeper (worklog/stock-analysis-notes.md §4.3).</p>"
+        f'{table(head, rows)}{flat}<ul class="small">{"".join(link(s) for s in r.sources)}</ul>'
+        "</details></aside>"
     )
 
 
@@ -838,6 +875,7 @@ METHOD: Panel = [
                 "from the 10-K and later 10-Qs."
             ),
             "Prices: the daily closing prices from Yahoo Finance.",
+            "The Fed regime: the policy rate and the Fed balance sheet from FRED, the data site of the St. Louis Fed.",
             "Your holdings and your average cost: your IBKR account. The workflow only reads it.",
             "Only US stocks get an analysis. ETFs and non-US stocks do not.",
         ],
@@ -934,6 +972,14 @@ METHOD: Panel = [
                 "It tests if new CapEx earns a return."
             ),
             "Banks and financial companies get no ROIC, because debt is part of their business.",
+        ],
+    ),
+    (
+        "Fed regime (information only)",
+        [
+            "Defiant Gatekeeper sorts the market into 4 quadrants by 2 Fed tools: the policy rate and the balance sheet.",
+            "Rate: the sign of the last policy move. Balance sheet: the change over 13 weeks. Below 0.5% is flat.",
+            "Each quadrant has a preferred stock type and a most-to-invest share. No action in the report uses them.",
         ],
     ),
     (

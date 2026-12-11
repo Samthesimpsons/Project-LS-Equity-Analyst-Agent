@@ -9,11 +9,13 @@ from pathlib import Path
 from lsea.analysis import analyze
 from lsea.contract import AnalystInputs, Fundamentals
 from lsea.data.edgar import NewFiler, parse_companyfacts
+from lsea.data.fred import Series
 from lsea.data.fundamentals import new_listing_fundamentals
 from lsea.data.prices import Bar, PriceHistory
 from lsea.levels import plan_levels
 from lsea.peers import PeerRow, compare, peer_row
 from lsea.quality import assess, assess_new_filer
+from lsea.regime import regime
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 TODAY = date(2026, 11, 29)
@@ -230,7 +232,19 @@ def build_run(root: Path, day: date, mocks: list[Mock]) -> Path:
         "positions": positions,
     }
     (run / "holdings.json").write_text(json.dumps(snap))
+    (run / "regime.json").write_text(mock_regime(day).model_dump_json())
     return run
+
+
+def mock_regime(day: date):
+    """A rate hike 30 days before day, and a balance sheet that is flat over 13 weeks: quadrant Q2 or Q4."""
+    rates = [(day - timedelta(days=i), 3.64 if i > 30 else 3.89) for i in range(60, 0, -1)]
+    balance = [(day - timedelta(weeks=i), 6740000.0 + 100 * (20 - i)) for i in range(20, 0, -1)]
+    fred = "https://fred.stlouisfed.org/series/"
+    return regime(
+        Series(series="DFF", url=fred + "DFF", accessed=day, values=rates),
+        Series(series="WALCL", url=fred + "WALCL", accessed=day, values=balance),
+    )
 
 
 def build(root: Path) -> tuple[Path, Path]:

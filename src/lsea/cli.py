@@ -22,7 +22,7 @@ from lsea.data.cache import DataError
 from lsea.data.edgar import resolve, ticker_rows
 from lsea.data.fundamentals import load_fundamentals
 from lsea.peers import MAX_PEERS
-from lsea.pipeline import SITE, level_plan, peer_table, quality_report, write_report, write_site
+from lsea.pipeline import SITE, fed_regime, level_plan, peer_table, quality_report, write_report, write_site
 from lsea.provenance import BEAR_FILE, INPUTS_FILE, check
 from lsea.report import report_path, summary_text
 from lsea.valuation import ValuationInputError
@@ -56,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     pe.add_argument("ticker")
     pe.add_argument("peers", nargs="+", help=f"1 to {MAX_PEERS} peer tickers, for example ORCL CRM.")
     pe.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
+    rg = sub.add_parser("regime", help="Show the Fed quadrant from the policy rate and the balance sheet (JSON).")
+    rg.add_argument("--refresh", action="store_true", help="Download again. Do not use the cache.")
     v = sub.add_parser("validate", help="Validate an agent file: analyst inputs or a bear case.")
     v.add_argument("kind", choices=["inputs", "bear"])
     v.add_argument("path", type=Path)
@@ -93,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
             if len(peers) > MAX_PEERS or len(set(peers)) < len(peers) or ticker in peers:
                 raise ValueError(f"give 1 to {MAX_PEERS} different peers, and not the stock itself")
             print(peer_table(ticker, peers, refresh=args.refresh).model_dump_json(indent=2))
+        elif args.command == "regime":
+            print(fed_regime(refresh=args.refresh).model_dump_json(indent=2))
         elif args.command == "validate":
             model = AnalystInputs if args.kind == "inputs" else BearCase
             agent_file = model.model_validate_json(args.path.read_text(), context={AGENT_FILE: True})

@@ -6,11 +6,13 @@ from pathlib import Path
 from lsea.contract import StockAnalysis
 from lsea.data.cache import DataError
 from lsea.data.edgar import FinancialHistory, NewFiler, load_history, load_industry
+from lsea.data.fred import load_series
 from lsea.data.fundamentals import load_fundamentals
 from lsea.data.prices import load_prices
 from lsea.levels import LevelPlan, plan_levels
 from lsea.peers import PeerRow, PeerTable, compare, peer_row
 from lsea.quality import QualityReport, assess, assess_new_filer
+from lsea.regime import Regime, regime
 from lsea.report import (
     DATA,
     Card,
@@ -44,6 +46,11 @@ def peer_table(ticker: str, peers: list[str], refresh: bool = False) -> PeerTabl
         except DataError as e:
             rows.append(PeerRow(ticker=peer, error=str(e)))
     return compare(rows)
+
+
+def fed_regime(refresh: bool = False) -> Regime:
+    """The Fed quadrant from FRED: the policy rate (DFF) and the balance sheet (WALCL)."""
+    return regime(load_series("DFF", refresh), load_series("WALCL", refresh))
 
 
 def level_plan(ticker: str, analysis: StockAnalysis | None, cost: float | None, refresh: bool = False) -> LevelPlan:

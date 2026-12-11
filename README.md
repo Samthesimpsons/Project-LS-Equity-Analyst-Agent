@@ -81,7 +81,7 @@ flowchart LR
 - **Amber** steps are Claude agents. They write only judgment, with the rules in `.claude/skills/stock-deep-dive/references/rules.md`.
 - The analysts of all stocks run in parallel. Then the red-team agents of all stocks run in parallel.
 - A review of 5 to 7 stocks takes about 20 minutes.
-- Data: IBKR positions, SEC EDGAR filings and SIC codes, Yahoo Finance daily prices, and web searches by the agents.
+- Data: IBKR positions, SEC EDGAR filings and SIC codes, Yahoo Finance daily prices, FRED Fed data, and web searches by the agents.
 - The engine uses the last US close before the review. During US market hours, it does not use the open session.
 - Each report is a full review on one date. For new data, run the review again.
 
@@ -91,7 +91,7 @@ flowchart LR
 runs/                              one set of files per review date
 ├── report/<date>.html             the report: one offline HTML file
 ├── site/                          one page per review with a date menu, and index.html (lsea site)
-└── data/<date>/                   holdings.json (IBKR snapshot) and one folder per stock
+└── data/<date>/                   holdings.json (IBKR snapshot), regime.json (Fed quadrant), one folder per stock
     └── <TICKER>/                  engine: fundamentals, quality, peers, analysis, levels. Agents: inputs, bear
 ```
 
