@@ -16,12 +16,12 @@ Short names in the code text:
 
 ## `lsea.data.fundamentals`
 
-- `[inferred]`: `EPS_GROWTH_YEARS`.
+- `[inferred]`: `EPS_GROWTH_YEARS`, `NEW_LISTING_DAYS`, and `STALE_DAYS`.
 
 ## `lsea.valuation`
 
 - Sources: `worklog/cheap-or-expensive/part-1-notes.md`, `worklog/cheap-or-expensive/part-2-notes.md`, and `worklog/stockoracle/stockoracle-notes.md`.
-- `[inferred]`: `CYCLE_YEARS`, `MIN_CYCLE_YEARS`, `MIN_PE_YEARS`, the `normalized_pe` quartiles, the `mean_ps` formula, the debt and cash step of `dcf20` and `dni20`, and the percent-point growth of `peg_value`.
+- `[inferred]`: `CYCLE_YEARS`, `MIN_CYCLE_YEARS`, `MIN_PE_YEARS`, the `normalized_pe` quartiles, the `mean_ps` formula, the debt and cash step of `dcf20` and `dni20`, the percent-point growth of `peg_value`, `RATE_STEPS`, and `GROWTH_STEPS`.
 
 ## `lsea.analysis`
 
@@ -35,7 +35,8 @@ Short names in the code text:
 ## `lsea.levels`
 
 - The levels are heuristics with no backtest yet. Zone tolerances are multiples of ATR(14).
-- `[inferred]`: `DECAY_DAYS`, `BREAK_CLOSES`, `MAX_WIDTH_ATR`, `VOLATILITY_STOP_ATR`, `YEAR_DAYS`, `HALF_YEAR_DAYS`, `MOS_WIDE`, `MOS_OTHER`, `TRANCHE`, `MAX_ADD_ZONES`, `REVIEW_RELATIVE`, `INCOME_FALL_RULE`, Wilder smoothing, and `_downtrend`.
+- Sources: the report (`ATR_DAYS` :177, `MINOR_PIVOT` and `MAJOR_PIVOT` :178-179, `LOOKBACK` :181, `MERGE_ATR` and `PAD_ATR` :182-183, `MIN_TOUCHES` and `SIGNIFICANT_TOUCHES` :184, `BREAK_ATR` :189, `STOP_ATR`, `STOP_PRICE`, and `MAX_RISK_ATR` :193). Khoo in the report: `TARGET_R` :42 and `SMA_DAYS` :18.
+- `[inferred]`: `DECAY_DAYS`, `BREAK_CLOSES`, `MAX_WIDTH_ATR`, `VOLATILITY_STOP_ATR`, `YEAR_DAYS`, `HALF_YEAR_DAYS`, `MOS_WIDE`, `MOS_OTHER`, `TRANCHE`, `MAX_ADD_ZONES`, `FALL_YEARS`, `REVIEW_DRAWDOWN`, `REVIEW_RELATIVE`, `INCOME_FALL_RULE`, Wilder smoothing, and `_downtrend`.
 
 ## `lsea.provenance`
 

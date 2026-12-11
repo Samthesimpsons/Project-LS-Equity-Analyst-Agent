@@ -30,7 +30,11 @@ class Growth:
 
 @dataclass(frozen=True)
 class Balance:
-    """Total debt without leases and cash with short-term investments in $ millions, and shares in millions."""
+    """Debt and cash in $ millions, and shares in millions.
+
+    Debt includes finance leases, not operating leases. Cash includes short-term investments.
+    For a 10-K company, cash also includes long-term marketable debt securities.
+    """
 
     debt: float
     cash: float
