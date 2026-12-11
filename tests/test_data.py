@@ -290,6 +290,12 @@ def test_investment_gains_parse_from_the_first_tag_with_a_value():
     }
 
 
+def test_the_total_equity_with_noncontrolling_interests_parses_from_its_tag():
+    tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+    history = parse({tag: [fact(23251, "2025-12-31", "2026-02-20", days=None)]})
+    assert values(history, Concept.TOTAL_EQUITY) == {2025: (23251, f"us-gaap:{tag}")}
+
+
 def test_the_fiscal_year_is_the_year_of_the_period_end():
     """A 52/53-week year that ends in early January belongs to the year before."""
     history = parse(
@@ -1362,6 +1368,19 @@ def test_the_latest_investment_gains_are_ttm_after_a_10q():
     company = history(SPLIT_COMPANY | {Concept.INVESTMENT_GAINS: GAINS}).model_copy(update={"interim": ttm})
     fund = to_fundamentals(company, prices())
     assert fund.eps_without_nri == pytest.approx(1.15 - (40 + 30 - 10) * 0.79 / 190)
+
+
+@pytest.mark.parametrize(("total", "share"), [(2000e6, 0.25), (800e6, None), (None, None)])
+def test_debt_and_cash_are_the_parent_share_when_noncontrolling_interests_own_most(total, share):
+    """An up-C company: IBG, Inc. owns about 26% of IBG LLC, and the IBG LLC cash is in the consolidated cash."""
+    company = SPLIT_COMPANY | ({Concept.TOTAL_EQUITY: {2025: total}} if total else {})
+    fund = to_fundamentals(history(company), prices())
+    assert (fund.debt, fund.cash) == ((400 * share, 100 * share) if share else (400, 100))
+    flag = (
+        "debt and cash are 25.0% of the consolidated values: the parent share of the equity. "
+        "Noncontrolling interests own the rest"
+    )
+    assert (flag in fund.flags) is (share is not None)
 
 
 def test_without_diluted_eps_there_is_no_gaap_eps_flag():

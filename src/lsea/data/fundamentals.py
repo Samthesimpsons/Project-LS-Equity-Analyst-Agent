@@ -15,6 +15,7 @@ NEW_LISTING_DAYS = 730
 MILLION = 1e6
 EPS_GROWTH_YEARS = 5
 STALE_DAYS = 490
+PARENT_SHARE_MIN = 0.5  # [inferred] below this share of the equity, debt and cash are the parent share
 GAINS_TAX = 0.21  # [inferred] the US federal rate: EPS without NRI leaves out investment gains after this tax
 CASH_ONLY = frozenset(
     {
@@ -42,7 +43,9 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     A gap gives a flag, not a guessed value. CapEx is positive spend.
     Per-share values and share counts use the split basis of the closes.
     Multiples use the last close up to each year end. Debt includes finance leases.
-    Cash includes noncurrent marketable debt securities. Book value excludes preferred stock. Book value per share
+    Cash includes noncurrent marketable debt securities. When noncontrolling interests own most of the equity, debt
+    and cash are the parent share. EPS and margins leave out investment gains after tax.
+    Book value excludes preferred stock. Book value per share
     uses the common shares at the year end, else the diluted shares.
     Only 10-K filers that report in the price currency get Fundamentals.
     """
@@ -219,6 +222,14 @@ def to_fundamentals(history: FinancialHistory, prices: PriceHistory) -> Fundamen
     if securities := recent(Concept.LONG_TERM_INVESTMENTS):
         cash += securities
         flags.append(f"cash includes long-term marketable securities of {securities:,.0f}")
+    parent, total = recent(Concept.EQUITY), recent(Concept.TOTAL_EQUITY)
+    if parent and total and 0 < parent < PARENT_SHARE_MIN * total:
+        share = parent / total
+        debt, cash = debt * share, cash * share
+        flags.append(
+            f"debt and cash are {share:.1%} of the consolidated values: the parent share of the equity. "
+            "Noncontrolling interests own the rest"
+        )
     if preferred := recent(Concept.PREFERRED_STOCK):
         flags.append(f"book value leaves out preferred stock of {preferred:,.0f}")
 

@@ -40,7 +40,7 @@ class Concept(StrEnum):
     LONG_TERM_INVESTMENTS: noncurrent marketable debt securities, not equity stakes. PREFERRED_STOCK: carrying value.
     SHARES_OUTSTANDING: common shares at the period end, for book value per share. GENERIC_INVESTMENTS: the generic
     Investments tag, short-term or long-term, for a flag only. INVESTMENT_GAINS: realized and unrealized gains on
-    investments before tax, which EPS without NRI leaves out.
+    investments before tax, which EPS without NRI leaves out. TOTAL_EQUITY: the equity with the noncontrolling interests.
     Most companies have no OPTIONAL concepts: a missing value counts as 0, with no flag.
     """
 
@@ -66,6 +66,7 @@ class Concept(StrEnum):
     SHARES_OUTSTANDING = "shares_outstanding"
     GENERIC_INVESTMENTS = "investments"
     INVESTMENT_GAINS = "investment_gains"
+    TOTAL_EQUITY = "total_equity"
 
 
 OPTIONAL = frozenset(
@@ -76,6 +77,7 @@ OPTIONAL = frozenset(
         Concept.SHARES_OUTSTANDING,
         Concept.GENERIC_INVESTMENTS,
         Concept.INVESTMENT_GAINS,
+        Concept.TOTAL_EQUITY,
     }
 )
 
@@ -167,6 +169,7 @@ TAGS: dict[str, dict[Concept, list[str]]] = {
             "DebtAndEquitySecuritiesGainLoss",
             "EquitySecuritiesFvNiGainLoss",
         ],
+        Concept.TOTAL_EQUITY: ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
     },
     "ifrs-full": {
         Concept.REVENUE: ["Revenue", "RevenueFromContractsWithCustomers"],

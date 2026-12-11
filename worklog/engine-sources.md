@@ -19,6 +19,7 @@ Short names in the code text:
 - `[inferred]`: `EPS_GROWTH_YEARS`, `NEW_LISTING_DAYS`, and `STALE_DAYS`.
 - EPS without NRI leaves out the investment gains (`Concept.INVESTMENT_GAINS`). Source: the Mean P/E limit "Earnings can be distorted by non-recurring items (NRI)" in `worklog/cheap-or-expensive/part-2-notes.md:90`.
 - `[inferred]`: `GAINS_TAX`, the US federal rate of 21%. Other non-recurring items stay in the EPS.
+- `[inferred]`: `PARENT_SHARE_MIN`. Below half of the equity (an up-C company such as IBKR), debt and cash are the parent share.
 
 ## `lsea.valuation`
 
