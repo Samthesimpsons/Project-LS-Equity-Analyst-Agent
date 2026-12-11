@@ -56,7 +56,7 @@ REVIEW_DRAWDOWN = 0.20
 REVIEW_RELATIVE = 0.15
 
 MILLION = 1e6
-HEURISTIC = "Heuristic levels: no backtest against random levels supports them yet."
+HEURISTIC = "Heuristic levels: in a 10-year test of US stocks, support zones bounced no more often than random levels."
 BROKEN = "A broken zone is candidate resistance (report line 191). It is not support, and it is not a short signal."
 REVIEW = "A review trigger forces a new deep dive. It is not a sell signal."
 VALUE_EXIT = (

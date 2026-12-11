@@ -698,7 +698,7 @@ def test_the_method_section_is_a_popover_of_the_header_button_and_uses_the_engin
         "Limits: the data",
         "Limits: the stocks",
     ]
-    assert "No test on past prices supports them yet." in method
+    assert "support zones bounced no more often than random levels." in method
     assert "decision support" not in page
 
 
